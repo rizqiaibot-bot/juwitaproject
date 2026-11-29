@@ -1,6 +1,6 @@
 # PROJECT STATE — Juwita
 
-Terakhir diperbarui: **28 November 2026** (sesi 2: penyempurnaan Laba Rugi — pemisahan Analisis Margin vs Laba Rugi Aktual; **BELUM commit/push/deploy**).
+Terakhir diperbarui: **30 November 2026** (label "Cost" → "Harga Modal" di-commit `7adbb35`; draft JFFBOT "Biaya & Hasil Akhir Shopee" dibatalkan & dihapus).
 
 Baca file ini dulu sebelum mengerjakan apa pun supaya konteks tidak hilang saat sesi baru.
 
@@ -58,7 +58,7 @@ Baca file ini dulu sebelum mengerjakan apa pun supaya konteks tidak hilang saat 
 
 ## 0a. PENGINGAT SESI SEBELUMNYA (25 Nov 2026)
 
-- **MENUNGGU KEPUTUSAN USER** — fitur "Biaya & Hasil Akhir Shopee" buatan JFFBOT di VPS masih menunggu **Approve & Deploy** atau **Batalkan** di panel JFFBOT. Draft lokal di PC (`juwita-api/src/shopee.js` modifikasi lama + `juwita-api/migrations/011_shopee_order_income.sql`) TIDAK boleh ikut commit apa pun sampai keputusan user.
+- **KEPUTUSAN USER (30 Nov 2026): BATALKAN.** Fitur "Biaya & Hasil Akhir Shopee" buatan JFFBOT dibatalkan — draft lokal di PC dihapus: `juwita-api/src/shopee.js` dikembalikan ke versi Git terakhir, `juwita-api/migrations/011_shopee_order_income.sql` dihapus. Tidak ada implementasi JFFBOT yang tertinggal; fitur Shopee aktif tetap dipertahankan.
 - Sudah live hari itu: `9c05bed` (tab Laba Rugi per channel), `0643b54` (nama pengirim asli chat JFFBOT), `8ca843e` (Mutasi Stok disembunyikan dari menu), `632c56d` (checkbox menu JFFBOT di form karyawan).
 
 ---
@@ -92,12 +92,11 @@ Baca file ini dulu sebelum mengerjakan apa pun supaya konteks tidak hilang saat 
 - Cocok: 60 via barcode + 3 via nama identik → **659 belum ada di POS** (362 dgn barcode, 297 tanpa).
 - Laporan: `Downloads\pos-belum-ada-dari-produk-barcode.csv`. Belum ada tindakan import.
 
-**2. Fitur baru (DRAFT, belum selesai, belum commit/deploy, migration BELUM diterapkan):**
-- Permintaan: Rekap Penjualan → Detail Transaksi (mode Harian) tampilkan **hasil akhir setelah biaya lain-lain Shopee**.
-- Sumber data (pilihan user): **tarik otomatis dari API Shopee `GetIncomeStatement`** (`/api/v2/finance/income/get_income_statement`) — "biaya lain-lain" = komisi+layanan+transaksi+penyesuaian+dll; "hasil akhir" = `total_escrow_amount`. Batas API: 15 hari per request.
-- Sudah dibuat (uncommitted): `juwita-api/migrations/011_shopee_order_income.sql` (tabel `shopee_order_incomes` + kolom `orders.biaya_lain`, `orders.hasil_akhir`) dan fungsi `pullIncomeStatements()` di `src/shopee.js` (hanya proses toko `connected`; aman saat disconnected).
-- BELUM dibuat: worker cron (income 15 hari rolling di shopee-pull-orders atau worker baru), skrip backfill riwayat lama (`--days N`), dan kolom "Hasil Akhir" di index.html (tabel detail + print).
-- Fitur baru bisa jalan **setelah toko di-Connect lagi** (token saat ini invalid).
+**2. Fitur "Biaya & Hasil Akhir Shopee" — DIBATALKAN (keputusan user, 30 Nov 2026):**
+- Permintaan awal: Rekap Penjualan → Detail Transaksi (mode Harian) tampilkan **hasil akhir setelah biaya lain-lain Shopee** (sumber: API Shopee `GetIncomeStatement` — "biaya lain-lain" = komisi+layanan+transaksi+penyesuaian+dll; "hasil akhir" = `total_escrow_amount`).
+- Draft dibatalkan dan **dihapus seluruhnya**: `juwita-api/src/shopee.js` dikembalikan ke versi Git terakhir; draft migration `juwita-api/migrations/011_shopee_order_income.sql` dihapus dari working directory.
+- **Tidak ada implementasi JFFBOT yang tertinggal.** Fitur Shopee aktif (import order, stock sync, mapping, dll.) tetap dipertahankan.
+- Migration `012_platform_cuts.sql` tetap aktif dan sudah diterapkan di production (28 Nov 2026).
 
 **3. PENTING — JANGAN Connect Shopee:**
 - Kedua toko masih `disconnected`. Connect saat stok POS masih 0 akan mengirim 0 ke listing (sold out). Tunggu perintah user.
