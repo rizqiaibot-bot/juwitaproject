@@ -351,7 +351,7 @@ test("renderLabaRugiItems Shopee 1: analisis katalog tetap jalan tanpa transaksi
   assert.ok(html.includes("Bakso"), "produk katalog tampil");
   assert.ok(html.includes("Untung"), "status untung tampil");
   assert.ok(html.includes("Rugi"), "status rugi tampil");
-  assert.ok(html.includes("Cost belum tersedia"), "produk tanpa cost ditandai");
+  assert.ok(html.includes("Harga Modal belum tersedia"), "produk tanpa harga modal ditandai");
   assert.ok(html.includes("43.210"), "harga min bakso = ceil(35000/0.81)");
   assert.ok(!html.includes("TanpaHarga"), "produk tanpa harga channel tidak ikut");
 
@@ -436,7 +436,7 @@ test("renderLabaRugi aktual: tanpa transaksi → Rp 0 + pesan analisis margin te
   assert.equal(el.lrEmptyActual.style.display, "", "pesan belum ada transaksi TAMPAK");
   // Pesan statis div #lrEmptyActual ada di HTML sumber.
   assert.ok(
-    HTML.includes("Belum ada transaksi pada periode ini. Analisis margin produk tetap tersedia berdasarkan harga jual dan Cost."),
+    HTML.includes("Belum ada transaksi pada periode ini. Analisis margin produk tetap tersedia berdasarkan harga jual dan Harga Modal."),
     "pesan HTML menyebut analisis margin tetap tersedia"
   );
 });
