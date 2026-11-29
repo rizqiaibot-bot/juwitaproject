@@ -70,6 +70,8 @@ const fakeState = {
   attendanceRow: null,
   failDeleteAfterCancel: false,
   failCancelConstraint: false,
+  failAccountingSync: false,
+  seenIdempotencyKeys: null,
 };
 const fakeRefs = {
   order_items: 0,
@@ -215,6 +217,26 @@ class FakePool {
           captured.tx = captured.tx || [];
           captured.tx.push(sql);
           return { rows: [] };
+        }
+        if (sql.startsWith("SELECT pg_advisory_xact_lock(")) {
+          captured.dayLock = params;
+          return { rows: [] };
+        }
+        if (sql.startsWith("SELECT sync_offline_order(")) {
+          captured.syncOfflineOrder = params;
+          captured.syncOfflineOrderCalls = (captured.syncOfflineOrderCalls || 0) + 1;
+          const key = params[1];
+          const seen = fakeState.seenIdempotencyKeys || (fakeState.seenIdempotencyKeys = new Set());
+          if (seen.has(key)) {
+            return { rows: [{ result: { status: "already_exists", orderid: params[0] } }] };
+          }
+          seen.add(key);
+          return { rows: [{ result: { status: "ok", orderid: params[0] } }] };
+        }
+        if (sql.startsWith("SELECT accounting_sync_pos() AS result")) {
+          captured.accountingSyncCalls = (captured.accountingSyncCalls || 0) + 1;
+          if (fakeState.failAccountingSync) throw new Error("forced accounting sync failure");
+          return { rows: [{ result: { ok: true, processed_orders: 1, unmapped: [] } }] };
         }
         if (sql.includes("SELECT id, name, coalesce(sku, '') AS sku FROM products WHERE id = $1 FOR UPDATE")) {
           return { rows: [{ id: 1, name: "Produk Test", sku: "TST-0001" }] };
@@ -1248,4 +1270,97 @@ test("User nonaktif dengan claim status=ACTIVE palsu ditolak", async () => {
   const headers = { Authorization: "Bearer " + forgedToken("off-id", { role: "owner", status: "ACTIVE" }) };
   const r = await call("/api/data/products", "GET", null, null, headers);
   assert.equal(r.status, 401);
+});
+
+// ---------- EVENT-DRIVEN POS → AKUNTANSI ----------
+
+const CHECKOUT_BODY = {
+  p_orderid: "ORD-20261129-01",
+  p_idempotency_key: "idem-1",
+  p_date: "2026-11-29 10:00",
+  p_channel: "POS1",
+  p_customer: "Walk-in Customer",
+  p_total: 20000,
+  p_paystatus: "Lunas",
+  p_wmsstatus: "Selesai",
+  p_courier: "Self-Pickup",
+  p_resi: "-",
+  p_payment_method: "cash",
+  p_subtotal: 20000,
+  p_diskon: 0,
+  p_bayar: 20000,
+  p_kembalian: 0,
+  p_items: [{ product_id: 1, qty: 1, price: 20000 }],
+};
+
+function resetCheckoutFake() {
+  fakeState.seenIdempotencyKeys = null;
+  fakeState.failAccountingSync = false;
+  delete captured.accountingSyncCalls;
+  delete captured.syncOfflineOrderCalls;
+}
+
+test("checkout POS sukses langsung memicu sinkron Akuntansi (event-driven)", async () => {
+  resetCheckoutFake();
+  const r = await call("/api/orders", "POST", "pos-id", CHECKOUT_BODY);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.data.status, "ok");
+  // Sinkron Akuntansi dipanggil TEPAT setelah commit checkout, bukan via tombol.
+  assert.equal(captured.accountingSyncCalls, 1);
+  // Semua parameter order diteruskan apa adanya (nominal/metode tidak diubah).
+  assert.equal(captured.syncOfflineOrder[4], "Walk-in Customer");
+  assert.equal(captured.syncOfflineOrder[5], 20000);
+  assert.equal(captured.syncOfflineOrder[10], "cash");
+});
+
+test("checkout channel non-POS tidak memicu sinkron Akuntansi", async () => {
+  resetCheckoutFake();
+  const body = Object.assign({}, CHECKOUT_BODY, { p_channel: "WhatsApp", p_orderid: "ORD-20261129-02", p_idempotency_key: "idem-2" });
+  const r = await call("/api/orders", "POST", "pos-id", body);
+  assert.equal(r.status, 200);
+  assert.equal(captured.accountingSyncCalls, undefined);
+});
+
+test("checkout POS2 (QRIS/EDC/split/transfer) juga memicu sinkron", async () => {
+  resetCheckoutFake();
+  const body = Object.assign({}, CHECKOUT_BODY, { p_channel: "POS2", p_orderid: "ORD-20261129-03", p_idempotency_key: "idem-3", p_payment_method: "qris" });
+  const r = await call("/api/orders", "POST", "pos-id", body);
+  assert.equal(r.status, 200);
+  assert.equal(captured.accountingSyncCalls, 1);
+  assert.equal(captured.syncOfflineOrder[10], "qris");
+});
+
+test("gagal sinkron Akuntansi TIDAK membatalkan checkout POS", async () => {
+  resetCheckoutFake();
+  fakeState.failAccountingSync = true;
+  try {
+    const r = await call("/api/orders", "POST", "pos-id", Object.assign({}, CHECKOUT_BODY, { p_idempotency_key: "idem-4" }));
+    assert.equal(r.status, 200, "checkout tetap sukses walau sync Akuntansi gagal");
+    assert.equal(r.data.data.status, "ok");
+    assert.equal(captured.accountingSyncCalls, 1, "sync dicoba lalu gagal (dicatat, tidak dilempar)");
+  } finally {
+    fakeState.failAccountingSync = false;
+  }
+});
+
+test("retry checkout (idempotency key sama) aman: tidak ada jalur duplikat di server", async () => {
+  resetCheckoutFake();
+  const first = await call("/api/orders", "POST", "pos-id", Object.assign({}, CHECKOUT_BODY, { p_idempotency_key: "idem-5" }));
+  assert.equal(first.status, 200);
+  assert.equal(captured.accountingSyncCalls, 1);
+  // Kirim ulang dengan key yang sama (device retry) → tetap 200, tidak bikin
+  // order baru. Dedup jurnal sepenuhnya dijamin accounting_sync_pos()
+  // (ref_type/ref_id + advisory lock) di sisi database.
+  const retry = await call("/api/orders", "POST", "pos-id", Object.assign({}, CHECKOUT_BODY, { p_idempotency_key: "idem-5" }));
+  assert.equal(retry.status, 200);
+  assert.equal(retry.data.data.status, "already_exists");
+  assert.equal(captured.syncOfflineOrderCalls, 2);
+  assert.equal(captured.accountingSyncCalls, 2, "sync tetap dipanggil; idempotensi jurnal dijamin DB");
+});
+
+test("checkout tanpa menu pos ditolak (guard tidak berubah)", async () => {
+  resetCheckoutFake();
+  const r = await call("/api/orders", "POST", "katalog-id", CHECKOUT_BODY);
+  assert.equal(r.status, 403);
+  assert.equal(captured.accountingSyncCalls, undefined);
 });

@@ -1261,6 +1261,27 @@ function isOrderIdConflict(result) {
     String(result.message || "").startsWith("orderid sudah ada");
 }
 
+// Sinkronisasi event-driven POS → Akuntansi: dipanggil tepat setelah order
+// POS berhasil di-commit. accounting_sync_pos() idempoten (ref_type='pos_order'
+// + ref_id=orderid + advisory lock) sehingga aman dipanggil berulang, dan
+// sekaligus memproses order POS lain yang masih tertinggal (rekonsiliasi).
+// Gagal sync TIDAK membatalkan transaksi POS — error hanya dicatat; retry
+// aman terjadi otomatis pada checkout berikutnya atau via tombol manual
+// "Sinkron dari POS" yang tetap tersedia sebagai cadangan.
+async function syncAccountingAfterPosCheckout(client, channel) {
+  const ch = String(channel || "");
+  if (ch !== "POS1" && ch !== "POS2") return null;
+  try {
+    const { rows } = await client.query("SELECT accounting_sync_pos() AS result");
+    const result = rows && rows[0] && rows[0].result;
+    console.log("accounting auto-sync:", JSON.stringify(result));
+    return result;
+  } catch (err) {
+    console.error("accounting auto-sync failed:", err.message);
+    return null;
+  }
+}
+
 // --- Checkout POS: panggil RPC lokal sync_offline_order ---
 async function handleOrdersPost(req, res) {
   const { error, data } = await readJsonBody(req, 2 * 1024 * 1024);
@@ -1315,6 +1336,9 @@ async function handleOrdersPost(req, res) {
     await client.query("COMMIT");
     // Kirim stok terbaru produk yang berubah (bukan qty lama dari baris histori).
     scheduleStockPush(touchedStock.map((r) => r.product_id));
+    // Event-driven: order POS sudah tersimpan → sinkron Akuntansi segera.
+    // Gagal di sini tidak membatalkan checkout (lihat helper di atas).
+    await syncAccountingAfterPosCheckout(client, data.p_channel);
     sendJson(res, 200, { data: result });
   } catch (err) {
     if (client) await client.query("ROLLBACK").catch(() => {});
