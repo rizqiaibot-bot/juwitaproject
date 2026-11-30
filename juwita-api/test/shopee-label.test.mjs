@@ -85,7 +85,7 @@ globalThis.fetch = async (url, opts = {}) => {
   }
 };
 
-const { getShopeeShippingLabel, pushShipment, buildShipOrderPayload } = await import("../src/shopee.js");
+const { getShopeeShippingLabel, pushShipment, buildShipOrderPayload, getShopeeResi } = await import("../src/shopee.js");
 
 after(() => { pg.Pool = originalPool; globalThis.fetch = originalFetch; });
 beforeEach(() => { reset(); delete process.env.SHOPEE_SHIP_PUSH; delete process.env.SHOPEE_SHIP_METHOD; });
@@ -202,4 +202,24 @@ test("pushShipment: belum diatur -> ship_order dan kembalikan resi", async () =>
   const r = await pushShipment("724153261", "SN1", "");
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(did("logistics/ship_order"), true);
+});
+
+test("resi otomatis: kurir instan tidak diatur (driver belum dipanggil)", async () => {
+  st.carrier = "SPX Instant";
+  const r = await getShopeeResi("724153261", "SN1", { arrange: true, noInstant: true });
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "kurir_instan");
+  assert.equal(r.carrier, "SPX Instant");
+  assert.equal(did("logistics/ship_order"), false);
+  // Saat Mulai Packing (tanpa noInstant) pengiriman diatur.
+  const r2 = await getShopeeResi("724153261", "SN1", { arrange: true });
+  assert.equal(r2.ok, true, JSON.stringify(r2));
+  assert.equal(did("logistics/ship_order"), true);
+});
+
+test("resi otomatis: kurir biasa tetap diatur", async () => {
+  st.carrier = "J&T Express";
+  const r = await getShopeeResi("724153261", "SN1", { arrange: true, noInstant: true });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.tracking_number, "JP0001");
 });
