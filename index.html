@@ -1230,7 +1230,7 @@
         .item-cell { display: flex; align-items: center; gap: 10px; min-width: 200px; }
         .item-cell .ic-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
         .item-cell .ic-name { font-weight: 700; line-height: 1.25; color: var(--text-primary); word-break: break-word; }
-        .item-cell .ic-sub { font-size: 0.7rem; font-weight: 500; color: var(--text-muted); word-break: break-all; }
+        .item-cell .ic-sub { font-size: 0.7rem; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
         .item-cell.ic-link { cursor: pointer; }
         .item-cell.ic-link:hover .ic-name { text-decoration: underline; }
         .stok-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
@@ -1239,6 +1239,7 @@
         @media (max-width: 640px) {
             .item-cell { min-width: 170px; gap: 8px; }
             .hide-m { display: none !important; }
+            .item-cell .ic-bc { display: none; }
             .stok-toolbar .filter-control { flex: 1 1 100%; max-width: none !important; }
         }
         .cart-item-thumb {
@@ -6566,7 +6567,7 @@
                                     <div class="aksi-group">
                                         ${p.shopee_item_id
                                             ? '<span class="badge-status badge-lunas" title="Item ID: ' + p.shopee_item_id + '">Sudah di Shopee</span>'
-                                            : '<button class="aksi-btn" onclick="publishProductToShopee(' + p.id + ')"><i class="fas fa-store"></i> Publish</button>'}
+                                            : '<button class="aksi-btn" onclick="publishProductToShopee(' + p.id + ')"><i class="fas fa-store"></i><span class="hide-m"> Publish</span></button>'}
                                         <button class="aksi-btn" onclick="editProduct(${p.id})"><i class="fas fa-pen"></i></button>
                                         <button class="aksi-btn" onclick="deleteProduct(${p.id})"><i class="fas fa-trash"></i></button>
                                     </div>
@@ -12848,7 +12849,12 @@
             const name = (o.name != null) ? o.name : (prod.name || '-');
             let sub = '';
             if (o.sub != null) sub = o.sub;
-            else sub = [prod.sku, prod.barcode].filter(Boolean).map(escHtml).join(' · ');
+            else {
+                const parts = [];
+                if (prod.sku) parts.push(`<span>${escHtml(prod.sku)}</span>`);
+                if (prod.barcode) parts.push(`<span class="ic-bc">${parts.length ? ' · ' : ''}${escHtml(prod.barcode)}</span>`);
+                sub = parts.join('');
+            }
             const click = o.onclick ? ` onclick="${o.onclick}" title="${escHtml(o.title || 'Lihat detail produk')}"` : '';
             return `<div class="item-cell${o.onclick ? ' ic-link' : ''}"${click}>${beliThumb(prod, o.size || 40)}<div class="ic-text"><span class="ic-name">${escHtml(name)}</span>${sub ? `<span class="ic-sub">${sub}</span>` : ''}</div></div>`;
         }
