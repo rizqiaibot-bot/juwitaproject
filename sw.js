@@ -50,7 +50,8 @@ self.addEventListener("fetch", (event) => {
   // If offline, show a clear static offline page instead of stale POS code.
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() => caches.match("/offline.html"))
+      // cache "no-cache": selalu cek ke server (ETag), jangan pakai salinan HTTP lama.
+      fetch(request, { cache: "no-cache" }).catch(() => caches.match("/offline.html"))
     );
     return;
   }

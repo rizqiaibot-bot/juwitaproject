@@ -17,7 +17,7 @@ import {
   SHOPEE_ACTION_MENUS,
   GENERAL_MENUS,
 } from "./permissions.js";
-import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment } from "./shopee.js";
+import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel } from "./shopee.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { externalizeProductPhoto } from "./product-photo.js";
@@ -1475,6 +1475,15 @@ async function handleOrdersPatch(req, res, orderId) {
             const resi = o.resi && o.resi !== "-" ? String(o.resi) : "";
             const push = await pushShipment(String(o.shop_id), String(orderSn), resi);
             shopeeShip = push;
+            // Resi resmi dari Shopee/kurir menggantikan resi ketikan.
+            if (push.ok && push.tracking_number) {
+              await pool.query(
+                "UPDATE orders SET resi = $1, courier = COALESCE(NULLIF($2, ''), courier) WHERE orderid = $3",
+                [push.tracking_number, push.carrier || "", orderId]
+              );
+              result.resi = push.tracking_number;
+              if (push.carrier) result.courier = push.carrier;
+            }
             const meta = { orderid: orderId, order_sn: String(orderSn), courier: o.courier, resi };
             if (!push.ok) meta.error = push.error || ""; 
             if (!push.ok && push.message) meta.message = push.message;
@@ -1493,6 +1502,72 @@ async function handleOrdersPatch(req, res, orderId) {
     return sendJson(res, 200, { data: { ...result, shopee_ship: shopeeShip } });
   } catch (err) {
     console.error("orders PATCH failed:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  }
+}
+
+// --- Label resi resmi Shopee (PDF), sama dengan "Cetak Label" di Seller Centre ---
+// arrange=1: bila pengiriman belum diatur, atur dulu (ship_order) - hanya bila
+// barang sudah dipacking (atau sudah dikirim). Resi yang terbit disimpan ke orders.
+const LABEL_ARRANGE_STATUSES = ["Packing", "Siap Kirim", "Sudah Dipacking", "Dikirim"];
+
+async function handleShopeeLabel(req, res, orderId) {
+  const u = new URL(req.url, "http://localhost");
+  const wantArrange = u.searchParams.get("arrange") === "1";
+  try {
+    const { rows } = await pool.query(
+      "SELECT orderid, channel, shop_id, wmsstatus, courier, resi FROM orders WHERE orderid = $1",
+      [orderId]
+    );
+    const o = rows[0];
+    if (!o) return sendJson(res, 404, { error: "order_not_found", message: "Order tidak ditemukan" });
+    if (String(o.channel || "").toLowerCase() !== "shopee" || !o.shop_id) {
+      return sendJson(res, 400, { error: "bukan_shopee", message: "Label resi Shopee hanya untuk pesanan Shopee" });
+    }
+    const mp = await pool.query(
+      "SELECT mp_order_id FROM marketplace_orders WHERE platform = 'shopee' AND internal_order_id = $1 LIMIT 1",
+      [orderId]
+    );
+    const orderSn = mp.rows[0] && mp.rows[0].mp_order_id;
+    if (!orderSn) return sendJson(res, 409, { error: "order_sn_tidak_ada", message: "Nomor pesanan Shopee tidak ditemukan" });
+    const arrange = wantArrange && LABEL_ARRANGE_STATUSES.includes(o.wmsstatus);
+    const r = await getShopeeShippingLabel(String(o.shop_id), String(orderSn), { arrange });
+    if (r.tracking_number && r.tracking_number !== o.resi) {
+      await pool.query(
+        "UPDATE orders SET resi = $1, courier = COALESCE(NULLIF($2, ''), courier) WHERE orderid = $3",
+        [r.tracking_number, r.carrier || "", orderId]
+      );
+    }
+    const petugas = (req.user && (req.user.full_name || req.user.name)) || "?";
+    const meta = {
+      orderid: orderId, order_sn: String(orderSn), resi: r.tracking_number || "", arranged: !!r.arranged,
+      step: r.step || "", error: r.ok ? "" : (r.error || ""), message: r.ok ? "" : (r.message || ""),
+    };
+    await pool.query(
+      `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, metadata)
+       VALUES ('ORDER_LABEL','IN','shopee',$1,$2,'manual',$3)`,
+      [r.ok ? "success" : "failed", petugas, JSON.stringify(meta)]
+    ).catch(() => {});
+    if (!r.ok) {
+      let message = r.message || r.error || "gagal";
+      if (r.error === "belum_diatur" && wantArrange && !arrange) {
+        message = `Pengiriman belum diatur di Shopee. Selesaikan packing dulu (status sekarang "${o.wmsstatus}").`;
+      }
+      return sendJson(res, 409, {
+        error: r.error || "gagal", message, step: r.step || "",
+        resi: r.tracking_number || "", kurir: r.carrier || "",
+      });
+    }
+    res.writeHead(200, {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename="resi-${orderId}.pdf"`,
+      "Cache-Control": "no-store",
+      "X-Resi": encodeURIComponent(r.tracking_number || ""),
+      "X-Kurir": encodeURIComponent(r.carrier || ""),
+    });
+    return res.end(r.pdf);
+  } catch (err) {
+    console.error("label Shopee gagal:", err.message);
     return sendJson(res, 500, { error: "internal_error" });
   }
 }
@@ -2454,6 +2529,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 403, { error: "forbidden" });
     }
     return handleAttendanceRekap(req, res);
+  }
+  if (req.method === "GET" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-label")) {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
+    return handleShopeeLabel(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/shopee-label".length)));
   }
   if (req.method === "PATCH" && pathname.startsWith("/api/orders/")) {
     const user = await requireAuth(req, res);
