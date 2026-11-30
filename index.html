@@ -3884,6 +3884,22 @@
         </div>
     </div>
 
+    <!-- ===== MODAL ANGKA POS (ubah jumlah / harga di keranjang) ===== -->
+    <div class="modal-overlay" id="posNumModal" onclick="if(event.target===this)posNumClose(null)">
+        <div class="modal-card" style="max-width:380px;width:min(92vw,380px);text-align:left;">
+            <h3 id="posNumTitle" style="margin:0 0 8px;font-size:1.05rem;">Masukkan angka</h3>
+            <div id="posNumLabel" style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:10px;line-height:1.5;"></div>
+            <input type="text" id="posNumInput" class="form-control" inputmode="numeric" autocomplete="off"
+                style="font-size:1.3rem;font-weight:700;text-align:right;"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();posNumOk();}else if(event.key==='Escape'){posNumClose(null);}" />
+            <div id="posNumError" style="color:var(--danger);font-size:0.75rem;min-height:1.1em;margin-top:6px;"></div>
+            <div style="display:flex;gap:10px;margin-top:10px;">
+                <button class="close-modal-btn" style="flex:2;background:var(--primary-gradient);" onclick="posNumOk()">Simpan</button>
+                <button class="close-modal-btn" style="flex:1;background:var(--text-muted);" onclick="posNumClose(null)">Batal</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ===== MODAL INPUT BERAT MANUAL (PLU/WEIGHTED) ===== -->
     <div class="modal-overlay" id="weightManualModal" onclick="if(event.target===this)wmClose()">
         <div class="modal-card" style="max-width:480px;width:min(92vw,480px);text-align:left;">
@@ -4312,7 +4328,19 @@
         // STATE
         let cart = [];
         let checkoutLock = false;
-        let savedOrders = [];
+        // Pesanan tersimpan (tombol Simpan) juga disimpan di perangkat ini (localStorage)
+        // agar tidak hilang saat halaman di-refresh / HP mati. Per perangkat, bukan antar kasir.
+        const SAVED_ORDERS_KEY = "juwita_pos_saved_orders_v1";
+        let savedOrders = (function () {
+            try {
+                const a = JSON.parse(localStorage.getItem(SAVED_ORDERS_KEY) || "[]");
+                return Array.isArray(a) ? a : [];
+            } catch (e) { return []; }
+        })();
+        function persistSavedOrders() {
+            try { localStorage.setItem(SAVED_ORDERS_KEY, JSON.stringify(savedOrders)); }
+            catch (e) { console.warn("Simpan pesanan ke perangkat gagal:", e); }
+        }
         let currentSearch = "";
         let posCategory = "all";
         // Pagination display POS: maksimal 50 produk per halaman (data tidak diubah).
@@ -5423,20 +5451,65 @@
             return "";
         }
 
-        // Versi kecil foto untuk grid POS & keranjang. Foto CDN Shopee punya
-        // varian thumbnail dengan akhiran _tn (~30 KB, aslinya ~150 KB).
+        // Tanggal & jam WIB (Asia/Jakarta). JANGAN pakai toISOString() untuk tanggal:
+        // itu UTC, sehingga transaksi jam 00.00-06.59 WIB tercatat tanggal kemarin.
+        function wibParts(d) {
+            const date = d instanceof Date ? d : new Date();
+            try {
+                const parts = {};
+                new Intl.DateTimeFormat("en-GB", {
+                    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+                    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+                }).formatToParts(date).forEach(function (p) { parts[p.type] = p.value; });
+                return { date: parts.year + "-" + parts.month + "-" + parts.day, time: parts.hour + ":" + parts.minute };
+            } catch (e) {
+                const iso = new Date(date.getTime() + 7 * 3600000).toISOString();
+                return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+            }
+        }
+        function wibDate(d) { return wibParts(d).date; }
+        function wibTime(d) { return wibParts(d).time; }
+
+        // Teks aman untuk disisipkan ke HTML (nama produk/pelanggan).
+        function escHtml(v) {
+            return String(v == null ? "" : v)
+                .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        }
+
+        // Versi kecil foto untuk grid POS & keranjang:
+        // - CDN Shopee: akhiran _tn (~30 KB, aslinya ~150 KB)
+        // - foto sendiri (/img/produk/p-xxx.jpg): /img/produk/tn/p-xxx.jpg (240 px)
         function productThumbSrc(p) {
             const u = productPhotoSrc(p);
             if (/^https?:\/\/cf\.shopee\.co\.id\/file\/[^\/?#_]+$/i.test(u)) return u + "_tn";
+            const own = /^(https?:\/\/[^\/]+\/img\/produk\/)(p-[0-9a-f]{20})\.(jpg|png|webp|gif)$/i.exec(u);
+            if (own) return own[1] + "tn/" + own[2] + ".jpg";
             return u;
         }
 
-        // Thumbnail baris keranjang; foto gagal dimuat -> ikon kotak.
+        // Atribut <img> thumbnail: bila versi kecil gagal, coba foto asli (data-full).
+        function thumbImgAttrs(p) {
+            const src = productThumbSrc(p);
+            const full = productPhotoSrc(p);
+            return `src="${photoSrcAttr(src)}"` + (full && full !== src ? ` data-full="${photoSrcAttr(full)}"` : "");
+        }
+
+        // onerror thumbnail: foto asli dulu, lalu pengganti (elemen sesudahnya) bila ada.
+        function thumbFail(img) {
+            const full = img.getAttribute("data-full");
+            if (full && img.getAttribute("src") !== full) { img.setAttribute("src", full); return; }
+            img.onerror = null;
+            const alt = img.nextElementSibling;
+            if (alt) alt.style.display = "inline-block";
+            img.remove();
+        }
+
+        // Thumbnail baris keranjang; tanpa foto / gagal dimuat -> ikon.
         function cartThumbHtml(item) {
-            const src = productThumbSrc(item);
             const icon = `<i class="fas ${productIconClass(item)}"></i>`;
-            if (!src) return `<div class="cart-item-thumb">${icon}</div>`;
-            return `<div class="cart-item-thumb"><img src="${photoSrcAttr(src)}" alt="" loading="lazy" onerror="this.onerror=null;this.nextElementSibling.style.display='inline-block';this.remove();" /><i class="fas fa-box" style="display:none;"></i></div>`;
+            if (!productThumbSrc(item)) return `<div class="cart-item-thumb">${icon}</div>`;
+            return `<div class="cart-item-thumb"><img ${thumbImgAttrs(item)} alt="" loading="lazy" onerror="thumbFail(this)" /><i class="fas fa-box" style="display:none;"></i></div>`;
         }
 
         function productIconClass(p) {
@@ -5475,22 +5548,23 @@
             grid.innerHTML = pageItems.map(p => {
                 const imgUrl = productThumbSrc(p);
                 const imgHtml = imgUrl
-                    ? `<img src="${photoSrcAttr(imgUrl)}" alt="${p.name}" loading="lazy" onerror="this.onerror=null;this.style.display='none';" style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius-sm);" />`
+                    ? `<img ${thumbImgAttrs(p)} alt="${escHtml(p.name)}" loading="lazy" onerror="thumbFail(this)" style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius-sm);" />`
                     : `<i class="fas ${productIconClass(p)}"></i>`;
-                const skuLabel = p.sku ? `<span style="font-size:0.55rem;color:var(--text-muted);font-weight:600;">${p.sku}</span>` : '';
+                const skuLabel = p.sku ? `<span style="font-size:0.55rem;color:var(--text-muted);font-weight:600;">${escHtml(p.sku)}</span>` : '';
+                const stockNum = Number(p.stock) || 0;
                 const sizeInfo = (p.weight || p.length)
                     ? `<span style="font-size:0.55rem;color:var(--text-muted);font-weight:500;">${p.weight ? p.weight+'g' : ''}${p.weight&&p.length?' · ':''}${p.length?p.length+'x'+p.width+'x'+p.height+'cm' : ''}</span>`
                     : '';
-                return `<div class="product-card" data-id="${p.id}" data-cat="${p.category}">
+                return `<div class="product-card" data-id="${p.id}" data-cat="${escHtml(p.category)}">
                     <div class="product-img">${imgHtml}</div>
                     <div class="product-info">
                         ${skuLabel}
-                        <div class="product-title">${p.name}</div>
+                        <div class="product-title">${escHtml(p.name)}</div>
                         <div class="product-price">${posPriceOf(p).toLocaleString('id-ID')}</div>
                         ${sizeInfo}
                     </div>
                     <div class="product-footer">
-                        <span class="product-stock">Stok: ${p.stock}</span>
+                        <span class="product-stock"${stockNum <= 0 ? ' style="color:var(--danger);font-weight:700;"' : ''}>Stok: ${stockNum.toLocaleString('id-ID')}</span>
                         <button class="product-add-btn" onclick="event.stopPropagation(); quickAdd(${p.id})"><i class="fas fa-plus"></i></button>
                     </div>
                 </div>`;
@@ -5775,13 +5849,25 @@
             container.innerHTML = cart.map((item, idx) => {
                 const row = cartLineTotal(item);
                 subtotal += row;
+                // Peringatan stok (tidak memblokir: stok boleh minus sesuai aturan POS).
+                const prodNow = products.find(p => p.id === item.id);
+                const stockNow = prodNow ? (Number(prodNow.stock) || 0) : null;
+                const need = item.isWeighed ? (item.weightKg || 0) : (item.quantity || 0);
+                const stockWarn = (stockNow != null && stockNow < need)
+                    ? `<div style="font-size:0.64rem;color:var(--danger);font-weight:700;"><i class="fas fa-exclamation-triangle"></i> ${stockNow <= 0 ? 'Stok habis' : 'Stok tinggal ' + stockNow.toLocaleString('id-ID')}</div>`
+                    : '';
+                const priceEdited = item.originalPrice != null && item.originalPrice !== item.price;
+                const origLbl = priceEdited
+                    ? `<span style="text-decoration:line-through;opacity:0.7;" title="Harga normal">${item.originalPrice.toLocaleString('id-ID')}</span>`
+                    : '';
                 return `<div class="cart-item">
                             ${cartThumbHtml(item)}
                             <div class="cart-item-details">
-                                <div class="cart-item-name">${item.name}</div>
+                                <div class="cart-item-name">${escHtml(item.name)}</div>
                                 ${item.isWeighed ? `<div style="font-size:0.66rem;color:var(--text-muted);">Berat: ${fmtKg(item.weightKg)} kg</div>` : ''}
-                                <div class="cart-item-price" style="display:flex;align-items:center;gap:4px;">
-                                    ${item.price.toLocaleString('id-ID')}${item.isWeighed ? '/kg' : ''}
+                                ${stockWarn}
+                                <div class="cart-item-price" style="display:flex;align-items:center;gap:4px;${priceEdited ? 'color:var(--warning-text);' : ''}">
+                                    ${origLbl}${item.price.toLocaleString('id-ID')}${item.isWeighed ? '/kg' : ''}
                                     <button class="cart-qty-btn" onclick="editPrice(${idx})" title="Ubah Harga" style="width:18px;height:18px;font-size:0.55rem;"><i class="fas fa-pencil-alt"></i></button>
                                 </div>
                             </div>
@@ -5836,43 +5922,96 @@
             updateCartUI();
         }
 
-        function editQtyPrompt(idx) {
-            const item = cart[idx];
-            if (!item) return;
-            const newQty = prompt(`Edit jumlah "${item.name}":\n(Jumlah saat ini: ${item.quantity})`, item.quantity);
-            if (newQty !== null && !isNaN(newQty) && parseInt(newQty) > 0) {
-                const prevQty = cart[idx].quantity;
-                const q = parseInt(newQty);
-                if (item.isWeighed) {
-                    const unitW = item.quantity > 0 ? item.weightKg / item.quantity : 0;
-                    item.weightKg = Math.round(q * unitW * 1000) / 1000;
-                }
-                cart[idx].quantity = q;
-                updateCartUI();
-                if (cart[idx].quantity > prevQty) playAddSound();
-            } else if (newQty !== null) {
-                showToast("Jumlah harus angka positif");
+        // ---------- Modal angka (pengganti prompt() bawaan browser) ----------
+        let _posNumResolve = null;
+        function askNumber(opt) {
+            const o = opt || {};
+            return new Promise(function (resolve) {
+                if (_posNumResolve) _posNumResolve(null);
+                _posNumResolve = resolve;
+                document.getElementById("posNumTitle").textContent = o.title || "Masukkan angka";
+                document.getElementById("posNumLabel").innerHTML = o.labelHtml || "";
+                const inp = document.getElementById("posNumInput");
+                inp.value = o.value != null ? String(o.value) : "";
+                inp.dataset.min = o.min != null ? String(o.min) : "";
+                inp.dataset.integer = o.integer ? "1" : "";
+                document.getElementById("posNumError").textContent = "";
+                document.getElementById("posNumModal").classList.add("active");
+                setTimeout(function () { inp.focus(); inp.select(); }, 30);
+            });
+        }
+        function posNumClose(val) {
+            const m = document.getElementById("posNumModal");
+            if (m) m.classList.remove("active");
+            const r = _posNumResolve;
+            _posNumResolve = null;
+            if (r) r(val === undefined ? null : val);
+        }
+        // "25.000" -> 25000 ; "1,5" -> 1.5
+        function parseNumInput(s) {
+            const raw = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(/\./g, "").replace(",", ".");
+            if (!raw || !/^\d+(\.\d+)?$/.test(raw)) return NaN;
+            return Number(raw);
+        }
+        function posNumOk() {
+            const inp = document.getElementById("posNumInput");
+            const n = parseNumInput(inp.value);
+            const min = inp.dataset.min === "" ? null : Number(inp.dataset.min);
+            const needInt = inp.dataset.integer === "1";
+            if (!Number.isFinite(n) || (min != null && n < min) || (needInt && !Number.isInteger(n))) {
+                document.getElementById("posNumError").textContent =
+                    (needInt ? "Isi bilangan bulat" : "Isi angka") + (min != null ? " minimal " + min.toLocaleString('id-ID') : "");
+                return;
             }
+            posNumClose(n);
         }
 
-        function editPrice(idx) {
+        async function editQtyPrompt(idx) {
             const item = cart[idx];
             if (!item) return;
-            const newPrice = prompt(`Ubah harga untuk ${item.name}:\n(Harga saat ini: Rp ${item.price.toLocaleString('id-ID')})`,
-                item.price);
-            if (newPrice !== null && !isNaN(newPrice) && parseInt(newPrice) > 0) {
-                cart[idx].price = parseInt(newPrice);
-                updateCartUI();
-                showToast(`Harga ${item.name} diubah`);
+            const q = await askNumber({
+                title: "Ubah Jumlah",
+                labelHtml: "<strong>" + escHtml(item.name) + "</strong><br>Jumlah sekarang: " + item.quantity,
+                value: item.quantity, min: 1, integer: true
+            });
+            if (q == null || cart[idx] !== item) return;
+            const prevQty = item.quantity;
+            if (item.isWeighed) {
+                const unitW = item.quantity > 0 ? item.weightKg / item.quantity : 0;
+                item.weightKg = Math.round(q * unitW * 1000) / 1000;
             }
+            item.quantity = q;
+            updateCartUI();
+            if (q > prevQty) playAddSound();
+        }
+
+        async function editPrice(idx) {
+            const item = cart[idx];
+            if (!item) return;
+            const normal = item.originalPrice != null ? item.originalPrice : item.price;
+            const unit = item.isWeighed ? "/kg" : "";
+            const v = await askNumber({
+                title: "Ubah Harga",
+                labelHtml: "<strong>" + escHtml(item.name) + "</strong><br>Harga normal: Rp " + normal.toLocaleString('id-ID') + unit,
+                value: item.price, min: 1, integer: true
+            });
+            if (v == null || cart[idx] !== item) return;
+            const modal = Number(item.modal) || 0;
+            if (modal > 0 && v < modal &&
+                !confirm("Harga Rp " + v.toLocaleString('id-ID') + unit + " DI BAWAH HARGA MODAL.\nTetap pakai harga ini?")) return;
+            if (item.originalPrice == null) item.originalPrice = item.price;
+            item.price = v;
+            if (item.originalPrice === item.price) delete item.originalPrice;
+            updateCartUI();
+            showToast(`Harga ${item.name} diubah`);
         }
 
         function saveCart() {
             if (cart.length === 0) { showToast("Keranjang kosong, tidak ada yang disimpan"); return; }
             const disc = parseInt(document.getElementById("discountInput").value.replace(/\D/g, "")) || 0;
             const customer = document.getElementById("customerName").value.trim() || "Tanpa Nama";
-            savedOrders.push({ items: JSON.parse(JSON.stringify(cart)), discount: disc, time: new Date().toLocaleTimeString(
-                    'id-ID'), customer: customer });
+            savedOrders.push({ items: JSON.parse(JSON.stringify(cart)), discount: disc, time: wibDate().slice(5) + " " + wibTime(), customer: customer });
+            persistSavedOrders();
             cart = [];
             document.getElementById("discountInput").value = "0";
             document.getElementById("customerName").value = "";
@@ -5883,13 +6022,32 @@
 
         function restoreSavedOrder(idx) {
             const order = savedOrders[idx];
+            if (!order) return;
+            // Keranjang yang sedang terisi jangan hilang: simpan dulu sebagai pesanan tersimpan.
+            if (cart.length > 0) {
+                if (!confirm("Keranjang sekarang berisi " + cart.length + " item.\nSimpan dulu keranjang ini, lalu buka pesanan tersimpan?")) return;
+                const curDisc = parseInt(document.getElementById("discountInput").value.replace(/\D/g, "")) || 0;
+                const curCust = document.getElementById("customerName").value.trim() || "Tanpa Nama";
+                savedOrders.push({ items: JSON.parse(JSON.stringify(cart)), discount: curDisc, time: wibDate().slice(5) + " " + wibTime(), customer: curCust });
+            }
             cart = JSON.parse(JSON.stringify(order.items));
             document.getElementById("discountInput").value = order.discount;
             document.getElementById("customerName").value = order.customer || "";
-            savedOrders.splice(idx, 1);
+            savedOrders.splice(savedOrders.indexOf(order), 1);
+            persistSavedOrders();
             updateCartUI();
             renderSavedOrders();
             showToast("Pesanan dikembalikan ke keranjang");
+        }
+
+        function deleteSavedOrder(idx) {
+            const o = savedOrders[idx];
+            if (!o) return;
+            if (!confirm("Hapus pesanan tersimpan (" + o.items.length + " item, " + (o.customer || "Tanpa Nama") + ")?")) return;
+            savedOrders.splice(idx, 1);
+            persistSavedOrders();
+            renderSavedOrders();
+            showToast("Pesanan tersimpan dihapus");
         }
 
         function renderSavedOrders() {
@@ -5900,10 +6058,13 @@
             container.style.display = "block";
             container.innerHTML = savedOrders.map((o, i) => {
                 const subtotal = o.items.reduce((s, it) => s + cartLineTotal(it), 0);
-                const custName = o.customer || "Tanpa Nama";
+                const custName = escHtml(o.customer || "Tanpa Nama");
                 return `<div class="saved-order-item" style="display:flex;align-items:center;justify-content:space-between;background:var(--warning-light);border:1px solid var(--warning);border-radius:var(--radius-sm);padding:6px 12px;font-size:0.75rem;font-weight:600;color:var(--warning-text);margin-bottom:4px;">
                             <span><strong>${o.items.length} item</strong> · ${subtotal.toLocaleString('id-ID')} · <i class="fas fa-user" style="font-size:0.6rem;"></i> ${custName} · ${o.time}</span>
-                            <button onclick="restoreSavedOrder(${i})" style="background:var(--warning);border:none;color:white;padding:2px 10px;border-radius:20px;font-size:0.65rem;font-weight:700;cursor:pointer;">Lanjutkan</button>
+                            <span style="display:flex;gap:6px;flex-shrink:0;">
+                                <button onclick="restoreSavedOrder(${i})" style="background:var(--warning);border:none;color:white;padding:2px 10px;border-radius:20px;font-size:0.65rem;font-weight:700;cursor:pointer;">Lanjutkan</button>
+                                <button onclick="deleteSavedOrder(${i})" title="Hapus pesanan tersimpan" style="background:transparent;border:1px solid var(--warning);color:var(--warning-text);padding:2px 8px;border-radius:20px;font-size:0.65rem;font-weight:700;cursor:pointer;"><i class="fas fa-trash-alt"></i></button>
+                            </span>
                         </div>`;
             }).join('');
         }
@@ -7771,7 +7932,7 @@
             const dateEl = document.getElementById("recDate");
             if (supSel) supSel.innerHTML = suppliers.map(s => `<option value="${s}">${s}</option>`).join('');
             if (prodSel) prodSel.innerHTML = '<option value="">-- Pilih Produk --</option>' + products.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
-            if (dateEl) dateEl.value = new Date().toISOString().slice(0, 10);
+            if (dateEl) dateEl.value = wibDate();
         }
 
         // ============================================================
@@ -8890,7 +9051,7 @@
         const REKAP_BULAN_NAMES = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
         function rekapPenjualanNowYM() {
-            const wib = (typeof attendanceWibDate === "function") ? attendanceWibDate() : new Date().toISOString().slice(0, 10);
+            const wib = (typeof attendanceWibDate === "function") ? attendanceWibDate() : wibDate();
             const s = String(wib);
             return { y: s.slice(0, 4), m: parseInt(s.slice(5, 7), 10) - 1, date: s.slice(0, 10) };
         }
@@ -9115,7 +9276,7 @@
         function renderPosHistory() {
             const container = document.getElementById("posHistoryList");
             if (!container) return;
-            const today = new Date().toISOString().slice(0, 10);
+            const today = wibDate();
             const posOrders = ordersData.filter(o => (o.channel === "POS1" || o.channel === "POS2") && o.date.startsWith(
             today)).slice(0, 20);
             if (!posOrders.length) {
@@ -9137,7 +9298,7 @@
         }
 
         function updateClosingStats() {
-            const today = new Date().toISOString().slice(0, 10);
+            const today = wibDate();
             const posOrders = ordersData.filter(o => (o.channel === "POS1" || o.channel === "POS2") && o.date.startsWith(
             today));
             const count = posOrders.length;
@@ -9168,7 +9329,7 @@
         }
 
         function showClosingModal() {
-            const today = new Date().toISOString().slice(0, 10);
+            const today = wibDate();
             const posOrders = ordersData.filter(o => (o.channel === "POS1" || o.channel === "POS2") && o.date.startsWith(
             today));
             const count = posOrders.length;
@@ -9200,7 +9361,7 @@
         // POS TODAY STATS & CLOCK
         // ============================================================
         function updatePosTodayStats() {
-            const today = new Date().toISOString().slice(0, 10);
+            const today = wibDate();
             const todayOrders = ordersData.filter(o => o.date.startsWith(today) && (o.channel === "POS1" || o.channel ===
                 "POS2"));
             document.getElementById("posTodayCount").textContent = todayOrders.length;
@@ -9469,10 +9630,10 @@
             }
 
             const now = new Date();
-            const todayStamp = now.toISOString().slice(0, 10).replace(/-/g, "");
+            const todayStamp = wibDate(now).replace(/-/g, "");
             const todayCount = ordersData.filter(o => o.orderId && o.orderId.startsWith("ORD-" + todayStamp)).length;
             let orderId = "ORD-" + todayStamp + "-" + String(todayCount + 1).padStart(2, "0");
-            const dateStr = now.toISOString().slice(0, 10) + " " + now.toTimeString().slice(0, 5);
+            const dateStr = wibDate(now) + " " + wibTime(now);
             const channel = ["QRIS", "EDC", "Split", "Transfer", "Piutang"].indexOf(method) !== -1 ? "POS2" : "POS1";
 
             const order = { orderId, date: dateStr, channel, customer, total, payStatus: "Lunas",
@@ -9908,7 +10069,7 @@
                     timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit"
                 }).format(new Date());
             } catch (e) {
-                return new Date().toISOString().slice(0, 10);
+                return wibDate();
             }
         }
 
@@ -10840,6 +11001,7 @@
 
             // --- INITIAL RENDER ---
             renderProducts();
+            renderSavedOrders();
             renderPenjualanTable();
             renderCatalogTable();
             renderPosHistory();
@@ -10855,7 +11017,7 @@
 
             // Rekap penjualan: default tanggal hari ini
             const rekapTanggalEl = document.getElementById("rekapTanggal");
-            if (rekapTanggalEl) rekapTanggalEl.value = new Date().toISOString().slice(0, 10);
+            if (rekapTanggalEl) rekapTanggalEl.value = wibDate();
             renderRekapPenjualan();
 
             // Warehouse form init
@@ -12006,7 +12168,7 @@
             const supSel = document.getElementById("beliFormSupplier");
             if (supSel) supSel.innerHTML = suppliersData.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
             const dateEl = document.getElementById("beliFormDate");
-            if (dateEl) dateEl.value = new Date().toISOString().slice(0, 10);
+            if (dateEl) dateEl.value = wibDate();
             const poEl = document.getElementById("beliPoNumber");
             if (poEl) poEl.value = "";
             beliDraftItems = [];
@@ -12060,7 +12222,7 @@
 
         async function saveBeliPo() {
             const supplierId = parseInt(document.getElementById("beliFormSupplier")?.value);
-            const date = document.getElementById("beliFormDate")?.value || new Date().toISOString().slice(0, 10);
+            const date = document.getElementById("beliFormDate")?.value || wibDate();
             const payStatus = document.getElementById("beliFormPayStatus")?.value || "Belum";
             let poNumber = (document.getElementById("beliPoNumber")?.value || "").trim();
             if (!supplierId) { showToast("Pilih supplier"); return; }
