@@ -836,7 +836,7 @@ async function getProductShopeeMapping(req, res, productId) {
   }
   try {
     const { rows } = await pool.query(
-      "SELECT shop_id, shopee_item_id FROM product_shopee_mapping WHERE product_id = $1 ORDER BY id",
+      "SELECT shop_id, shopee_item_id FROM product_shopee_mapping WHERE product_id = $1 AND isi = 1 ORDER BY id",
       [productId]
     );
     return sendJson(res, 200, { data: rows });
@@ -880,7 +880,7 @@ async function putProductShopeeMapping(req, res, productId) {
     }
 
     if (itemId === null) {
-      await client.query("DELETE FROM product_shopee_mapping WHERE product_id = $1 AND shop_id = $2", [productId, shopId]);
+      await client.query("DELETE FROM product_shopee_mapping WHERE product_id = $1 AND shop_id = $2 AND isi = 1", [productId, shopId]);
       await client.query("COMMIT");
       return sendJson(res, 200, { data: { ok: true, product_id: Number(productId), shop_id: shopId, shopee_item_id: null } });
     }
@@ -900,7 +900,7 @@ async function putProductShopeeMapping(req, res, productId) {
     }
 
     const { rows: existing } = await client.query(
-      "SELECT id FROM product_shopee_mapping WHERE product_id = $1 AND shop_id = $2 ORDER BY id",
+      "SELECT id FROM product_shopee_mapping WHERE product_id = $1 AND shop_id = $2 AND isi = 1 ORDER BY id",
       [productId, shopId]
     );
     if (existing.length) {
