@@ -12161,59 +12161,252 @@
         function beliNext() { const tp = Math.max(1, Math.ceil(beliFiltered.length / beliPageSize)); if (beliPage < tp) { beliPage++; renderBeliPage(); } }
 
         // ---- Buat PO ----
+        // Item PO dipilih lewat pencarian (nama / SKU / barcode / PLU) yang menampilkan
+        // gambar produk; klik atau Enter untuk memilih. Dulu <select> berisi semua produk.
         let beliDraftItems = [];
+        let beliSaving = false;
+        let beliSearchTimer = null;
+        const BELI_SEARCH_MAX = 12;
+
+        function beliEmptyItem() { return { product_id: "", product_name: "", qty: 1, harga_beli: 0 }; }
+
+        // No PO otomatis berurutan per tanggal: PO-YYYYMMDD-01, -02, ...
+        function beliNextPoNumber(date) {
+            const prefix = "PO-" + String(date || wibDate()).replace(/-/g, "") + "-";
+            let max = 0;
+            for (const p of purchasesData) {
+                const s = String(p.po_number || "");
+                if (s.indexOf(prefix) === 0) {
+                    const n = parseInt(s.slice(prefix.length), 10);
+                    if (n > max) max = n;
+                }
+            }
+            return prefix + String(max + 1).padStart(2, "0");
+        }
+
+        // Harga beli default: harga beli terakhir produk ini di PO sebelumnya, cadangan harga modal.
+        function beliDefaultPrice(prod) {
+            let last = null;
+            for (const it of purchaseItemsData) {
+                if (Number(it.product_id) === Number(prod.id) && (last === null || Number(it.id) > Number(last.id))) last = it;
+            }
+            const v = last ? Number(last.harga_beli) : Number(prod.modal);
+            return Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+        }
+
+        function beliThumb(p, size) {
+            const px = size || 36;
+            const box = `width:${px}px;height:${px}px;flex-shrink:0;border-radius:6px;background:var(--bg-primary);border:1px solid var(--border-color);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--text-muted);`;
+            if (!productThumbSrc(p)) return `<div style="${box}"><i class="fas ${productIconClass(p)}"></i></div>`;
+            return `<div style="${box}"><img ${thumbImgAttrs(p)} alt="" loading="lazy" onerror="thumbFail(this)" style="width:100%;height:100%;object-fit:cover;" /><i class="fas fa-box" style="display:none;"></i></div>`;
+        }
 
         function openBeliForm() {
             if (suppliersData.length === 0) { loadPembelian(); }
             const supSel = document.getElementById("beliFormSupplier");
-            if (supSel) supSel.innerHTML = suppliersData.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+            if (supSel) supSel.innerHTML = suppliersData.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
             const dateEl = document.getElementById("beliFormDate");
             if (dateEl) dateEl.value = wibDate();
             const poEl = document.getElementById("beliPoNumber");
-            if (poEl) poEl.value = "";
-            beliDraftItems = [];
-            beliAddItemRow();
+            if (poEl) { poEl.value = ""; poEl.placeholder = "Otomatis: " + beliNextPoNumber(wibDate()); }
+            beliDraftItems = [beliEmptyItem()];
+            renderBeliItemRows();
             document.getElementById("beliFormModal").classList.add("active");
+            setTimeout(function () { beliFocusSearch(0); }, 60);
         }
 
         function beliAddItemRow() {
-            beliDraftItems.push({ product_id: "", product_name: "", qty: 1, harga_beli: 0 });
-            renderBeliItemRows();
+            const empty = beliDraftItems.findIndex(it => !it.product_id);
+            if (empty === -1) { beliDraftItems.push(beliEmptyItem()); renderBeliItemRows(); }
+            beliFocusSearch(empty === -1 ? beliDraftItems.length - 1 : empty);
         }
 
         function beliRemoveItemRow(idx) {
             beliDraftItems.splice(idx, 1);
+            if (!beliDraftItems.some(it => !it.product_id)) beliDraftItems.push(beliEmptyItem());
             renderBeliItemRows();
         }
 
-        function beliItemProductChange(idx, val) {
-            const pid = parseInt(val);
-            const prod = products.find(p => p.id === pid);
-            beliDraftItems[idx].product_id = pid || "";
-            beliDraftItems[idx].product_name = prod ? prod.name : "";
-            beliDraftItems[idx].harga_beli = prod ? (Number(prod.modal) || 0) : 0;
-            renderBeliItemRows();
+        function beliFocusSearch(idx) {
+            const el = document.getElementById("beliSearch_" + idx);
+            if (el) el.focus();
         }
-        function beliItemQtyChange(idx, val) { beliDraftItems[idx].qty = parseInt(val) || 0; }
-        function beliItemPriceChange(idx, val) { beliDraftItems[idx].harga_beli = parseInt(val) || 0; }
+
+        // Semua kata kunci harus ada (urutan bebas). Nama yang diawali kata kunci tampil dulu.
+        function beliSearchProducts(q) {
+            const s = String(q || "").toLowerCase().trim();
+            if (!s) return [];
+            const words = s.split(/\s+/);
+            const out = [];
+            for (const p of products) {
+                const hay = (String(p.name || "") + " " + (p.sku || "") + " " + (p.barcode || "") + " " + (p.plu || "")).toLowerCase();
+                if (words.every(w => hay.indexOf(w) !== -1)) {
+                    out.push(p);
+                    if (out.length >= 300) break;
+                }
+            }
+            const starts = p => (String(p.name || "").toLowerCase().indexOf(s) === 0 ? 0 : 1);
+            out.sort((a, b) => starts(a) - starts(b));
+            return out.slice(0, BELI_SEARCH_MAX);
+        }
+
+        function beliSearchInput(idx, el) {
+            clearTimeout(beliSearchTimer);
+            const q = el.value;
+            beliSearchTimer = setTimeout(function () { beliRenderResults(idx, q); }, 120);
+        }
+
+        function beliRenderResults(idx, q) {
+            const box = document.getElementById("beliResults_" + idx);
+            if (!box) return;
+            box.dataset.active = "0";
+            if (!String(q || "").trim()) { box.style.display = "none"; box.innerHTML = ""; return; }
+            const list = beliSearchProducts(q);
+            if (!list.length) {
+                box.innerHTML = '<div style="padding:10px;font-size:0.78rem;color:var(--text-muted);">Produk tidak ditemukan</div>';
+                box.style.display = "block";
+                return;
+            }
+            box.innerHTML = list.map((p, i) => {
+                const stock = Number(p.stock) || 0;
+                const price = beliDefaultPrice(p);
+                return `<div class="beli-res" data-pid="${p.id}" onmousedown="event.preventDefault();beliPickProduct(${idx}, ${p.id})"
+                    style="display:flex;gap:10px;align-items:center;padding:6px 8px;cursor:pointer;border-radius:6px;${i === 0 ? 'background:var(--bg-primary);' : ''}">
+                    ${beliThumb(p, 44)}
+                    <div style="flex:1;min-width:0;">
+                        <div style="font-size:0.8rem;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(p.name)}</div>
+                        <div style="font-size:0.68rem;color:var(--text-muted);">${p.sku ? escHtml(p.sku) + ' &middot; ' : ''}Stok ${stock.toLocaleString('id-ID')}${price ? ' &middot; Harga beli ' + price.toLocaleString('id-ID') : ''}</div>
+                    </div>
+                </div>`;
+            }).join('');
+            box.style.display = "block";
+        }
+
+        // Panah atas/bawah untuk memilih, Enter untuk ambil, Esc untuk tutup.
+        function beliSearchKey(idx, e) {
+            const box = document.getElementById("beliResults_" + idx);
+            if (!box || box.style.display === "none") return;
+            const rows = box.querySelectorAll(".beli-res");
+            if (!rows.length) return;
+            let a = parseInt(box.dataset.active || "0", 10);
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                a = e.key === "ArrowDown" ? Math.min(rows.length - 1, a + 1) : Math.max(0, a - 1);
+                rows.forEach((r, i) => { r.style.background = i === a ? "var(--bg-primary)" : ""; });
+                rows[a].scrollIntoView({ block: "nearest" });
+                box.dataset.active = String(a);
+            } else if (e.key === "Enter") {
+                e.preventDefault();
+                beliPickProduct(idx, parseInt(rows[a].dataset.pid, 10));
+            } else if (e.key === "Escape") {
+                box.style.display = "none";
+            }
+        }
+
+        function beliHideResults(idx) {
+            setTimeout(function () {
+                const box = document.getElementById("beliResults_" + idx);
+                if (box) box.style.display = "none";
+            }, 150);
+        }
+
+        function beliPickProduct(idx, pid) {
+            const prod = products.find(p => Number(p.id) === Number(pid));
+            if (!prod || !beliDraftItems[idx]) return;
+            // Produk sudah ada di baris lain: tambah qty di sana, bukan baris ganda.
+            const dup = beliDraftItems.findIndex((it, i) => i !== idx && Number(it.product_id) === Number(pid));
+            if (dup !== -1) {
+                beliDraftItems[dup].qty = (Number(beliDraftItems[dup].qty) || 0) + 1;
+                beliDraftItems[idx] = beliEmptyItem();
+                renderBeliItemRows();
+                showToast(prod.name + " sudah ada di PO, qty ditambah 1");
+                beliFocusSearch(idx);
+                return;
+            }
+            beliDraftItems[idx].product_id = prod.id;
+            beliDraftItems[idx].product_name = prod.name;
+            beliDraftItems[idx].harga_beli = beliDefaultPrice(prod);
+            // Selalu sisakan satu baris pencarian kosong untuk produk berikutnya.
+            if (!beliDraftItems.some(it => !it.product_id)) beliDraftItems.push(beliEmptyItem());
+            renderBeliItemRows();
+            const q = document.getElementById("beliQty_" + idx);
+            if (q) { q.focus(); q.select(); }
+        }
+
+        function beliClearProduct(idx) {
+            if (!beliDraftItems[idx]) return;
+            beliDraftItems[idx] = beliEmptyItem();
+            renderBeliItemRows();
+            beliFocusSearch(idx);
+        }
+
+        function beliItemQtyChange(idx, val) { if (beliDraftItems[idx]) { beliDraftItems[idx].qty = parseInt(val) || 0; beliUpdateTotals(); } }
+        function beliItemPriceChange(idx, val) { if (beliDraftItems[idx]) { beliDraftItems[idx].harga_beli = parseInt(val) || 0; beliUpdateTotals(); } }
+
+        // Enter di Qty -> ke Harga; Enter di Harga -> ke pencarian produk berikutnya.
+        function beliQtyKey(idx, e) {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            const h = document.getElementById("beliPrice_" + idx);
+            if (h) { h.focus(); h.select(); }
+        }
+        function beliPriceKey(idx, e) {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            const empty = beliDraftItems.findIndex(it => !it.product_id);
+            beliFocusSearch(empty !== -1 ? empty : idx);
+        }
+
+        function beliUpdateTotals() {
+            let total = 0, count = 0;
+            beliDraftItems.forEach((it, idx) => {
+                if (!it.product_id) return;
+                const sub = (Number(it.harga_beli) || 0) * (Number(it.qty) || 0);
+                total += sub;
+                count++;
+                const el = document.getElementById("beliSub_" + idx);
+                if (el) el.textContent = sub.toLocaleString('id-ID');
+            });
+            const t = document.getElementById("beliFormTotal");
+            if (t) t.innerHTML = `${count} item &middot; Total <b style="color:var(--primary);">Rp ${total.toLocaleString('id-ID')}</b>`;
+        }
 
         function renderBeliItemRows() {
             const cont = document.getElementById("beliItemRows");
             if (!cont) return;
-            const prodOpts = function (selectedId) {
-                return '<option value="">-- Pilih Produk --</option>' + products.map(p =>
-                    `<option value="${p.id}"${Number(p.id) === Number(selectedId) ? ' selected' : ''}>${p.name}</option>`).join('');
-            };
             cont.innerHTML = beliDraftItems.map((it, idx) => {
-                const subtotal = (Number(it.harga_beli) || 0) * (Number(it.qty) || 0);
-                return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
-                    <select class="form-control" style="flex:2;min-width:180px;" onchange="beliItemProductChange(${idx}, this.value)">${prodOpts(it.product_id)}</select>
-                    <input type="number" class="form-control" style="flex:1;min-width:70px;" placeholder="Qty" min="1" value="${it.qty}" oninput="beliItemQtyChange(${idx}, this.value)" />
-                    <input type="number" class="form-control" style="flex:1;min-width:110px;" placeholder="Harga Beli" min="0" value="${it.harga_beli}" oninput="beliItemPriceChange(${idx}, this.value)" />
-                    <span style="font-size:0.72rem;color:var(--text-muted);min-width:80px;">Subtotal ${subtotal.toLocaleString('id-ID')}</span>
-                    <button class="aksi-btn" style="color:var(--danger);" onclick="beliRemoveItemRow(${idx})"><i class="fas fa-trash"></i></button>
+                if (!it.product_id) {
+                    const canRemove = beliDraftItems.filter(x => !x.product_id).length > 1;
+                    return `<div style="position:relative;margin-bottom:8px;">
+                        <div style="display:flex;gap:8px;align-items:center;">
+                            <i class="fas fa-search" style="color:var(--text-muted);"></i>
+                            <input type="text" id="beliSearch_${idx}" class="form-control" autocomplete="off" placeholder="Cari produk: nama / SKU / barcode..."
+                                oninput="beliSearchInput(${idx}, this)" onkeydown="beliSearchKey(${idx}, event)"
+                                onfocus="if(this.value)beliRenderResults(${idx}, this.value)" onblur="beliHideResults(${idx})" />
+                            ${canRemove ? `<button class="aksi-btn" style="color:var(--danger);" title="Hapus baris" onclick="beliRemoveItemRow(${idx})"><i class="fas fa-times"></i></button>` : ''}
+                        </div>
+                        <div id="beliResults_${idx}" style="display:none;position:absolute;left:22px;right:0;top:100%;z-index:50;max-height:340px;overflow-y:auto;background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-md);box-shadow:0 8px 24px rgba(0,0,0,0.18);padding:4px;"></div>
+                    </div>`;
+                }
+                const prod = products.find(p => Number(p.id) === Number(it.product_id)) || { id: it.product_id, name: it.product_name };
+                const sub = (Number(it.harga_beli) || 0) * (Number(it.qty) || 0);
+                const modal = Number(prod.modal) || 0;
+                return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;padding:6px;border:1px solid var(--border-color);border-radius:var(--radius-md);">
+                    ${beliThumb(prod, 44)}
+                    <div style="flex:2;min-width:150px;">
+                        <div style="font-size:0.8rem;font-weight:700;">${escHtml(it.product_name)}</div>
+                        <div style="font-size:0.66rem;color:var(--text-muted);">Stok ${(Number(prod.stock) || 0).toLocaleString('id-ID')}${modal ? ' &middot; Modal ' + modal.toLocaleString('id-ID') : ''}
+                            &middot; <a href="javascript:void(0)" onclick="beliClearProduct(${idx})">ganti</a></div>
+                    </div>
+                    <input type="number" id="beliQty_${idx}" class="form-control" style="flex:0 0 76px;" placeholder="Qty" min="1" value="${it.qty}" title="Qty"
+                        oninput="beliItemQtyChange(${idx}, this.value)" onkeydown="beliQtyKey(${idx}, event)" />
+                    <input type="number" id="beliPrice_${idx}" class="form-control" style="flex:0 0 116px;" placeholder="Harga beli" min="0" value="${it.harga_beli}" title="Harga beli per unit"
+                        oninput="beliItemPriceChange(${idx}, this.value)" onkeydown="beliPriceKey(${idx}, event)" />
+                    <span style="font-size:0.72rem;color:var(--text-muted);min-width:88px;text-align:right;">Rp <b id="beliSub_${idx}">${sub.toLocaleString('id-ID')}</b></span>
+                    <button class="aksi-btn" style="color:var(--danger);" title="Hapus item" onclick="beliRemoveItemRow(${idx})"><i class="fas fa-trash"></i></button>
                 </div>`;
             }).join('');
+            beliUpdateTotals();
         }
 
         function closeBeliForm() {
@@ -12221,22 +12414,30 @@
         }
 
         async function saveBeliPo() {
+            if (beliSaving) return;
             const supplierId = parseInt(document.getElementById("beliFormSupplier")?.value);
             const date = document.getElementById("beliFormDate")?.value || wibDate();
             const payStatus = document.getElementById("beliFormPayStatus")?.value || "Belum";
             let poNumber = (document.getElementById("beliPoNumber")?.value || "").trim();
-            if (!supplierId) { showToast("Pilih supplier"); return; }
+            if (!supplierId) { showToast("Pilih supplier (tambah dulu di menu Supplier bila belum ada)"); return; }
             const items = beliDraftItems.filter(it => it.product_id && it.qty > 0);
             if (!items.length) { showToast("Tambahkan minimal 1 item"); return; }
-            if (!poNumber) poNumber = "PO-" + date.replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
+            const noPrice = items.filter(it => !(Number(it.harga_beli) > 0));
+            if (noPrice.length && !confirm(noPrice.length + " item harga belinya 0:\n" +
+                noPrice.slice(0, 5).map(it => "- " + it.product_name).join("\n") + "\n\nTetap simpan?")) return;
+            if (!poNumber) poNumber = beliNextPoNumber(date);
 
+            beliSaving = true;
+            const btn = document.getElementById("beliSaveBtn");
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
+            let purchaseId = null;
             try {
                 const { data: poData, error: poErr } = await sb.from('purchases').insert({
                     po_number: poNumber, supplier_id: supplierId, purchase_date: date,
                     payment_status: payStatus, receiving_status: "Belum"
                 });
-                if (poErr) throw new Error(poErr.message);
-                const purchaseId = Array.isArray(poData) && poData[0] ? poData[0].id : null;
+                if (poErr) throw new Error(/duplicate|unique/i.test(poErr.message || "") ? ("No PO " + poNumber + " sudah dipakai") : poErr.message);
+                purchaseId = Array.isArray(poData) && poData[0] ? poData[0].id : null;
                 if (!purchaseId) throw new Error("gagal membuat PO");
 
                 const itemRows = items.map(it => ({
@@ -12250,7 +12451,12 @@
                 showToast("PO " + poNumber + " tersimpan");
                 loadPembelian();
             } catch (e) {
+                // Item gagal tersimpan -> hapus kepala PO agar tidak tertinggal PO kosong.
+                if (purchaseId) { try { await sb.from('purchases').delete().eq('id', purchaseId); } catch (_) { } }
                 showToast("Gagal simpan PO: " + (e && e.message ? e.message : "gagal"));
+            } finally {
+                beliSaving = false;
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-save"></i> Simpan PO'; }
             }
         }
 
@@ -12265,7 +12471,7 @@
             const dateStr = beliDateOnly(p.purchase_date);
 
             const itemsHtml = items.map(it => `<tr>
-                <td>${it.product_name}</td>
+                <td><div style="display:flex;gap:8px;align-items:center;">${beliThumb(products.find(p => Number(p.id) === Number(it.product_id)) || {}, 32)}<span>${escHtml(it.product_name)}</span></div></td>
                 <td>${it.qty}</td>
                 <td>${it.qty_received}</td>
                 <td>${(Number(it.harga_beli) || 0).toLocaleString('id-ID')}</td>
@@ -12329,7 +12535,7 @@
             const itemsHtml = items.map(it => {
                 const remaining = (Number(it.qty) || 0) - (Number(it.qty_received) || 0);
                 return `<tr>
-                    <td>${it.product_name}</td>
+                    <td><div style="display:flex;gap:8px;align-items:center;">${beliThumb(products.find(p => Number(p.id) === Number(it.product_id)) || {}, 32)}<span>${escHtml(it.product_name)}</span></div></td>
                     <td>${it.qty}</td>
                     <td>${it.qty_received}</td>
                     <td>${remaining}</td>
@@ -12520,7 +12726,7 @@
         window.closeBeliForm = closeBeliForm;
         window.beliAddItemRow = beliAddItemRow;
         window.beliRemoveItemRow = beliRemoveItemRow;
-        window.beliItemProductChange = beliItemProductChange;
+        window.beliPickProduct = beliPickProduct;
         window.beliItemQtyChange = beliItemQtyChange;
         window.beliItemPriceChange = beliItemPriceChange;
         window.saveBeliPo = saveBeliPo;
@@ -12667,10 +12873,13 @@
             </div>
             <div style="font-size:0.8rem;font-weight:800;margin:12px 0 6px;color:var(--text-primary);">Item Pembelian</div>
             <div id="beliItemRows"></div>
-            <button type="button" class="aksi-btn" onclick="beliAddItemRow()" style="margin:8px 0;"><i class="fas fa-plus"></i> Tambah Item</button>
-            <div style="font-size:0.72rem;color:var(--text-muted);margin:4px 0 12px;">Harga beli default = harga modal produk (products.modal), dapat diubah per item.</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;">
+                <button type="button" class="aksi-btn" onclick="beliAddItemRow()"><i class="fas fa-plus"></i> Tambah Item</button>
+                <div id="beliFormTotal" style="font-size:0.85rem;"></div>
+            </div>
+            <div style="font-size:0.72rem;color:var(--text-muted);margin:4px 0 12px;">Ketik nama / SKU / barcode, pilih dengan klik atau panah + Enter. Harga beli default = harga beli PO terakhir produk itu, atau harga modal. Enter di Qty pindah ke Harga, Enter di Harga ke produk berikutnya.</div>
             <div style="display:flex;gap:10px;margin-top:12px;">
-                <button class="checkout-btn" style="flex:2;" onclick="saveBeliPo()"><i class="fas fa-save"></i> Simpan PO</button>
+                <button class="checkout-btn" id="beliSaveBtn" style="flex:2;" onclick="saveBeliPo()"><i class="fas fa-save"></i> Simpan PO</button>
                 <button class="close-modal-btn" style="flex:1;background:var(--text-muted);" onclick="closeBeliForm()">Batal</button>
             </div>
         </div>
