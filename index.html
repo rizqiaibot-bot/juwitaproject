@@ -1226,6 +1226,20 @@
             .pq-head-r { justify-content: flex-start; }
             .pq-actions .pq-btn { flex: 1; }
         }
+        /* ===== Sel produk + thumbnail (tabel data item) ===== */
+        .item-cell { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+        .item-cell .ic-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .item-cell .ic-name { font-weight: 700; line-height: 1.25; color: var(--text-primary); word-break: break-word; }
+        .item-cell .ic-sub { font-size: 0.7rem; font-weight: 500; color: var(--text-muted); word-break: break-all; }
+        .item-cell.ic-link { cursor: pointer; }
+        .item-cell.ic-link:hover .ic-name { text-decoration: underline; }
+        .stok-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .stok-toolbar .filter-control { margin: 0; }
+        .stok-ringkas { font-size: 0.75rem; color: var(--text-muted); }
+        @media (max-width: 640px) {
+            .item-cell { min-width: 170px; gap: 8px; }
+            .stok-toolbar .filter-control { flex: 1 1 100%; max-width: none !important; }
+        }
         .cart-item-thumb {
             position: relative;
             width: 40px;
@@ -2882,7 +2896,16 @@
         <!-- ===== PLACEHOLDER HALAMAN LAINNYA ===== -->
         <div id="page-monitor-stok" class="page-content">
             <div class="page-header"><h1>Monitor Stok</h1><div class="page-header-desc">Pantau ketersediaan stok semua produk secara real-time</div></div>
-            <input id="stokSearch" class="filter-control" style="margin-bottom:12px;max-width:360px;width:100%;" placeholder="Cari produk (nama, SKU)..." oninput="stokSearchChange(this)" />
+            <div class="stok-toolbar">
+                <input id="stokSearch" class="filter-control" style="max-width:360px;width:100%;" placeholder="Cari produk (nama, SKU, barcode)..." oninput="stokSearchChange(this)" />
+                <select id="stokStatusFilter" class="filter-control" style="max-width:180px;" onchange="stokPage = 1; renderMonitorStok();">
+                    <option value="">Semua status</option>
+                    <option value="habis">Habis</option>
+                    <option value="menipis">Menipis</option>
+                    <option value="aman">Aman</option>
+                </select>
+                <span id="stokRingkas" class="stok-ringkas"></span>
+            </div>
             <div class="table-wrapper"><table><thead><tr><th>PRODUK</th><th>KATEGORI</th><th>STOK</th><th>STATUS</th></tr></thead><tbody id="stokTableBody"></tbody></table></div>
             <div id="stokPager" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;">
                 <div id="stokInfo" style="font-size:0.74rem;color:var(--text-muted);">Menampilkan 0–0 dari 0 produk</div>
@@ -6509,14 +6532,10 @@
                 tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">' + (q ? 'Tidak ada produk ditemukan' : 'Belum ada produk') + '</td></tr>';
             } else {
                 tbody.innerHTML = page.map(p => {
-                    const thumbUrl = productPhotoSrc(p);
-                    const thumbHtml = thumbUrl
-                        ? `<img src="${photoSrcAttr(thumbUrl)}" style="width:28px;height:28px;border-radius:4px;object-fit:cover;vertical-align:middle;margin-right:6px;" onerror="this.style.display='none';" />`
-                        : '';
                     return `<tr>
                                 <td><strong>#${String(p.id).padStart(3,'0')}</strong></td>
                                 <td><span style="font-size:0.7rem;font-weight:600;color:var(--text-muted);">${p.sku || '-'}</span></td>
-                                <td><span style="cursor:pointer;" onclick="editProduct(${p.id})" title="Lihat detail produk">${thumbHtml}${p.name}</span></td>
+                                <td>${itemCell(p, { onclick: 'editProduct(' + Number(p.id) + ')' })}</td>
                                 <td>${p.category}</td>
                                 <td>
                                     <div class="aksi-group">
@@ -6845,14 +6864,13 @@
                 tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--text-muted);">Tidak ada produk</td></tr>';
             } else {
                 tbody.innerHTML = page.map(p => {
-                    const min = (p.minstock != null) ? Number(p.minstock) : 5;
-                    const status = p.stock >= min ? "Aman" : "Menipis";
-                    const badge = status === "Aman" ? "badge-lunas" : "badge-belum";
+                    const st = stokStatusOf(p);
+                    const stokNum = Number(p.stock) || 0;
                     return `<tr>
-                                <td><strong>${p.name}</strong></td>
-                                <td>${p.category}</td>
-                                <td><strong style="font-size:1.1rem;">${p.stock.toLocaleString('id-ID')}</strong></td>
-                                <td><span class="badge-status ${badge}">${status}</span></td>
+                                <td>${itemCell(p)}</td>
+                                <td>${escHtml(p.category || '-')}</td>
+                                <td><strong style="font-size:1.1rem;${stokNum < 0 ? 'color:var(--danger);' : ''}">${stokNum.toLocaleString('id-ID', { maximumFractionDigits: 3 })}</strong></td>
+                                <td><span class="badge-status ${st.badge}">${st.label}</span></td>
                             </tr>`;
                 }).join('');
             }
@@ -6875,13 +6893,34 @@
             if (stokPage < totalPages) { stokPage++; renderStokPage(); }
         }
 
+        // Status stok: Habis (<= 0), Menipis (< minimal), Aman.
+        function stokStatusOf(p) {
+            const stok = Number(p.stock) || 0;
+            const min = (p.minstock != null && p.minstock !== '') ? Number(p.minstock) : 5;
+            if (stok <= 0) return { key: "habis", label: "Habis", badge: "badge-batal" };
+            if (stok < min) return { key: "menipis", label: "Menipis", badge: "badge-belum" };
+            return { key: "aman", label: "Aman", badge: "badge-lunas" };
+        }
+
         function renderMonitorStok() {
             const tbody = document.getElementById("stokTableBody");
             if (!tbody) return;
             const q = stokSearchTerm.trim().toLowerCase();
-            stokFiltered = products.filter(p => !q ||
-                String(p.name || "").toLowerCase().includes(q) ||
-                String(p.sku || "").toLowerCase().includes(q));
+            const fEl = document.getElementById("stokStatusFilter");
+            const f = fEl ? fEl.value : "";
+            const cnt = { habis: 0, menipis: 0, aman: 0 };
+            stokFiltered = products.filter(p => {
+                const st = stokStatusOf(p).key;
+                cnt[st]++;
+                if (f && st !== f) return false;
+                return !q ||
+                    String(p.name || "").toLowerCase().includes(q) ||
+                    String(p.sku || "").toLowerCase().includes(q) ||
+                    String(p.barcode || "").toLowerCase().includes(q) ||
+                    String(p.plu || "").toLowerCase().includes(q);
+            });
+            const ring = document.getElementById("stokRingkas");
+            if (ring) ring.textContent = "Habis " + cnt.habis.toLocaleString('id-ID') + " · Menipis " + cnt.menipis.toLocaleString('id-ID') + " · Aman " + cnt.aman.toLocaleString('id-ID');
             renderStokPage();
         }
 
@@ -7095,7 +7134,7 @@
                     ? `<button class="aksi-btn" onclick="savePriceChannelRow('${p.id}', this)" title="Simpan ${ch.label}"><i class="fas fa-save"></i></button>`
                     : '<span style="color:var(--text-muted);font-size:0.72rem;" title="Perlu akses menu Pricing">&#8212;</span>';
                 return `<tr>
-                            <td><strong>${ppEscapeHtml(p.name)}</strong>${p.sku ? ` <span style="color:var(--text-muted);font-size:0.7rem;">· ${ppEscapeHtml(p.sku)}</span>` : ""}</td>
+                            <td>${itemCell(p)}</td>
                             <td>Rp ${(p.modal || 0).toLocaleString('id-ID')}</td>
                             <td>${inputHtml}</td>
                             <td>${btnHtml}</td>
@@ -7684,7 +7723,7 @@
                     hppHtml = 'Rp ' + fmtNum(r.modal);
                 }
                 return '<tr>' +
-                    '<td><strong>' + ppEscapeHtml(p.name) + '</strong>' + (p.sku ? ' <span style="color:var(--text-muted);font-size:0.7rem;">· ' + ppEscapeHtml(p.sku) + '</span>' : '') + '</td>' +
+                    '<td>' + itemCell(p, { size: 36 }) + '</td>' +
                     '<td>Rp ' + fmtNum(r.jual) + '</td>' +
                     '<td>Rp ' + fmtNum(r.potongan) + '</td>' +
                     '<td>' + hppHtml + '</td>' +
@@ -7749,14 +7788,14 @@
                 body.innerHTML = '<tr><td colspan="' + cols + '" style="text-align:center;padding:24px;color:var(--text-muted);">Produk tidak ditemukan</td></tr>';
             } else if (pricingTab === "belanja") {
                 body.innerHTML = page.map(p => `<tr>
-                    <td><strong>${ppEscapeHtml(p.name)}</strong>${p.sku ? ` <span style="color:var(--text-muted);font-size:0.7rem;">· ${ppEscapeHtml(p.sku)}</span>` : ''}</td>
+                    <td>${itemCell(p)}</td>
                     <td>${ppEscapeHtml(p.supplier || '-')}</td>
                     <td>${pricingModalCell(p)}</td>
                 </tr>`).join('');
             } else if (pricingTab === "jual") {
                 const canEdit = priceEditEnabled();
                 body.innerHTML = page.map(p => `<tr>
-                    <td><strong>${ppEscapeHtml(p.name)}</strong>${p.sku ? ` <span style="color:var(--text-muted);font-size:0.7rem;">· ${ppEscapeHtml(p.sku)}</span>` : ''}</td>
+                    <td>${itemCell(p)}</td>
                     <td>${pricingModalCell(p)}</td>
                     <td>${pricingPriceCell(p, 'pos')}</td>
                     <td>${pricingPriceCell(p, 'shopee:724153261')}</td>
@@ -7765,7 +7804,7 @@
                 </tr>`).join('');
             } else {
                 body.innerHTML = page.map(p => `<tr>
-                    <td><strong>${ppEscapeHtml(p.name)}</strong>${p.sku ? ` <span style="color:var(--text-muted);font-size:0.7rem;">· ${ppEscapeHtml(p.sku)}</span>` : ''}</td>
+                    <td>${itemCell(p)}</td>
                     <td>${pricingModalCell(p)}</td>
                     <td>${pricingMarginCell(p, 'pos')}</td>
                     <td>${pricingMarginCell(p, 'shopee:724153261')}</td>
@@ -7921,7 +7960,7 @@
                 const oldPrice = posPriceOf(p);
                 const newPrice = Math.round(oldPrice * (1 + pct / 100));
                 return `<tr>
-                            <td>${p.name}</td>
+                            <td>${itemCell(p, { size: 32 })}</td>
                             <td>Rp ${(p.modal || 0).toLocaleString('id-ID')}</td>
                             <td>Rp ${oldPrice.toLocaleString('id-ID')}</td>
                             <td><strong>Rp ${newPrice.toLocaleString('id-ID')}</strong></td>
@@ -7975,8 +8014,8 @@
             tbody.innerHTML = warehouseReceiving.map(r => `<tr>
                 <td>${r.received_date || '-'}</td>
                 <td><strong>${r.po_number || '-'}</strong></td>
-                <td>${r.product_name || '-'}</td>
-                <td>${r.supplier || '-'}</td>
+                <td>${itemCell(productById(r.product_id) || {}, { name: r.product_name || '-', size: 32 })}</td>
+                <td>${escHtml(r.supplier || '-')}</td>
                 <td>${r.quantity}</td>
                 <td>${r.notes || '-'}</td>
             </tr>`).join('');
@@ -8642,7 +8681,7 @@
                 return `<tr>
                     <td><span class="badge-status badge-lunas">${r.zone}</span></td>
                     <td><strong>${r.rack_name}</strong></td>
-                    <td>${prod ? prod.name : '<span style="color:var(--text-muted);">Kosong</span>'}</td>
+                    <td>${prod ? itemCell(prod, { size: 32 }) : '<span style="color:var(--text-muted);">Kosong</span>'}</td>
                     <td>${r.capacity}</td>
                     <td><span class="badge-status ${pctCls}">${r.filled} (${pct}%)</span></td>
                     <td>
@@ -10267,7 +10306,7 @@
                                 </tr></thead>
                                 <tbody>
                                     ${items.map(i => `<tr style="border-bottom:1px solid var(--border-color);">
-                                        <td style="padding:6px 8px;">${i.product_name}</td>
+                                        <td style="padding:6px 8px;">${itemCell(productById(i.product_id != null ? i.product_id : i.productid) || {}, { name: i.product_name || '-', size: 32, sub: '' })}</td>
                                         <td style="text-align:center;padding:6px 8px;white-space:nowrap;">${i.qty}</td>
                                         <td style="text-align:right;padding:6px 8px;white-space:nowrap;">${fmt(i.price)}</td>
                                         <td style="text-align:right;padding:6px 8px;white-space:nowrap;">${fmt(i.subtotal)}</td>
@@ -12724,6 +12763,24 @@
             const box = `width:${px}px;height:${px}px;flex-shrink:0;border-radius:6px;background:var(--bg-primary);border:1px solid var(--border-color);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--text-muted);`;
             if (!productThumbSrc(p)) return `<div style="${box}"><i class="fas ${productIconClass(p)}"></i></div>`;
             return `<div style="${box}"><img ${thumbImgAttrs(p)} alt="" loading="lazy" onerror="thumbFail(this)" style="width:100%;height:100%;object-fit:cover;" /><i class="fas fa-box" style="display:none;"></i></div>`;
+        }
+
+        // Sel "thumbnail + nama + SKU/barcode" untuk tabel data item
+        // (Monitor Stok, Daftar Produk, Pricing, Laba Rugi, dll).
+        // opts: size (px), name (teks pengganti), sub (HTML sudah aman), onclick.
+        function itemCell(p, opts) {
+            const o = opts || {};
+            const prod = p || {};
+            const name = (o.name != null) ? o.name : (prod.name || '-');
+            let sub = '';
+            if (o.sub != null) sub = o.sub;
+            else sub = [prod.sku, prod.barcode].filter(Boolean).map(escHtml).join(' · ');
+            const click = o.onclick ? ` onclick="${o.onclick}" title="Lihat detail produk"` : '';
+            return `<div class="item-cell${o.onclick ? ' ic-link' : ''}"${click}>${beliThumb(prod, o.size || 40)}<div class="ic-text"><span class="ic-name">${escHtml(name)}</span>${sub ? `<span class="ic-sub">${sub}</span>` : ''}</div></div>`;
+        }
+        function productById(id) {
+            if (id == null || id === '') return null;
+            return products.find(p => Number(p.id) === Number(id)) || null;
         }
 
         function openBeliForm() {
