@@ -1313,6 +1313,18 @@ test("checkout POS sukses langsung memicu sinkron Akuntansi (event-driven)", asy
   assert.equal(captured.syncOfflineOrder[4], "Walk-in Customer");
   assert.equal(captured.syncOfflineOrder[5], 20000);
   assert.equal(captured.syncOfflineOrder[10], "cash");
+  // RPC 17 parameter: kasir di posisi 16, items (JSON) terakhir.
+  assert.equal(captured.syncOfflineOrder.length, 17);
+  assert.ok(captured.syncOfflineOrder[15] === null || typeof captured.syncOfflineOrder[15] === "string");
+  assert.ok(Array.isArray(JSON.parse(captured.syncOfflineOrder[16])));
+});
+
+test("checkout POS meneruskan nama kasir yang dikirim POS", async () => {
+  resetCheckoutFake();
+  const body = Object.assign({}, CHECKOUT_BODY, { p_kasir: "  Dika  ", p_orderid: "ORD-20261129-07", p_idempotency_key: "idem-kasir" });
+  const r = await call("/api/orders", "POST", "pos-id", body);
+  assert.equal(r.status, 200);
+  assert.equal(captured.syncOfflineOrder[15], "Dika");
 });
 
 test("checkout channel non-POS tidak memicu sinkron Akuntansi", async () => {
