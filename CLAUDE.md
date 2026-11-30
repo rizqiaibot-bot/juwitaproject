@@ -15,7 +15,9 @@ Baca juga: `AGENTS.md` (aturan data/stok) dan `docs/PROJECT-STATE.md` (kondisi t
 | `C:\juwita-one` | branch `main` = yang di-deploy. JANGAN mengoding di sini | hanya untuk gabung + deploy |
 | `C:\juwita-kerja\rizkin` | branch `kerja/rizkin` | Rizkin (dan Claude Code-nya) |
 | `C:\juwita-kerja\claude-chat` | branch `kerja/claude-chat` | Claude chat (bersama Abi) |
-Bidang Juwita (di VPS Tasaji) = pemantau & pemeriksa, TIDAK mengoding.
+| `C:\juwita-kerja\bidang` | branch `kerja/bidang` (cermin, JANGAN diedit di sini) | Bidang Juwita mengoding di VPS Tasaji `~/bidang/kode`, push ke hub; komputer toko menariknya |
+
+Hub tukar kode: VPS Juwita `~/repo-hub.git` (penyimpanan saja). Gabung ke main & deploy TETAP hanya di komputer toko.
 
 ## Alur
 1. Ambil tugas dari `docs/TUGAS.md`; isi kolom "dikerjakan" dengan namamu sebelum mulai. Tugas yang sudah diklaim pihak lain: jangan disentuh.
