@@ -6,7 +6,7 @@ Sumber permintaan: grup WA JUWITA ONE (dicatat Bidang Juwita), Abi, Pak Warsito,
 ## Antre / sedang dikerjakan
 | No | Tugas | Sumber | Dikerjakan | Status |
 |---|---|---|---|---|
-| 2 | Halaman Kirim: label berisi resi J&T tidak ikut tercetak | Video Pak Warsito 30 Nov 08.48 | - | antre |
+| 2 | Halaman Kirim: label berisi resi J&T tidak ikut tercetak | Video Pak Warsito 30 Nov 08.48 | Rizkin | dikerjakan |
 | 3 | Laporan pembukuan Shopee per resi (no. resi, no. pesanan, item, harga per item), tutup buku harian | Video Pak Warsito 30 Nov 08.50 | - | antre |
 | 4 | Pricing: kolom biaya tetap per pesanan (Shopee 1 = 18% + Rp1.250/pesanan) | Grup WA 30 Nov 11.18-11.32 | - | antre |
 | 5 | 42 produk belum punya harga modal; cocokkan dengan export iPOS 5 dari Dika | Grup WA 30 Nov 11.36 | - | menunggu file Dika |
