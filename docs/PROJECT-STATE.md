@@ -332,3 +332,11 @@ $s | ssh -i "$env:USERPROFILE\.ssh\juwita_vps" -o BatchMode=yes juwita@juwita.bi
 - Pesanan tersimpan disimpan di localStorage perangkat, bisa dihapus; buka pesanan tidak menimpa keranjang aktif.
 - Ubah jumlah/harga lewat modal angka; harga yang diubah ditandai (harga normal dicoret); peringatan bila di bawah modal.
 - Keranjang memberi peringatan stok habis/kurang (tidak memblokir). Nama produk di-escape.
+## 30 Nov 2026 malam - Gudang: halaman Proses Pesanan (Claude chat / Abi)
+- Menu Gudang: Picking/Packing/Pengiriman diganti satu halaman "Proses Pesanan" 4 tab:
+  Antrean -> Ambil Barang -> Packing -> Serah Kurir (mengikuti alur Tasaji OMS, tanpa scan/foto).
+- Status baru "Diambil" (aksi claim/unclaim, picked_by = petugas). Centang per barang disimpan di perangkat.
+- Selesai Ambil -> resi Shopee diambil otomatis (POST /api/orders/:id/shopee-resi); Mulai Packing -> cetak label resi.
+- Serah Kurir: pilih banyak paket, serahkan sekaligus.
+- Refresh membuka halaman terakhir (localStorage juwita_last_page), bukan kembali ke halaman awal.
+- Halaman lama picking/packing/pengiriman masih ada di kode (tidak di menu).

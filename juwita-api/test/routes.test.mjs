@@ -236,6 +236,13 @@ class FakePool {
           (fakeState.wms || (fakeState.wms = {}))[params[0]] = target;
           return { rows: [{ result: { status: "ok", orderid: params[0], wmsstatus: target } }] };
         }
+        if (sql.startsWith("UPDATE orders SET wmsstatus = 'Diambil'") || sql.startsWith("UPDATE orders SET wmsstatus = 'Baru'")) {
+          const target = sql.includes("'Diambil'") ? "Diambil" : "Baru";
+          captured.claim = { status: target, params };
+          (fakeState.wms || (fakeState.wms = {}))[params[0]] = target;
+          return { rows: [{ orderid: params[0], wmsstatus: target, picked_by: target === "Diambil" ? params[1] : null,
+            picked_at: null, packed_at: null, packed_by: null, shipped_at: null, shipped_by: null, courier: "-", resi: "-" }] };
+        }
         if (sql.includes("UPDATE orders SET wmsstatus = 'Packing'")) {
           captured.packing = params;
           (fakeState.wms || (fakeState.wms = {}))[params[0]] = "Packing";
@@ -1055,6 +1062,35 @@ test("Gudang: urutan tahap dijaga (tidak bisa lompat/mundur), klik ganda aman", 
   assert.equal((await go("ORD-W1", { p_action: "pack" })).status, 409);
 
   assert.equal((await go("ORD-TIDAK-ADA", { p_action: "pick" })).status, 404);
+});
+
+test("Gudang: Ambil dari antrean, kembalikan, lalu selesai ambil", async () => {
+  fakeState.wms = {};
+  Object.keys(captured).forEach((k) => delete captured[k]);
+  const go = (id, body) => call("/api/orders/" + id, "PATCH", "gudang-id", body);
+
+  const claim = await go("ORD-C1", { p_action: "claim" });
+  assert.equal(claim.status, 200);
+  assert.equal(claim.data.data.wmsstatus, "Diambil");
+  assert.equal(claim.data.data.picked_by, "Gudang Test");
+  // Ambil lagi = sudah diambil (tidak menimpa petugas).
+  const again = await go("ORD-C1", { p_action: "claim" });
+  assert.equal(again.data.data.already, true);
+  // Belum selesai ambil: tidak bisa packing / kirim.
+  assert.equal((await go("ORD-C1", { p_action: "packing" })).status, 409);
+  assert.equal((await go("ORD-C1", { p_action: "ship", p_resi: "X" })).status, 409);
+  // Kembalikan ke antrean.
+  const back = await go("ORD-C1", { p_action: "unclaim" });
+  assert.equal(back.status, 200);
+  assert.equal(back.data.data.wmsstatus, "Baru");
+  assert.equal((await go("ORD-C1", { p_action: "unclaim" })).data.data.already, true);
+  // Ambil lagi lalu selesai ambil.
+  assert.equal((await go("ORD-C1", { p_action: "claim" })).status, 200);
+  const done = await go("ORD-C1", { p_action: "pick" });
+  assert.equal(done.status, 200);
+  assert.equal(done.data.data.wmsstatus, "Dipick");
+  // Sudah selesai ambil: tidak bisa dikembalikan ke antrean.
+  assert.equal((await go("ORD-C1", { p_action: "unclaim" })).status, 409);
 });
 
 test("HR boleh rekap presensi, Penjualan tidak", async () => {

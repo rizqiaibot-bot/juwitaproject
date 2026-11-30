@@ -17,7 +17,7 @@ import {
   SHOPEE_ACTION_MENUS,
   GENERAL_MENUS,
 } from "./permissions.js";
-import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel } from "./shopee.js";
+import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel, getShopeeResi } from "./shopee.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { externalizeProductPhoto } from "./product-photo.js";
@@ -1368,21 +1368,25 @@ async function handleOrdersPost(req, res) {
 }
 
 // --- Aksi gudang: endpoint tervalidasi (bukan update tabel orders bebas) ---
-const WAREHOUSE_ORDER_ACTIONS = new Set(["pick", "pack", "packing", "ship"]);
+const WAREHOUSE_ORDER_ACTIONS = new Set(["claim", "unclaim", "pick", "pack", "packing", "ship"]);
 
 // Urutan tahap gudang yang sah. Fungsi DB record_warehouse_action tidak memeriksa
 // status sebelumnya, sehingga order "Baru" bisa langsung "Dikirim" (dan push ke
 // Shopee) atau order terkirim bisa mundur ke "Dipick". Penjaga ini di server.
+// claim = "Ambil" pesanan dari antrean (status "Diambil", petugas tercatat di picked_by);
+// unclaim = kembalikan ke antrean.
 export const WMS_ALLOWED_FROM = Object.freeze({
-  pick: ["Baru", "Perlu Verifikasi", "Perlu Dipick"],
+  claim: ["Baru", "Perlu Verifikasi", "Perlu Dipick"],
+  unclaim: ["Diambil"],
+  pick: ["Baru", "Perlu Verifikasi", "Perlu Dipick", "Diambil"],
   packing: ["Dipick", "Packing"],
   pack: ["Dipick", "Packing"],
   ship: ["Siap Kirim", "Sudah Dipacking"],
 });
 // Status hasil tiap aksi: bila order sudah di status ini, aksi dianggap selesai
 // (klik ganda) tanpa menimpa waktu/petugas/resi dan tanpa push ulang ke Shopee.
-export const WMS_TARGET = Object.freeze({ pick: "Dipick", packing: "Packing", pack: "Siap Kirim", ship: "Dikirim" });
-const WMS_ACTION_LABEL = { pick: "ditandai dipick", packing: "mulai dipacking", pack: "di-QC OK", ship: "dikirim" };
+export const WMS_TARGET = Object.freeze({ claim: "Diambil", unclaim: "Baru", pick: "Dipick", packing: "Packing", pack: "Siap Kirim", ship: "Dikirim" });
+const WMS_ACTION_LABEL = { claim: "diambil", unclaim: "dikembalikan ke antrean", pick: "selesai diambil", packing: "mulai dipacking", pack: "selesai dipacking", ship: "diserahkan ke kurir" };
 
 export function wmsCheckTransition(action, status) {
   if (status === WMS_TARGET[action] && action !== "packing") return "already";
@@ -1427,6 +1431,23 @@ async function handleOrdersPatch(req, res, orderId) {
         error: "invalid_transition",
         message: `Order ${orderId} berstatus "${row.wmsstatus}", tidak bisa ${WMS_ACTION_LABEL[action]}`,
       });
+    }
+    if (action === "claim" || action === "unclaim") {
+      const { rows } = action === "claim"
+        ? await client.query(
+          `UPDATE orders SET wmsstatus = 'Diambil', picked_by = $2, picked_at = NULL
+            WHERE orderid = $1 RETURNING orderid, wmsstatus, picked_at, picked_by, packed_at, packed_by,
+            shipped_at, shipped_by, courier, resi`,
+          [orderId, petugas]
+        )
+        : await client.query(
+          `UPDATE orders SET wmsstatus = 'Baru', picked_by = NULL, picked_at = NULL
+            WHERE orderid = $1 RETURNING orderid, wmsstatus, picked_at, picked_by, packed_at, packed_by,
+            shipped_at, shipped_by, courier, resi`,
+          [orderId]
+        );
+      await client.query("COMMIT");
+      return sendJson(res, 200, { data: { status: "ok", ...rows[0], shopee_ship: null } });
     }
     if (action === "packing") {
       const { rows } = await client.query(
@@ -1509,7 +1530,53 @@ async function handleOrdersPatch(req, res, orderId) {
 // --- Label resi resmi Shopee (PDF), sama dengan "Cetak Label" di Seller Centre ---
 // arrange=1: bila pengiriman belum diatur, atur dulu (ship_order) - hanya bila
 // barang sudah dipacking (atau sudah dikirim). Resi yang terbit disimpan ke orders.
-const LABEL_ARRANGE_STATUSES = ["Packing", "Siap Kirim", "Sudah Dipacking", "Dikirim"];
+const LABEL_ARRANGE_STATUSES = ["Dipick", "Packing", "Siap Kirim", "Sudah Dipacking", "Dikirim"];
+
+// --- Ambil / atur resi Shopee tanpa unduh label (otomatis setelah "Selesai Ambil") ---
+async function handleShopeeResi(req, res, orderId) {
+  try {
+    const { rows } = await pool.query(
+      "SELECT orderid, channel, shop_id, wmsstatus, courier, resi FROM orders WHERE orderid = $1",
+      [orderId]
+    );
+    const o = rows[0];
+    if (!o) return sendJson(res, 404, { error: "order_not_found", message: "Order tidak ditemukan" });
+    if (String(o.channel || "").toLowerCase() !== "shopee" || !o.shop_id) {
+      return sendJson(res, 400, { error: "bukan_shopee", message: "Resi Shopee hanya untuk pesanan Shopee" });
+    }
+    if (o.resi && o.resi !== "-") return sendJson(res, 200, { data: { ok: true, resi: o.resi, kurir: o.courier, already: true } });
+    const mp = await pool.query(
+      "SELECT mp_order_id FROM marketplace_orders WHERE platform = 'shopee' AND internal_order_id = $1 LIMIT 1",
+      [orderId]
+    );
+    const orderSn = mp.rows[0] && mp.rows[0].mp_order_id;
+    if (!orderSn) return sendJson(res, 409, { error: "order_sn_tidak_ada", message: "Nomor pesanan Shopee tidak ditemukan" });
+    const arrange = LABEL_ARRANGE_STATUSES.includes(o.wmsstatus);
+    const r = await getShopeeResi(String(o.shop_id), String(orderSn), { arrange });
+    if (r.tracking_number) {
+      await pool.query(
+        "UPDATE orders SET resi = $1, courier = COALESCE(NULLIF($2, ''), courier) WHERE orderid = $3",
+        [r.tracking_number, r.carrier || "", orderId]
+      );
+    }
+    const petugas = (req.user && (req.user.full_name || req.user.name)) || "?";
+    await pool.query(
+      `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, metadata)
+       VALUES ('ORDER_RESI','IN','shopee',$1,$2,'manual',$3)`,
+      [r.ok ? "success" : "failed", petugas, JSON.stringify({
+        orderid: orderId, order_sn: String(orderSn), resi: r.tracking_number || "", arranged: !!r.arranged,
+        step: r.step || "", error: r.ok ? "" : (r.error || ""), message: r.ok ? "" : (r.message || ""),
+      })]
+    ).catch(() => {});
+    if (!r.ok) {
+      return sendJson(res, 409, { error: r.error || "gagal", message: r.message || r.error || "gagal", step: r.step || "", kurir: r.carrier || "" });
+    }
+    return sendJson(res, 200, { data: { ok: true, resi: r.tracking_number, kurir: r.carrier || "", arranged: !!r.arranged } });
+  } catch (err) {
+    console.error("resi Shopee gagal:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  }
+}
 
 async function handleShopeeLabel(req, res, orderId) {
   const u = new URL(req.url, "http://localhost");
@@ -2529,6 +2596,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 403, { error: "forbidden" });
     }
     return handleAttendanceRekap(req, res);
+  }
+  if (req.method === "POST" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-resi")) {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
+    return handleShopeeResi(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/shopee-resi".length)));
   }
   if (req.method === "GET" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-label")) {
     const user = await requireAuth(req, res);

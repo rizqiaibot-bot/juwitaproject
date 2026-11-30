@@ -1401,21 +1401,15 @@ export async function pushShipment(shopId, orderSn, resi) {
   return { ok: true, method: ar.method, tracking_number: after.tracking_number || "", carrier: info.carrier || "" };
 }
 
-// Ambil label resi resmi (PDF) untuk satu pesanan Shopee.
-// opts.arrange=true: bila pengiriman belum diatur, atur dulu (ship_order) lalu
-// tunggu resi terbit. Mengembalikan { ok, pdf, tracking_number, carrier, arranged }.
-export async function getShopeeShippingLabel(shopId, orderSn, opts = {}) {
-  if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
-  const sc = await shopContext(shopId);
-  if (sc.error) return { ok: false, error: sc.error, step: "akun" };
-  const { acc, ctx } = sc;
+// Pastikan pesanan punya resi: baca resi; bila kosong dan opts.arrange, atur
+// pengiriman (ship_order) lalu tunggu resi terbit.
+async function ensureTracking(acc, ctx, orderSn, opts = {}) {
   const tries = opts.tries != null ? opts.tries : 6;
-
   const info = await shopeeOrderShipInfo(acc, ctx, orderSn);
   if (info.error) return { ok: false, error: info.error, message: info.message, step: "detail_pesanan" };
   const pkg = info.package_number;
   if (["CANCELLED", "IN_CANCEL", "UNPAID", "TO_RETURN"].includes(info.order_status)) {
-    return { ok: false, error: "status_pesanan", message: `Status pesanan di Shopee: ${info.order_status}`, step: "detail_pesanan" };
+    return { ok: false, error: "status_pesanan", message: `Status pesanan di Shopee: ${info.order_status}`, step: "detail_pesanan", carrier: info.carrier };
   }
 
   let arranged = false;
@@ -1443,7 +1437,34 @@ export async function getShopeeShippingLabel(shopId, orderSn, opts = {}) {
       };
     }
   }
-  const tracking = trk.tracking_number;
+  return { ok: true, tracking_number: trk.tracking_number, carrier: info.carrier, arranged, package_number: pkg };
+}
+
+// Ambil / atur resi saja (tanpa unduh label). Dipakai otomatis saat "Selesai Ambil".
+export async function getShopeeResi(shopId, orderSn, opts = {}) {
+  if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error, step: "akun" };
+  const r = await ensureTracking(sc.acc, sc.ctx, orderSn, opts);
+  delete r.package_number;
+  return r;
+}
+
+// Ambil label resi resmi (PDF) untuk satu pesanan Shopee.
+// opts.arrange=true: bila pengiriman belum diatur, atur dulu (ship_order) lalu
+// tunggu resi terbit. Mengembalikan { ok, pdf, tracking_number, carrier, arranged }.
+export async function getShopeeShippingLabel(shopId, orderSn, opts = {}) {
+  if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error, step: "akun" };
+  const { acc, ctx } = sc;
+  const tries = opts.tries != null ? opts.tries : 6;
+  const et = await ensureTracking(acc, ctx, orderSn, opts);
+  if (!et.ok) return et;
+  const tracking = et.tracking_number;
+  const pkg = et.package_number;
+  const arranged = et.arranged;
+  const info = { carrier: et.carrier };
   const orderRef = { order_sn: String(orderSn) };
   if (pkg) orderRef.package_number = String(pkg);
 
