@@ -19,6 +19,7 @@ import {
 } from "./permissions.js";
 import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment } from "./shopee.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
+import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { fetchMessages, submitPrompt, changesStatus, approveDeploy, cancelChanges, activity } from "./jffbot.js";
 
 const PORT = Number(process.env.PORT || 3000);
@@ -1262,18 +1263,19 @@ function isOrderIdConflict(result) {
 }
 
 // Sinkronisasi event-driven POS → Akuntansi: dipanggil tepat setelah order
-// POS berhasil di-commit. accounting_sync_pos() idempoten (ref_type='pos_order'
-// + ref_id=orderid + advisory lock) sehingga aman dipanggil berulang, dan
-// sekaligus memproses order POS lain yang masih tertinggal (rekonsiliasi).
+// POS berhasil di-commit. syncPosOrdersToAccounting() (src/accounting-pos.js)
+// idempoten (ref_type='pos_order' + ref_id=orderid + advisory lock) sehingga
+// aman dipanggil berulang, dan sekaligus memproses order POS lain yang masih
+// tertinggal (rekonsiliasi). Berbeda dari fungsi SQL lama, transfer non-split
+// "transfer (bri)/(bca)" ikut terpetakan ke akun bank.
 // Gagal sync TIDAK membatalkan transaksi POS — error hanya dicatat; retry
 // aman terjadi otomatis pada checkout berikutnya atau via tombol manual
 // "Sinkron dari POS" yang tetap tersedia sebagai cadangan.
-async function syncAccountingAfterPosCheckout(client, channel) {
+async function syncAccountingAfterPosCheckout(channel) {
   const ch = String(channel || "");
   if (ch !== "POS1" && ch !== "POS2") return null;
   try {
-    const { rows } = await client.query("SELECT accounting_sync_pos() AS result");
-    const result = rows && rows[0] && rows[0].result;
+    const result = await syncPosOrdersToAccounting(pool);
     console.log("accounting auto-sync:", JSON.stringify(result));
     return result;
   } catch (err) {
@@ -1338,7 +1340,7 @@ async function handleOrdersPost(req, res) {
     scheduleStockPush(touchedStock.map((r) => r.product_id));
     // Event-driven: order POS sudah tersimpan → sinkron Akuntansi segera.
     // Gagal di sini tidak membatalkan checkout (lihat helper di atas).
-    await syncAccountingAfterPosCheckout(client, data.p_channel);
+    await syncAccountingAfterPosCheckout(data.p_channel);
     sendJson(res, 200, { data: result });
   } catch (err) {
     if (client) await client.query("ROLLBACK").catch(() => {});
@@ -2180,8 +2182,8 @@ async function handleRpc(req, res, name) {
     }
     if (name === "accounting_sync_pos") {
       if (!checkMenuAccess(req.user, "akuntansi")) return sendJson(res, 403, { error: "forbidden" });
-      const { rows } = await pool.query("SELECT accounting_sync_pos() AS result");
-      return sendJson(res, 200, { data: rows[0].result });
+      const result = await syncPosOrdersToAccounting(pool);
+      return sendJson(res, 200, { data: result });
     }
     return sendJson(res, 404, { error: "rpc_not_found" });
   } catch (err) {

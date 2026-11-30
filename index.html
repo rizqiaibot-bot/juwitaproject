@@ -3753,7 +3753,7 @@
             <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
                 <div>
                     <h1>Akuntansi</h1>
-                    <div class="page-header-desc">Kas, Bank &amp; Piutang — saldo dihitung otomatis dari transaksi.</div>
+                    <div class="page-header-desc">Kas, Bank &amp; Piutang — penjualan POS tercatat otomatis setiap checkout.</div>
                 </div>
                 <button class="checkout-btn" style="width:auto;padding:10px 20px;" onclick="syncAccountingPos()"><i class="fas fa-sync-alt"></i> Sinkron dari POS</button>
             </div>
@@ -9436,7 +9436,9 @@
 
             const order = { orderId, date: dateStr, channel, customer, total, payStatus: "Lunas",
                 wmsStatus: "Selesai", courier: "Self-Pickup", resi: "-", kasir: currentUserName() };
-            const storedPayMethod = isSplit ? methodLabel : String(method || "Cash").toLowerCase();
+            // Transfer menyimpan bank ("transfer (bri)") agar Akuntansi bisa memetakan ke akun bank.
+            const storedPayMethod = isSplit ? methodLabel
+                : (method === "Transfer" ? String(methodLabel).toLowerCase() : String(method || "Cash").toLowerCase());
             const orderRow = { orderid: orderId, date: dateStr, channel, customer, total,
                 paystatus: "Lunas", wmsstatus: "Selesai", courier: "Self-Pickup", resi: "-",
                 payment_method: storedPayMethod, subtotal, diskon: disc, bayar: pay, kembalian: change,
@@ -10590,7 +10592,8 @@
             document.getElementById("navMenu")?.classList.remove("active");
             if (pageId === "pos") setTimeout(() => document.getElementById("scanInput")?.focus(), 100);
             if (pageId === "pengaturan") setTimeout(() => renderAccountCards(), 10);
-            if (pageId === "akuntansi") setTimeout(() => loadAccounting(), 10);
+            if (pageId === "akuntansi") setTimeout(() => { loadAccounting(); accPollStart(); }, 10);
+            else accPollStop();
             if (pageId === "data-pembelian") setTimeout(() => loadPembelian(), 10);
             if (pageId === "penerimaan") setTimeout(async () => { if (!suppliersData.length) await loadPembelian(); renderPenerimaan(); }, 10);
             if (pageId === "rekap-kehadiran") setTimeout(() => syncKaryawanRealtime().then(() => renderRekapKehadiran()), 10);
@@ -11770,6 +11773,20 @@
                     body.innerHTML = txns.map(accHistoryRow).join("");
                 }
             }
+        }
+
+        // Real-time: saat halaman Akuntansi terbuka, saldo & riwayat diperbarui
+        // berkala (penjualan POS tercatat otomatis di server setelah checkout).
+        let accPollTimer = null;
+        function accPollStart() {
+            accPollStop();
+            accPollTimer = setInterval(function () {
+                if (document.hidden) return;
+                loadAccounting();
+            }, 10000);
+        }
+        function accPollStop() {
+            if (accPollTimer) { clearInterval(accPollTimer); accPollTimer = null; }
         }
 
         async function loadAccounting() {

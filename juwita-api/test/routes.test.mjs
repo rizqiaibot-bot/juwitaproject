@@ -233,10 +233,12 @@ class FakePool {
           seen.add(key);
           return { rows: [{ result: { status: "ok", orderid: params[0] } }] };
         }
-        if (sql.startsWith("SELECT accounting_sync_pos() AS result")) {
+        // Sinkron Akuntansi (src/accounting-pos.js): satu panggilan = satu
+        // pembacaan akun di awal transaksi sinkron.
+        if (sql.startsWith("SELECT id, code FROM accounting_accounts")) {
           captured.accountingSyncCalls = (captured.accountingSyncCalls || 0) + 1;
           if (fakeState.failAccountingSync) throw new Error("forced accounting sync failure");
-          return { rows: [{ result: { ok: true, processed_orders: 1, unmapped: [] } }] };
+          return { rows: [{ id: 1, code: "CASH" }] };
         }
         if (sql.includes("SELECT id, name, coalesce(sku, '') AS sku FROM products WHERE id = $1 FOR UPDATE")) {
           return { rows: [{ id: 1, name: "Produk Test", sku: "TST-0001" }] };
@@ -1349,7 +1351,7 @@ test("retry checkout (idempotency key sama) aman: tidak ada jalur duplikat di se
   assert.equal(first.status, 200);
   assert.equal(captured.accountingSyncCalls, 1);
   // Kirim ulang dengan key yang sama (device retry) → tetap 200, tidak bikin
-  // order baru. Dedup jurnal sepenuhnya dijamin accounting_sync_pos()
+  // order baru. Dedup jurnal sepenuhnya dijamin syncPosOrdersToAccounting()
   // (ref_type/ref_id + advisory lock) di sisi database.
   const retry = await call("/api/orders", "POST", "pos-id", Object.assign({}, CHECKOUT_BODY, { p_idempotency_key: "idem-5" }));
   assert.equal(retry.status, 200);

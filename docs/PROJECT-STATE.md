@@ -1,12 +1,27 @@
 # PROJECT STATE — Juwita
 
-Terakhir diperbarui: **30 November 2026** (label "Cost" → "Harga Modal" di-commit `7adbb35`; draft JFFBOT "Biaya & Hasil Akhir Shopee" dibatalkan & dihapus).
+Terakhir diperbarui: **30 November 2026** (POS → Akuntansi real-time via `src/accounting-pos.js` + fix bank Transfer; sebelumnya label "Cost" → "Harga Modal" `7adbb35`; draft JFFBOT "Biaya & Hasil Akhir Shopee" dibatalkan & dihapus).
 
 Baca file ini dulu sebelum mengerjakan apa pun supaya konteks tidak hilang saat sesi baru.
 
 ---
 
-## 0. PENGINGAT SESI TERAKHIR (28 Nov 2026, sesi 2 — belum commit/deploy)
+## 0. PENGINGAT SESI TERAKHIR (30 Nov 2026 — sudah commit & deploy)
+
+**POS → Akuntansi real-time + perbaikan bug Transfer.**
+
+- Cek DB 30 Nov: POS SUDAH dipakai (24 order POS, terakhir 29 Nov 2026); 619 produk punya stok ≠ 0 (total 42.437) — catatan "stock = 0 semua" sudah usang. Shopee tetap `disconnected`, jangan Connect tanpa perintah.
+- Bug: checkout Transfer non-split menyimpan `payment_method = "transfer"` tanpa bank → tidak bisa dipetakan Akuntansi. Fix: kini disimpan `"transfer (bri)"` / `"transfer (bca)"` (index.html `processCheckout`). Split sudah menyimpan bank sejak dulu.
+- Digabung dengan commit Rizkin `1a8fdbe` (helper `syncAccountingAfterPosCheckout` di server.js tetap, kini memanggil modul JS; advisory lock memakai kunci yang sama `juwita_accounting_sync` dengan fungsi SQL).
+- Real-time: `juwita-api/src/accounting-pos.js` (`mapPosPayment`, `syncPosOrdersToAccounting`) menggantikan fungsi SQL `accounting_sync_pos()` di sisi API (tanpa migrasi). Dipanggil otomatis setelah `POST /api/orders` sukses (best-effort, per order) dan oleh tombol "Sinkron dari POS" (`/api/rpc/accounting_sync_pos`). Advisory lock + cek `ref_type='pos_order'` → tidak dobel.
+- Aturan: cash→CASH, qris→QRIS, edc→BRI, piutang→RECEIVABLE, transfer (bri/bca)→BRI/BCA; transfer tanpa bank/metode tak dikenal → unmapped; split dengan leg tak terpetakan → seluruh order dilewati (dilaporkan); order Batal dikecualikan; batas awal tetap `accounting_meta.pos_sync_start` (2026-10-09 15:02).
+- Halaman Akuntansi auto-refresh tiap 10 detik selama dibuka.
+- Test: `node --test test/*.test.mjs` → 125 lulus (baru: `test/accounting-pos.test.mjs`).
+- Draft Shopee income (`migrations/011_shopee_order_incomes.sql`, `src/shopee-fees.js`, `test/shopee-fees.test.mjs`, `workers/shopee-pull-income.mjs`) TETAP belum di-commit.
+
+---
+
+## 0-lama. PENGINGAT SESI (28 Nov 2026, sesi 2 — sudah commit `87be243`)
 
 **Penyempurnaan fitur Laba Rugi: pemisahan ANALISIS MARGIN (katalog) vs LABA RUGI AKTUAL (transaksi). Status: selesai dikerjakan lokal, 103 test lulus, BELUM commit/push/deploy (sesuai instruksi user: jangan commit/push/deploy/restart/migration).**
 
