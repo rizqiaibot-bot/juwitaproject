@@ -1299,12 +1299,16 @@ async function shopeeOrderShipInfo(acc, ctx, orderSn) {
   const list = (out.json.response && out.json.response.order_list) || [];
   const o = list[0];
   if (!o) return { error: "order_not_found", message: "Pesanan tidak ditemukan di Shopee" };
-  const pkg = Array.isArray(o.package_list) && o.package_list[0] ? o.package_list[0] : {};
+  const pkgs = Array.isArray(o.package_list) ? o.package_list : [];
+  const pkg = pkgs[0] || {};
+  // package_number HANYA untuk pesanan yang dipecah (split, >1 paket). Untuk pesanan
+  // utuh Shopee menolak: "Please don't request with package_number for this unsplit order."
+  const split = pkgs.length > 1 || o.split_up === true;
   return {
     error: null,
     order_status: o.order_status || "",
     carrier: o.shipping_carrier || pkg.shipping_carrier || "",
-    package_number: pkg.package_number || "",
+    package_number: split ? (pkg.package_number || "") : "",
   };
 }
 

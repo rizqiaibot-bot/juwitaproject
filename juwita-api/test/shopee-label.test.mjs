@@ -21,6 +21,7 @@ function reset() {
     orderStatus: "READY_TO_SHIP",
     carrier: "J&T Express",
     packageNumber: "PKG1",
+    split: false,
     trackingSeq: [""],      // jawaban get_tracking_number berurutan
     shipParam: { info_needed: { pickup: ["address_id", "pickup_time_id"] },
       pickup: { address_list: [{ address_id: 77, address_flag: ["default_address", "pickup_address"], time_slot_list: [{ pickup_time_id: "T1" }] }] } },
@@ -62,7 +63,9 @@ globalThis.fetch = async (url, opts = {}) => {
   switch (path) {
     case "order/get_order_detail":
       return json({ response: { order_list: [{ order_sn: "SN1", order_status: st.orderStatus, shipping_carrier: st.carrier,
-        package_list: [{ package_number: st.packageNumber, shipping_carrier: st.carrier }] }] } });
+        package_list: st.split
+          ? [{ package_number: st.packageNumber, shipping_carrier: st.carrier }, { package_number: "PKG2", shipping_carrier: st.carrier }]
+          : [{ package_number: st.packageNumber, shipping_carrier: st.carrier }] }] } });
     case "logistics/get_tracking_number": {
       const t = st.trackingSeq.length > 1 ? st.trackingSeq.shift() : st.trackingSeq[0];
       return json({ response: { tracking_number: t } });
@@ -102,8 +105,20 @@ test("resi sudah ada: tidak atur ulang, langsung PDF", async () => {
   assert.equal(did("logistics/ship_order"), false);
   const create = calls.find((c) => c.path === "logistics/create_shipping_document");
   assert.equal(create.body.order_list[0].tracking_number, "JP777");
-  assert.equal(create.body.order_list[0].package_number, "PKG1");
+  // Pesanan utuh (1 paket): package_number TIDAK dikirim (Shopee menolaknya).
+  assert.equal(create.body.order_list[0].package_number, undefined);
   assert.equal(create.body.order_list[0].shipping_document_type, "THERMAL_AIR_WAYBILL");
+});
+
+test("pesanan dipecah (split, 2 paket): package_number dikirim", async () => {
+  st.split = true;
+  st.trackingSeq = ["JP888"];
+  const r = await getShopeeShippingLabel("724153261", "SN1", { arrange: true });
+  assert.equal(r.ok, true);
+  const create = calls.find((c) => c.path === "logistics/create_shipping_document");
+  assert.equal(create.body.order_list[0].package_number, "PKG1");
+  const trk = calls.find((c) => c.path === "logistics/get_tracking_number");
+  assert.equal(trk.query.package_number, "PKG1");
 });
 
 test("belum diatur + arrange=false: berhenti tanpa ship_order", async () => {
@@ -121,7 +136,7 @@ test("belum diatur + arrange=true: pickup, tunggu resi, PDF", async () => {
   const ship = calls.find((c) => c.path === "logistics/ship_order");
   assert.deepEqual(ship.body.pickup, { address_id: 77, pickup_time_id: "T1" });
   assert.equal(ship.body.order_sn, "SN1");
-  assert.equal(ship.body.package_number, "PKG1");
+  assert.equal(ship.body.package_number, undefined);
 });
 
 test("SHOPEE_SHIP_PUSH=0: tidak mengatur pengiriman", async () => {
