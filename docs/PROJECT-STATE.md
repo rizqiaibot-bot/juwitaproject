@@ -322,3 +322,13 @@ $s | ssh -i "$env:USERPROFILE\.ssh\juwita_vps" -o BatchMode=yes juwita@juwita.bi
 - `juwita-api/scripts/reset-pos-stock.mjs`: reset stok POS, dry-run default, guard `--disconnect`.
 - `juwita-api/scripts/match-barcodes.mjs`: pencocokan barcode (baru, belum di-commit).
 - Unit test: `node --test test/permissions.test.mjs test/routes.test.mjs test/shopee-reconcile.test.mjs` → 84 lulus.
+
+## 30 Nov 2026 - POS: foto ringan, thumbnail keranjang, tanggal WIB (Claude chat / Abi)
+- Foto produk tidak lagi base64 di products.imageicon: API menyimpan data:image/... sebagai file
+  /var/www/html/img/produk/p-<hash>.<ext> (+ thumbnail tn/p-<hash>.jpg 240 px), kolom berisi URL.
+  582 foto lama (72 MB) dipindah dengan scripts/pindah-foto-produk.mjs (backup: ~/backups/products-20261130-sebelum-pindah-foto.dump).
+- Grid POS & keranjang memakai thumbnail (foto Shopee: akhiran _tn). Keranjang menampilkan thumbnail.
+- Tanggal transaksi & "hari ini" memakai WIB (wibDate/wibTime), bukan toISOString (UTC).
+- Pesanan tersimpan disimpan di localStorage perangkat, bisa dihapus; buka pesanan tidak menimpa keranjang aktif.
+- Ubah jumlah/harga lewat modal angka; harga yang diubah ditandai (harga normal dicoret); peringatan bila di bawah modal.
+- Keranjang memberi peringatan stok habis/kurang (tidak memblokir). Nama produk di-escape.

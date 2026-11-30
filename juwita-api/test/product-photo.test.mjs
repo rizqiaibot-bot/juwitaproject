@@ -23,7 +23,7 @@ test("parseImageDataUrl: hanya data:image base64 yang valid", () => {
 test("storeImageDataUrl: tulis file bernama hash, isi sama -> file sama", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "jw-foto-test-"));
   try {
-    const opts = { dir, baseUrl: "https://contoh.test/img/produk/", resize: false };
+    const opts = { dir, baseUrl: "https://contoh.test/img/produk/", resize: false, thumb: false };
     const a = await storeImageDataUrl(DATA_URL, opts);
     const b = await storeImageDataUrl(DATA_URL, opts);
     assert.match(a.url, /^https:\/\/contoh\.test\/img\/produk\/p-[0-9a-f]{20}\.png$/);
@@ -40,7 +40,7 @@ test("storeImageDataUrl: tulis file bernama hash, isi sama -> file sama", async 
 test("externalizeProductPhoto: ganti base64 jadi URL, nilai lain tidak disentuh", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "jw-foto-test-"));
   try {
-    const opts = { dir, baseUrl: "https://contoh.test/img", resize: false };
+    const opts = { dir, baseUrl: "https://contoh.test/img", resize: false, thumb: false };
     const row = { name: "Naget", imageicon: DATA_URL };
     assert.equal(await externalizeProductPhoto(row, opts), true);
     assert.match(row.imageicon, /^https:\/\/contoh\.test\/img\/p-/);
@@ -58,7 +58,7 @@ test("externalizeProductPhoto: ganti base64 jadi URL, nilai lain tidak disentuh"
 test("externalizeProductPhoto: gagal tulis file -> base64 dipertahankan", async () => {
   const row = { imageicon: DATA_URL };
   // Folder tidak bisa dibuat (di bawah file biasa)
-  const ok = await externalizeProductPhoto(row, { dir: path.join(process.execPath, "tidak-bisa"), resize: false });
+  const ok = await externalizeProductPhoto(row, { dir: path.join(process.execPath, "tidak-bisa"), resize: false, thumb: false });
   assert.equal(ok, false);
   assert.equal(row.imageicon, DATA_URL);
 });

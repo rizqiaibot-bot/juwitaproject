@@ -18,8 +18,10 @@ import path from "node:path";
 export const PHOTO_DIR = process.env.PRODUCT_PHOTO_DIR || "/var/www/html/img/produk";
 export const PHOTO_BASE_URL = (process.env.PRODUCT_PHOTO_BASE_URL || "https://juwita.biz.id/img/produk").replace(/\/+$/, "");
 // Di atas batas ini foto diperkecil ke sisi terpanjang PHOTO_MAX_DIM px.
-export const PHOTO_RESIZE_ABOVE_BYTES = 150 * 1024;
-export const PHOTO_MAX_DIM = 800;
+export const PHOTO_RESIZE_ABOVE_BYTES = 80 * 1024;
+export const PHOTO_MAX_DIM = 600;
+// Thumbnail grid/keranjang POS: <dir>/tn/<nama>.jpg (frontend: productThumbSrc).
+export const THUMB_DIM = 240;
 
 const EXT_BY_MIME = { jpeg: "jpg", jpg: "jpg", png: "png", webp: "webp", gif: "gif" };
 
@@ -41,17 +43,17 @@ function runFfmpeg(args, timeoutMs) {
   });
 }
 
-// Perkecil ke JPEG maks PHOTO_MAX_DIM px. Kembalikan buffer baru bila lebih kecil, selain itu null.
-export async function shrinkImage(buf, ext) {
+// Perkecil ke JPEG maks maxDim px. Kembalikan buffer baru bila lebih kecil, selain itu null.
+export async function shrinkImage(buf, ext, maxDim = PHOTO_MAX_DIM, quality = 4) {
   if (ext === "gif") return null;
   const work = path.join(tmpdir(), `jw-foto-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const inFile = `${work}-in.${ext}`;
   const outFile = `${work}-out.jpg`;
   try {
     await writeFile(inFile, buf);
-    const scale = `scale='min(${PHOTO_MAX_DIM},iw)':'min(${PHOTO_MAX_DIM},ih)':force_original_aspect_ratio=decrease`;
+    const scale = `scale='min(${maxDim},iw)':'min(${maxDim},ih)':force_original_aspect_ratio=decrease`;
     const ok = await runFfmpeg(
-      ["-hide_banner", "-loglevel", "error", "-y", "-i", inFile, "-vf", scale, "-frames:v", "1", "-q:v", "4", outFile],
+      ["-hide_banner", "-loglevel", "error", "-y", "-i", inFile, "-vf", scale, "-frames:v", "1", "-q:v", String(quality), outFile],
       20000
     );
     if (!ok) return null;
@@ -76,12 +78,25 @@ export async function storeImageDataUrl(value, opts = {}) {
     const smaller = await shrinkImage(buf, ext);
     if (smaller) { buf = smaller; ext = "jpg"; }
   }
-  const name = `p-${createHash("sha1").update(buf).digest("hex").slice(0, 20)}.${ext}`;
+  const base = `p-${createHash("sha1").update(buf).digest("hex").slice(0, 20)}`;
+  const name = `${base}.${ext}`;
   await mkdir(dir, { recursive: true });
   try {
     await writeFile(path.join(dir, name), buf, { flag: "wx", mode: 0o644 });
   } catch (err) {
     if (err.code !== "EEXIST") throw err;
+  }
+  // Thumbnail (boleh gagal: frontend jatuh ke foto asli).
+  if (opts.thumb !== false) {
+    const tn = await shrinkImage(buf, ext, THUMB_DIM, 6);
+    if (tn) {
+      try {
+        await mkdir(path.join(dir, "tn"), { recursive: true });
+        await writeFile(path.join(dir, "tn", `${base}.jpg`), tn, { flag: "wx", mode: 0o644 });
+      } catch (err) {
+        if (err.code !== "EEXIST") console.error("thumbnail foto produk gagal:", err.message);
+      }
+    }
   }
   return { url: `${baseUrl}/${name}`, bytes: buf.length };
 }
