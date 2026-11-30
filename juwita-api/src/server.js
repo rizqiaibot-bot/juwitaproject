@@ -1534,6 +1534,8 @@ const LABEL_ARRANGE_STATUSES = ["Dipick", "Packing", "Siap Kirim", "Sudah Dipack
 
 // --- Ambil / atur resi Shopee tanpa unduh label (otomatis setelah "Selesai Ambil") ---
 async function handleShopeeResi(req, res, orderId) {
+  const { data: body } = await readJsonBody(req, 4 * 1024);
+  const otomatis = !!(body && body.otomatis);
   try {
     const { rows } = await pool.query(
       "SELECT orderid, channel, shop_id, wmsstatus, courier, resi FROM orders WHERE orderid = $1",
@@ -1552,12 +1554,14 @@ async function handleShopeeResi(req, res, orderId) {
     const orderSn = mp.rows[0] && mp.rows[0].mp_order_id;
     if (!orderSn) return sendJson(res, 409, { error: "order_sn_tidak_ada", message: "Nomor pesanan Shopee tidak ditemukan" });
     const arrange = LABEL_ARRANGE_STATUSES.includes(o.wmsstatus);
-    const r = await getShopeeResi(String(o.shop_id), String(orderSn), { arrange });
+    const r = await getShopeeResi(String(o.shop_id), String(orderSn), { arrange, noInstant: otomatis });
     if (r.tracking_number) {
       await pool.query(
         "UPDATE orders SET resi = $1, courier = COALESCE(NULLIF($2, ''), courier) WHERE orderid = $3",
         [r.tracking_number, r.carrier || "", orderId]
       );
+    } else if (r.carrier && (!o.courier || o.courier === "-")) {
+      await pool.query("UPDATE orders SET courier = $1 WHERE orderid = $2", [r.carrier, orderId]);
     }
     const petugas = (req.user && (req.user.full_name || req.user.name)) || "?";
     await pool.query(

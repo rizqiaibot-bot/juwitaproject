@@ -8564,12 +8564,16 @@
             if (!isShopeeOrder(o)) return;
             if (!otomatis) showToast("Mengambil resi dari Shopee...");
             try {
-                const res = await apiFetch("/api/orders/" + encodeURIComponent(orderId) + "/shopee-resi", { method: "POST", body: {} });
+                const res = await apiFetch("/api/orders/" + encodeURIComponent(orderId) + "/shopee-resi", { method: "POST", body: { otomatis: !!otomatis } });
                 const d = (res.data && res.data.data) || {};
                 if (res.ok && d.resi) {
                     o.resi = d.resi;
                     if (d.kurir) o.courier = d.kurir;
                     showToast(`Resi ${orderId}: ${d.resi}`);
+                } else if (res.data && res.data.error === "kurir_instan") {
+                    // Bukan galat: driver kurir instan baru dipanggil saat Mulai Packing.
+                    if (res.data.kurir) o.courier = res.data.kurir;
+                    showToast(`${orderId}: ${res.data.message}`);
                 } else {
                     const msg = (res.data && (res.data.message || res.data.error)) || ("HTTP " + res.status);
                     showToast(`Resi ${orderId} belum didapat: ${msg}`, "error");

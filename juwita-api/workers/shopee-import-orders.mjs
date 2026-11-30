@@ -48,6 +48,13 @@ const MAX_RETRIES = 2;
 const RETRYABLE_STATUSES = [500, 502, 503, 504];
 
 const CANCELLED_STATUSES = new Set(["CANCELLED", "IN_CANCEL", "FAILED", "TO_RETURN"]);
+// Hanya pesanan yang masih menunggu diproses penjual yang diimpor. Status lain
+// (PROCESSED/SHIPPED/TO_CONFIRM_RECEIVE/COMPLETED) berarti sudah ditangani di
+// luar aplikasi (Seller Centre/iPOS) -> diimpor = stok terpotong dua kali.
+const IMPORT_STATUSES = new Set(["READY_TO_SHIP"]);
+export function shouldImportShopeeStatus(status) {
+  return IMPORT_STATUSES.has(String(status || "").toUpperCase());
+}
 // sync_status marketplace_orders yang boleh diimport (failed = retry).
 const IMPORTABLE_SYNC_STATUSES = new Set(["pending", "failed"]);
 
@@ -151,8 +158,8 @@ async function getOrderDetail(account, accessToken, orderSns) {
 export async function prefetchMissingDetails(rows, allowRefresh) {
   const byShop = {};
   for (const row of rows) {
-    const hasItems = row.raw_payload && Array.isArray(row.raw_payload.item_list);
-    if (hasItems && row.sync_status !== "failed") continue;
+    // Semua baris diambil ulang detailnya: status yang tersimpan saat pull bisa
+    // sudah basi (pull memakai ON CONFLICT DO NOTHING, status tidak diperbarui).
     (byShop[row.shop_id] = byShop[row.shop_id] || []).push(row);
   }
   for (const shopId of Object.keys(byShop)) {
@@ -289,6 +296,15 @@ export async function importOrder(row) {
       await pool.query(
         "UPDATE marketplace_orders SET sync_status='ignored', error_message=$1, updated_at=now() WHERE id=$2 AND internal_order_id IS NULL",
         ["cancelled: " + st, row.id]
+      );
+    }
+    return { status: "ignored", order_sn: row.mp_order_id, reason: st };
+  }
+  if (!shouldImportShopeeStatus(st)) {
+    if (!DRY_RUN) {
+      await pool.query(
+        "UPDATE marketplace_orders SET sync_status='ignored', error_message=$1, updated_at=now() WHERE id=$2 AND internal_order_id IS NULL",
+        ["sudah diproses di luar aplikasi: " + st, row.id]
       );
     }
     return { status: "ignored", order_sn: row.mp_order_id, reason: st };
@@ -461,7 +477,9 @@ async function runImport() {
   for (const row of target) {
     // Retry order 'failed' HANYA dengan status terbaru dari Shopee; status lama
     // di DB bisa sudah dibatalkan → jangan potong stok berdasarkan data basi.
-    if (row.sync_status === "failed" && !row.status_refreshed) {
+    // Impor HANYA dengan status terbaru dari Shopee (pending maupun failed);
+    // tanpa status terbaru -> dilewati, dicoba lagi run berikutnya.
+    if (!row.status_refreshed) {
       skipped++;
       continue;
     }

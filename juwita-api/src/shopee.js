@@ -1401,8 +1401,14 @@ export async function pushShipment(shopId, orderSn, resi) {
   return { ok: true, method: ar.method, tracking_number: after.tracking_number || "", carrier: info.carrier || "" };
 }
 
+// Kurir instan/sameday: mengatur pengiriman = driver langsung dipanggil.
+export function isInstantCarrier(name) {
+  return /instant|sameday|same day|gosend|go-send|grab|prioritas/i.test(String(name || ""));
+}
+
 // Pastikan pesanan punya resi: baca resi; bila kosong dan opts.arrange, atur
 // pengiriman (ship_order) lalu tunggu resi terbit.
+// opts.noInstant: jangan atur pengiriman untuk kurir instan (driver dipanggil nanti).
 async function ensureTracking(acc, ctx, orderSn, opts = {}) {
   const tries = opts.tries != null ? opts.tries : 6;
   const info = await shopeeOrderShipInfo(acc, ctx, orderSn);
@@ -1420,6 +1426,12 @@ async function ensureTracking(acc, ctx, orderSn, opts = {}) {
     }
     if (shipmentPushDisabled()) {
       return { ok: false, error: "push pengiriman ke Shopee dimatikan (SHOPEE_SHIP_PUSH=0)", step: "atur_pengiriman" };
+    }
+    if (opts.noInstant && info.order_status === "READY_TO_SHIP" && isInstantCarrier(info.carrier)) {
+      return {
+        ok: false, error: "kurir_instan", carrier: info.carrier, step: "atur_pengiriman",
+        message: `Kurir instan (${info.carrier}): driver dipanggil saat "Mulai Packing & Cetak Resi".`,
+      };
     }
     if (info.order_status === "READY_TO_SHIP") {
       const ar = await arrangeShipment(acc, ctx, orderSn, opts.resi || "", pkg);
