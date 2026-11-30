@@ -144,6 +144,8 @@ function buildSandbox() {
     isFinite,
     // --- stub yang bisa diubah per test ---
     products: [],
+    // itemCell (thumbnail + nama) diganti stub: tes ini menguji logika laba rugi, bukan markup sel.
+    itemCell: (p) => "<strong>" + String((p && p.name) || "-").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]) + "</strong>",
     productPrices: {},
     labaRugiChannel: "pos",
     labaRugiPeriod: "bulan",
