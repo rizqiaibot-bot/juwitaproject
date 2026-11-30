@@ -1370,6 +1370,29 @@ async function handleOrdersPost(req, res) {
 // --- Aksi gudang: endpoint tervalidasi (bukan update tabel orders bebas) ---
 const WAREHOUSE_ORDER_ACTIONS = new Set(["pick", "pack", "packing", "ship"]);
 
+// Urutan tahap gudang yang sah. Fungsi DB record_warehouse_action tidak memeriksa
+// status sebelumnya, sehingga order "Baru" bisa langsung "Dikirim" (dan push ke
+// Shopee) atau order terkirim bisa mundur ke "Dipick". Penjaga ini di server.
+export const WMS_ALLOWED_FROM = Object.freeze({
+  pick: ["Baru", "Perlu Verifikasi", "Perlu Dipick"],
+  packing: ["Dipick", "Packing"],
+  pack: ["Dipick", "Packing"],
+  ship: ["Siap Kirim", "Sudah Dipacking"],
+});
+// Status hasil tiap aksi: bila order sudah di status ini, aksi dianggap selesai
+// (klik ganda) tanpa menimpa waktu/petugas/resi dan tanpa push ulang ke Shopee.
+export const WMS_TARGET = Object.freeze({ pick: "Dipick", packing: "Packing", pack: "Siap Kirim", ship: "Dikirim" });
+const WMS_ACTION_LABEL = { pick: "ditandai dipick", packing: "mulai dipacking", pack: "di-QC OK", ship: "dikirim" };
+
+export function wmsCheckTransition(action, status) {
+  if (status === WMS_TARGET[action] && action !== "packing") return "already";
+  const allowed = WMS_ALLOWED_FROM[action];
+  return allowed && allowed.includes(status) ? "ok" : "invalid";
+}
+
+const WMS_ROW_SQL = `SELECT orderid, wmsstatus, picked_at, picked_by, packed_at, packed_by,
+  shipped_at, shipped_by, courier, resi FROM orders WHERE orderid = $1`;
+
 async function handleOrdersPatch(req, res, orderId) {
   const { error, data } = await readJsonBody(req, 64 * 1024);
   if (error || !data || typeof data !== "object") {
@@ -1380,26 +1403,57 @@ async function handleOrdersPatch(req, res, orderId) {
     return sendJson(res, 400, { error: "invalid_action" });
   }
   const petugas = req.user && req.user.name ? String(req.user.name) : "?";
+  let client = null;
+  let result = null;
   try {
+    // Periksa status + ubah dalam satu transaksi (baris dikunci) agar dua klik
+    // bersamaan tidak saling menimpa.
+    client = await pool.connect();
+    await client.query("BEGIN");
+    const cur = await client.query(`${WMS_ROW_SQL} FOR UPDATE`, [orderId]);
+    if (!cur.rows.length) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 404, { error: "order_not_found", message: "Order tidak ditemukan" });
+    }
+    const row = cur.rows[0];
+    const check = wmsCheckTransition(action, row.wmsstatus);
+    if (check === "already") {
+      await client.query("COMMIT");
+      return sendJson(res, 200, { data: { status: "ok", already: true, ...row, shopee_ship: null } });
+    }
+    if (check === "invalid") {
+      await client.query("ROLLBACK");
+      return sendJson(res, 409, {
+        error: "invalid_transition",
+        message: `Order ${orderId} berstatus "${row.wmsstatus}", tidak bisa ${WMS_ACTION_LABEL[action]}`,
+      });
+    }
     if (action === "packing") {
-      const { rows } = await pool.query(
+      const { rows } = await client.query(
         `UPDATE orders SET wmsstatus = 'Packing'
           WHERE orderid = $1 AND wmsstatus IN ('Dipick', 'Packing')
         RETURNING orderid, wmsstatus`,
         [orderId]
       );
-      if (!rows.length) {
-        return sendJson(res, 409, { error: "order_not_in_pickable_status" });
-      }
+      await client.query("COMMIT");
       return sendJson(res, 200, {
         data: { status: "ok", orderid: rows[0].orderid, wmsstatus: rows[0].wmsstatus },
       });
     }
-    const { rows } = await pool.query(
+    const { rows } = await client.query(
       `SELECT record_warehouse_action($1,$2,$3,$4,$5) AS result`,
       [orderId, action, petugas, data.p_courier || null, data.p_resi || null]
     );
-    const result = rows[0].result || {};
+    result = rows[0].result || {};
+    await client.query("COMMIT");
+  } catch (err) {
+    if (client) await client.query("ROLLBACK").catch(() => {});
+    console.error("orders PATCH failed:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  } finally {
+    if (client) client.release();
+  }
+  try {
     // Aksi 'ship' pada order Shopee → kirim status pengiriman + resi ke Shopee
     // (logistics/ship_order). Gagal push TIDAK membatalkan aksi lokal; hasilnya
     // dikembalikan ke UI dan dicatat di activity_log.

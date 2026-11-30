@@ -222,6 +222,25 @@ class FakePool {
           captured.dayLock = params;
           return { rows: [] };
         }
+        // Gudang: status order tiruan per orderid (default "Baru").
+        if (sql.startsWith("SELECT orderid, wmsstatus, picked_at")) {
+          const wms = fakeState.wms || (fakeState.wms = {});
+          if (params[0] === "ORD-TIDAK-ADA") return { rows: [] };
+          return { rows: [{ orderid: params[0], wmsstatus: wms[params[0]] || "Baru", picked_at: null, picked_by: null,
+            packed_at: null, packed_by: null, shipped_at: null, shipped_by: null, courier: "-", resi: "-" }] };
+        }
+        if (sql.includes("SELECT record_warehouse_action(")) {
+          captured.warehouseRpc = params;
+          captured.warehouseRpcCalls = (captured.warehouseRpcCalls || 0) + 1;
+          const target = { pick: "Dipick", pack: "Siap Kirim", ship: "Dikirim" }[params[1]];
+          (fakeState.wms || (fakeState.wms = {}))[params[0]] = target;
+          return { rows: [{ result: { status: "ok", orderid: params[0], wmsstatus: target } }] };
+        }
+        if (sql.includes("UPDATE orders SET wmsstatus = 'Packing'")) {
+          captured.packing = params;
+          (fakeState.wms || (fakeState.wms = {}))[params[0]] = "Packing";
+          return { rows: [{ orderid: params[0], wmsstatus: "Packing" }] };
+        }
         if (sql.startsWith("SELECT sync_offline_order(")) {
           captured.syncOfflineOrder = params;
           captured.syncOfflineOrderCalls = (captured.syncOfflineOrderCalls || 0) + 1;
@@ -990,18 +1009,52 @@ test("Gudang picking/packing memakai endpoint tervalidasi, bukan update orders b
   assert.equal(generalPick.status, 200);
   assert.equal(generalPick.data.data.wmsstatus, "Dipick");
 
-  const picked = await call("/api/orders/ORD-1", "PATCH", "gudang-id", {
+  const picked = await call("/api/orders/ORD-2", "PATCH", "gudang-id", {
     p_action: "pick", p_petugas: "PALSU",
   });
   assert.equal(picked.status, 200);
   assert.equal(picked.data.data.wmsstatus, "Dipick");
-  assert.equal(captured.warehouseRpc[0], "ORD-1");
+  assert.equal(captured.warehouseRpc[0], "ORD-2");
   assert.equal(captured.warehouseRpc[1], "pick");
   assert.equal(captured.warehouseRpc[2], "Gudang Test");
 
-  const packing = await call("/api/orders/ORD-1", "PATCH", "gudang-id", { p_action: "packing" });
+  const packing = await call("/api/orders/ORD-2", "PATCH", "gudang-id", { p_action: "packing" });
   assert.equal(packing.status, 200);
-  assert.deepEqual(captured.packing, ["ORD-1"]);
+  assert.deepEqual(captured.packing, ["ORD-2"]);
+});
+
+test("Gudang: urutan tahap dijaga (tidak bisa lompat/mundur), klik ganda aman", async () => {
+  fakeState.wms = {};
+  Object.keys(captured).forEach((k) => delete captured[k]);
+  const go = (id, body) => call("/api/orders/" + id, "PATCH", "gudang-id", body);
+
+  // Lompat dari Baru langsung kirim / QC: ditolak, RPC tidak dipanggil.
+  const shipBaru = await go("ORD-W1", { p_action: "ship", p_courier: "J&T", p_resi: "X" });
+  assert.equal(shipBaru.status, 409);
+  assert.equal(shipBaru.data.error, "invalid_transition");
+  assert.match(shipBaru.data.message, /Baru/);
+  assert.equal((await go("ORD-W1", { p_action: "pack" })).status, 409);
+  assert.equal(captured.warehouseRpcCalls || 0, 0);
+
+  // Alur benar.
+  assert.equal((await go("ORD-W1", { p_action: "pick" })).status, 200);
+  const again = await go("ORD-W1", { p_action: "pick" });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.data.already, true);
+  assert.equal(captured.warehouseRpcCalls, 1); // klik ganda tidak menimpa
+  assert.equal((await go("ORD-W1", { p_action: "ship", p_resi: "X" })).status, 409); // belum packing
+  assert.equal((await go("ORD-W1", { p_action: "packing" })).status, 200);
+  assert.equal((await go("ORD-W1", { p_action: "pack" })).status, 200);
+  assert.equal((await go("ORD-W1", { p_action: "ship", p_courier: "J&T", p_resi: "JP1" })).status, 200);
+
+  // Sudah dikirim: kirim lagi = sudah selesai (tanpa push ulang), mundur ditolak.
+  const shipAgain = await go("ORD-W1", { p_action: "ship", p_resi: "JP2" });
+  assert.equal(shipAgain.status, 200);
+  assert.equal(shipAgain.data.data.already, true);
+  assert.equal((await go("ORD-W1", { p_action: "pick" })).status, 409);
+  assert.equal((await go("ORD-W1", { p_action: "pack" })).status, 409);
+
+  assert.equal((await go("ORD-TIDAK-ADA", { p_action: "pick" })).status, 404);
 });
 
 test("HR boleh rekap presensi, Penjualan tidak", async () => {

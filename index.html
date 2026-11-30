@@ -4122,7 +4122,7 @@
                 }
                 if (name === "record_warehouse_action") {
                     const res = await apiFetch("/api/orders/" + encodeURIComponent(args.p_order_id), { method: "PATCH", body: { p_action: args.p_action, p_petugas: args.p_petugas, p_courier: args.p_courier, p_resi: args.p_resi } });
-                    return res.ok ? { data: res.data && res.data.data, error: null } : { data: null, error: { message: (res.data && res.data.error) || ("HTTP " + res.status) } };
+                    return res.ok ? { data: res.data && res.data.data, error: null } : { data: null, error: { message: (res.data && (res.data.message || res.data.error)) || ("HTTP " + res.status) } };
                 }
                 if (name === "close_opname" || name === "accounting_sync_pos") {
                     const res = await apiFetch("/api/rpc/" + name, { method: "POST", body: args });
@@ -8064,7 +8064,7 @@
             tbody.innerHTML = filtered.map(o => {
                 const isDone = o.wmsStatus === 'Dipick';
                 const items = orderItemsData.filter(i => i.orderid === o.orderId);
-                const productHtml = items.length ? items.map(i => i.product_name).join('<br>') : '<span style="color:var(--text-muted);">-</span>';
+                const productHtml = items.length ? items.map(i => escHtml(i.product_name)).join('<br>') : '<span style="color:var(--text-muted);">-</span>';
                 const qtyHtml = items.length ? items.map(i => `${i.qty} pcs`).join('<br>') : '<span style="color:var(--text-muted);">-</span>';
                 const pickedInfo = isDone && o.picked_at
                     ? `<strong>${fmtWIB(o.picked_at)}</strong><br><small style="color:var(--text-muted);">oleh ${o.picked_by || '-'}</small>`
@@ -8119,17 +8119,17 @@
                     ? `<strong>${fmtWIB(o.packed_at)}</strong><br><small style="color:var(--text-muted);">oleh ${o.packed_by || '-'}</small>`
                     : '<span style="color:var(--text-muted);">-</span>';
                 const items = orderItemsData.filter(i => i.orderid === o.orderId);
-                const itemHtml = items.length ? items.map(i => i.product_name).join('<br>') : '<span style="color:var(--text-muted);">-</span>';
+                const itemHtml = items.length ? items.map(i => escHtml(i.product_name)).join('<br>') : '<span style="color:var(--text-muted);">-</span>';
                 const qtyHtml = items.length ? items.map(i => `${i.qty} pcs`).join('<br>') : '<span style="color:var(--text-muted);">-</span>';
                 return `<tr>
                     <td><strong style="cursor:pointer;color:var(--primary);" onclick="openOrderDetail('${o.orderId}')">${o.orderId}</strong><br><small style="color:var(--text-muted);">${fmtOrderDate(o) || ''}</small></td>
-                    <td>${o.customer}</td>
+                    <td>${escHtml(o.customer)}</td>
                     <td>${renderChannelBadge(o.channel)}</td>
                     <td>${itemHtml}</td>
                     <td>${qtyHtml}</td>
                     <td><span class="badge-status ${statusCls}">${wmsDisplay(o.wmsStatus)}</span></td>
                     <td>${packedInfo}</td>
-                    <td><button class="aksi-btn" title="Detail order" onclick="openOrderDetail('${o.orderId}')"><i class="fas fa-eye"></i></button> ${actionHtml === '-' ? '' : actionHtml}</td>
+                    <td><button class="aksi-btn" title="Detail order" onclick="openOrderDetail('${o.orderId}')"><i class="fas fa-eye"></i></button> <button class="aksi-btn" title="Cetak label paket" onclick="printLabel('${o.orderId}')"><i class="fas fa-tag"></i></button> ${actionHtml === '-' ? '' : actionHtml}</td>
                 </tr>`;
             }).join('');
         }
@@ -8184,22 +8184,31 @@
                     : '<span style="color:var(--text-muted);">-</span>';
                 return `<tr>
                     <td><strong>${o.orderId}</strong><br><small style="color:var(--text-muted);">${fmtOrderDate(o) || ''}</small></td>
-                    <td>${o.customer}</td>
-                    <td>${o.courier || 'Belum ditentukan'}</td>
-                    <td>${o.resi !== '-' ? o.resi : 'Belum ada'}</td>
+                    <td>${escHtml(o.customer)}</td>
+                    <td>${escHtml(o.courier && o.courier !== '-' ? o.courier : 'Belum ditentukan')}</td>
+                    <td>${o.resi && o.resi !== '-' ? escHtml(o.resi) : 'Belum ada'}</td>
                     <td>${wmsChainHtml(o.wmsStatus)}</td>
                     <td>${shippedInfo}</td>
-                    <td>${!isSent ? `<button class="aksi-btn" onclick="openShipForm('${o.orderId}')"><i class="fas fa-truck"></i> Kirim</button>` : '<button class="aksi-btn" onclick="showToast(\'Lacak ' + o.resi + '\')"><i class="fas fa-search"></i></button>'}</td>
+                    <td><button class="aksi-btn" title="Cetak label paket" onclick="printLabel('${o.orderId}')"><i class="fas fa-tag"></i></button> ${!isSent ? `<button class="aksi-btn" onclick="openShipForm('${o.orderId}')"><i class="fas fa-truck"></i> Kirim</button>` : ''}</td>
                 </tr>`;
             }).join('');
         }
 
         async function openShipForm(orderId) {
-            const courier = prompt(`Kurir untuk ${orderId}:`, "J&T Express");
-            const resi = prompt("No Resi:", "JP" + Date.now().toString(36).toUpperCase());
-            if (!courier || !resi) return;
             const o = ordersData.find(x => x.orderId === orderId);
             if (!o) return;
+            const isShopee = String(o.channel || "").toLowerCase() === "shopee";
+            const courierIn = prompt(`Kurir untuk ${orderId}:`, o.courier && o.courier !== "-" ? o.courier : "J&T Express");
+            if (courierIn === null) return;
+            const courier = courierIn.trim();
+            if (!courier) { showToast("Kurir wajib diisi", "error"); return; }
+            // Dulu terisi otomatis resi karangan "JP..." -> resi palsu tersimpan / terkirim.
+            const resiIn = prompt(isShopee
+                ? "No Resi (kosongkan bila resi dibuat oleh Shopee / kurir pickup):"
+                : "No Resi:", o.resi && o.resi !== "-" ? o.resi : "");
+            if (resiIn === null) return;
+            const resi = resiIn.trim();
+            if (!resi && !isShopee) { showToast("No resi wajib diisi", "error"); return; }
             const { data, error } = await sb.rpc('record_warehouse_action', {
                 p_order_id: orderId, p_action: 'ship', p_petugas: currentUserName(), p_courier: courier, p_resi: resi
             });
@@ -9344,13 +9353,12 @@
             const count = document.getElementById("closingModalCount").textContent;
             const total = document.getElementById("closingModalTotal").textContent;
             const net = document.getElementById("closingModalNet").textContent;
-            const now = new Date().toLocaleString('id-ID');
+            const now = wibDate() + " " + wibTime() + " WIB";
             printDoc("Laporan Closing Kasir", `
-                        <h2>JUWITA Fresh & Frozen</h2>
-                        <h4>Jl. Raya Juwita No. 45, Jakarta Selatan</h4>
+                        ${printKopToko()}
                         <hr>
                         <h3 style="text-align:center;">LAPORAN CLOSING KASIR</h3>
-                        <div class="info"><div><strong>Tanggal</strong><br>${now}</div><div><strong>Kasir</strong><br>Ahmad Hidayat</div></div>
+                        <div class="info"><div><strong>Tanggal</strong><br>${now}</div><div><strong>Kasir</strong><br>${escHtml(currentUserName())}</div></div>
                         <table><tr><th>Deskripsi</th><th>Nilai</th></tr><tr><td>Total Transaksi</td><td>${count}</td></tr><tr><td>Total Penjualan</td><td>${total}</td></tr><tr><td>Penghasilan Bersih</td><td>${net}</td></tr></table>
                         <div class="total" style="margin-top:20px;">${net}</div>
                         <div class="footer">Terima kasih<br>JUWITA Fresh & Frozen</div>
@@ -9936,71 +9944,136 @@
         // ============================================================
         function getOrder(orderId) { return ordersData.find(o => o.orderId === orderId); }
 
-        function printDoc(title, bodyHtml) {
-            const win = window.open("", "_blank", "width=500,height=700");
-            win.document.write(`<!DOCTYPE html><html><head><title>${title}</title>
+        // Identitas toko untuk dokumen cetak (sama dengan struk POS).
+        const JUWITA_TOKO = {
+            nama: "JUWITA FRESH & FROZEN",
+            alamat: "Jl. Kopra 1 Bosan RT.002/022, Pekayon Jaya, Bekasi Selatan",
+            telp: "082163134233"
+        };
+
+        function orderItemsOf(o) {
+            return (orderItemsData || []).filter(i => i.orderid === o.orderId);
+        }
+
+        // Cetak dokumen. Jendela baru bila diizinkan; bila diblokir (umum di HP),
+        // cetak lewat iframe tersembunyi di halaman ini.
+        function printDoc(title, bodyHtml, extraCss) {
+            const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escHtml(title)}</title>
                         <style>body{font-family:'Courier New',monospace;font-size:12px;padding:30px;color:#000;}
                         h2{text-align:center;margin-bottom:4px;}h4{text-align:center;color:#555;margin-top:0;font-weight:400;}
-                        .info{display:flex;justify-content:space-between;margin:12px 0;font-size:11px;}
+                        .info{display:flex;justify-content:space-between;gap:12px;margin:12px 0;font-size:11px;}
                         table{width:100%;border-collapse:collapse;margin:10px 0;}
                         th,td{padding:6px 8px;text-align:left;border-bottom:1px solid #ddd;font-size:11px;}
-                        th{background:#f5f5f5;}.total{text-align:right;font-weight:700;font-size:13px;margin-top:10px;}
+                        th{background:#f5f5f5;}.r{text-align:right;}.total{text-align:right;font-weight:700;font-size:13px;margin-top:10px;}
                         .footer{text-align:center;margin-top:24px;font-size:10px;color:#888;border-top:1px dashed #ccc;padding-top:10px;}
                         hr{border:1px dashed #ddd;margin:8px 0;}
-                        </style></head><body>${bodyHtml}
-                        <script>window.onload=function(){window.print();window.close()}<\/script>
-                        </body></html>`);
-            win.document.close();
+                        ${extraCss || ""}
+                        </style></head><body>${bodyHtml}</body></html>`;
+            const win = window.open("", "_blank", "width=500,height=700");
+            if (win && win.document) {
+                win.document.write(html.replace("</body>", "<script>window.onload=function(){window.print();setTimeout(function(){window.close();},300);}<\/script></body>"));
+                win.document.close();
+                return;
+            }
+            const old = document.getElementById("printFrame");
+            if (old) old.remove();
+            const fr = document.createElement("iframe");
+            fr.id = "printFrame";
+            fr.setAttribute("aria-hidden", "true");
+            fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+            document.body.appendChild(fr);
+            const d = fr.contentWindow.document;
+            d.open(); d.write(html); d.close();
+            setTimeout(function () {
+                try { fr.contentWindow.focus(); fr.contentWindow.print(); }
+                catch (e) { showToast("Gagal membuka cetak: " + e.message, "error"); }
+            }, 250);
+        }
+
+        function printKopToko() {
+            return `<h2>${escHtml(JUWITA_TOKO.nama)}</h2><h4>${escHtml(JUWITA_TOKO.alamat)}<br>Telp ${escHtml(JUWITA_TOKO.telp)}</h4>`;
+        }
+
+        function kurirResiText(o) {
+            const kurir = o.courier && o.courier !== "-" ? o.courier : "";
+            const resi = o.resi && o.resi !== "-" ? o.resi : "";
+            return escHtml([kurir, resi].filter(Boolean).join(" · ")) || "-";
         }
 
         function printInvoice(orderId) {
             const o = getOrder(orderId);
             if (!o) return;
+            const items = orderItemsOf(o);
+            const rows = items.length
+                ? items.map(i => `<tr><td>${escHtml(i.product_name)}</td><td class="r">${i.qty}</td><td class="r">${(Number(i.price) || 0).toLocaleString('id-ID')}</td><td class="r">${(Number(i.subtotal) || 0).toLocaleString('id-ID')}</td></tr>`).join('')
+                : `<tr><td colspan="4">Rincian barang tidak tersedia</td></tr>`;
+            const sub = items.reduce((s, i) => s + (Number(i.subtotal) || 0), 0);
+            const diskon = Math.max(0, sub - (Number(o.total) || 0));
             printDoc("Invoice - " + orderId, `
-                        <h2>JUWITA Fresh & Frozen</h2>
-                        <h4>Jl. Raya Juwita No. 45, Jakarta Selatan</h4>
+                        ${printKopToko()}
                         <hr>
-                        <div class="info"><div><strong>INVOICE</strong><br>${o.orderId}</div><div><strong>Tanggal</strong><br>${fmtOrderDate(o)}</div></div>
-                        <div class="info"><div><strong>Kepada Yth.</strong><br>${o.customer}</div><div><strong>Channel</strong><br>${o.channel}</div></div>
-                        <table><tr><th>Item</th><th>Qty</th><th>Harga</th><th>Subtotal</th></tr>
-                        <tr><td>${o.customer}</td><td>1</td><td>${o.total.toLocaleString('id-ID')}</td><td>${o.total.toLocaleString('id-ID')}</td></tr></table>
-                        <div class="total">Total: ${o.total.toLocaleString('id-ID')}</div>
-                        <div class="info" style="margin-top:6px;"><span>Status: ${o.payStatus}</span><span>${o.courier} ${o.resi!=="-"?"· "+o.resi:""}</span></div>
-                        <div class="footer">Terima kasih atas kepercayaan Anda<br>JUWITA Fresh & Frozen</div>
+                        <div class="info"><div><strong>INVOICE</strong><br>${escHtml(o.orderId)}</div><div><strong>Tanggal</strong><br>${fmtOrderDate(o)}</div></div>
+                        <div class="info"><div><strong>Kepada Yth.</strong><br>${escHtml(o.customer)}</div><div><strong>Channel</strong><br>${escHtml(o.channel)}</div></div>
+                        <table><tr><th>Item</th><th class="r">Qty</th><th class="r">Harga</th><th class="r">Subtotal</th></tr>${rows}</table>
+                        ${items.length && diskon > 0 ? `<div class="total" style="font-weight:400;font-size:11px;">Subtotal: ${sub.toLocaleString('id-ID')} &nbsp; Diskon: -${diskon.toLocaleString('id-ID')}</div>` : ''}
+                        <div class="total">Total: ${(Number(o.total) || 0).toLocaleString('id-ID')}</div>
+                        <div class="info" style="margin-top:6px;"><span>Status: ${escHtml(o.payStatus)}</span><span>${kurirResiText(o)}</span></div>
+                        <div class="footer">Terima kasih atas kepercayaan Anda<br>${escHtml(JUWITA_TOKO.nama)}</div>
                     `);
         }
 
+        // Label paket internal (ukuran label kurir 100 x 150 mm). Untuk order Shopee,
+        // label resi resmi kurir (AWB) tetap dari Shopee; label ini untuk identitas paket & isi.
         function printLabel(orderId) {
             const o = getOrder(orderId);
             if (!o) return;
+            const items = orderItemsOf(o);
+            const totalQty = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+            const isi = items.length
+                ? items.map(i => `<tr><td>${escHtml(i.product_name)}</td><td class="r" style="font-weight:700;">${i.qty}</td></tr>`).join('')
+                : `<tr><td colspan="2">Rincian barang tidak tersedia</td></tr>`;
+            const resi = o.resi && o.resi !== "-" ? o.resi : "";
             printDoc("Label - " + orderId, `
-                        <div style="border:2px dashed #333;padding:20px;text-align:center;margin:40px auto;max-width:350px;">
-                            <h2 style="font-size:16px;margin-bottom:12px;">JUWITA Fresh & Frozen</h2>
-                            <div style="font-size:28px;font-weight:700;margin:12px 0;letter-spacing:2px;">${o.orderId}</div>
-                            <div style="font-size:14px;margin:6px 0;"><strong>${o.customer}</strong></div>
-                            <div style="font-size:12px;color:#555;">${o.courier} ${o.resi!=="-"?"· "+o.resi:""}</div>
-                            <div style="margin-top:12px;padding-top:10px;border-top:1px solid #ccc;font-size:10px;color:#888;">${fmtOrderDate(o)}</div>
+                        <div class="lbl">
+                            <div class="row"><div><div class="k">Pengirim</div><b>${escHtml(JUWITA_TOKO.nama)}</b><br>${escHtml(JUWITA_TOKO.alamat)}<br>Telp ${escHtml(JUWITA_TOKO.telp)}</div></div>
+                            <div class="row"><div class="k">Penerima</div><div style="font-size:15px;font-weight:700;">${escHtml(o.customer)}</div></div>
+                            <div class="row" style="display:flex;justify-content:space-between;align-items:flex-end;gap:6px;">
+                                <div><div class="k">Kurir</div><b>${escHtml(o.courier && o.courier !== "-" ? o.courier : "-")}</b></div>
+                                <div style="text-align:right;"><div class="k">${escHtml(o.channel)}</div>${fmtOrderDate(o)}</div>
+                            </div>
+                            ${resi ? `<div class="row" style="text-align:center;"><div class="k">No Resi</div><div style="font-size:20px;font-weight:700;letter-spacing:1px;">${escHtml(resi)}</div></div>` : ''}
+                            <div class="row" style="text-align:center;"><div class="k">No Order</div><div style="font-size:18px;font-weight:700;">${escHtml(o.orderId)}</div></div>
+                            <table><tr><th>Isi paket (${items.length} item, ${totalQty} pcs)</th><th class="r">Qty</th></tr>${isi}</table>
+                            <div class="k" style="text-align:center;margin-top:4px;">Label internal Juwita${String(o.channel).toLowerCase() === 'shopee' ? ' &middot; label resi kurir dicetak dari Shopee' : ''}</div>
                         </div>
-                    `);
+                    `, `@page{size:100mm 150mm;margin:3mm;}
+                        body{padding:0;font-family:Arial,Helvetica,sans-serif;font-size:11px;}
+                        .lbl{border:2px solid #000;padding:6px;}
+                        .lbl .row{border-bottom:1px dashed #000;padding:5px 2px;}
+                        .lbl .k{font-size:9px;text-transform:uppercase;color:#333;letter-spacing:.5px;}
+                        .lbl table{margin:4px 0;} .lbl th,.lbl td{padding:3px 4px;font-size:10px;border-bottom:1px solid #ccc;}
+                        @media screen{.lbl{max-width:360px;margin:10px auto;}}`);
         }
 
         function printSuratJalan(orderId) {
             const o = getOrder(orderId);
             if (!o) return;
+            const items = orderItemsOf(o);
+            const rows = items.length
+                ? items.map((i, n) => `<tr><td>${n + 1}</td><td>${escHtml(i.product_name)}</td><td class="r">${i.qty}</td><td>-</td></tr>`).join('')
+                : `<tr><td>1</td><td>Pesanan ${escHtml(o.orderId)}</td><td class="r">-</td><td>Rincian barang tidak tersedia</td></tr>`;
             printDoc("Surat Jalan - " + orderId, `
-                        <h2>JUWITA Fresh & Frozen</h2>
-                        <h4>Jl. Raya Juwita No. 45, Jakarta Selatan</h4>
+                        ${printKopToko()}
                         <hr>
                         <h3 style="text-align:center;">SURAT JALAN</h3>
-                        <div class="info"><div><strong>No. Surat</strong><br>${o.orderId}</div><div><strong>Tanggal</strong><br>${fmtOrderDate(o)}</div></div>
-                        <div class="info"><div><strong>Kepada</strong><br>${o.customer}</div><div><strong>Kurir</strong><br>${o.courier} ${o.resi!=="-"?"· "+o.resi:""}</div></div>
-                        <table><tr><th>No</th><th>Nama Barang</th><th>Qty</th><th>Keterangan</th></tr>
-                        <tr><td>1</td><td>Pesanan ${o.orderId}</td><td>1</td><td>-</td></tr></table>
+                        <div class="info"><div><strong>No. Surat</strong><br>${escHtml(o.orderId)}</div><div><strong>Tanggal</strong><br>${fmtOrderDate(o)}</div></div>
+                        <div class="info"><div><strong>Kepada</strong><br>${escHtml(o.customer)}</div><div><strong>Kurir</strong><br>${kurirResiText(o)}</div></div>
+                        <table><tr><th>No</th><th>Nama Barang</th><th class="r">Qty</th><th>Keterangan</th></tr>${rows}</table>
                         <div style="margin-top:20px;display:flex;justify-content:space-between;">
-                            <div><strong>Penerima,</strong><br><br><br><span>(${o.customer})</span></div>
-                            <div><strong>Pengirim,</strong><br><br><br><span>(JUWITA Fresh & Frozen)</span></div>
+                            <div><strong>Penerima,</strong><br><br><br><span>(${escHtml(o.customer)})</span></div>
+                            <div><strong>Pengirim,</strong><br><br><br><span>(${escHtml(JUWITA_TOKO.nama)})</span></div>
                         </div>
-                        <div class="footer">Dokumen ini sah dan diproses secara otomatis oleh sistem Juwita One</div>
+                        <div class="footer">Dokumen ini dibuat oleh sistem Juwita One</div>
                     `);
         }
 
