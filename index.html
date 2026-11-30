@@ -4127,11 +4127,29 @@
         const API_BASE_URL = (window.JUWITA_CONFIG && window.JUWITA_CONFIG.API_BASE_URL) || "";
         const JUWITA_TOKEN_KEY = "juwita_token";
 
+        // Sesi login (JWT) berlaku 12 jam. Bila habis, server membalas 401:
+        // tampilkan login ulang di tempat (keranjang/isian di layar tidak hilang)
+        // dan hentikan polling agar tidak terus-menerus menembak API.
+        let juwitaSessionExpired = false;
+        function handleSessionExpired() {
+            if (juwitaSessionExpired) return;
+            juwitaSessionExpired = true;
+            try { localStorage.removeItem(JUWITA_TOKEN_KEY); } catch (e) { }
+            try { stopOrdersRefresh(); } catch (e) { }
+            try { JUWITA_DEEP_PAGE = localStorage.getItem("juwita_last_page") || JUWITA_DEEP_PAGE; } catch (e) { }
+            try { showToast("Sesi login berakhir. Silakan login ulang (isi keranjang tidak hilang)."); } catch (e) { }
+            try { openPhoneLogin(); } catch (e) { }
+        }
+
         // Akses API lokal dengan JWT. Tidak menyimpan/men-log password/token.
         async function apiFetch(path, options) {
             const opts = options || {};
             const headers = Object.assign({}, opts.headers || {});
             const token = localStorage.getItem(JUWITA_TOKEN_KEY);
+            const isAuthPath = /^\/api\/auth\//.test(String(path));
+            if (juwitaSessionExpired && !token && !isAuthPath) {
+                return { ok: false, status: 401, data: { error: "session_expired" } };
+            }
             if (token) headers["Authorization"] = "Bearer " + token;
             if (opts.body != null && typeof opts.body === "object") {
                 headers["Content-Type"] = "application/json";
@@ -4145,6 +4163,7 @@
             }
             let data = null;
             try { data = await res.json(); } catch (e) { data = null; }
+            if (res.status === 401 && token && !/^\/api\/auth\/login/.test(String(path))) handleSessionExpired();
             return { ok: res.ok, status: res.status, data: data };
         }
         let sb = null;
@@ -4357,6 +4376,7 @@
                 return;
             }
             localStorage.setItem(JUWITA_TOKEN_KEY, res.data.token);
+            juwitaSessionExpired = false;
             applyRealUser(res.data.user);
             closePhoneLogin();
             showToast("Login berhasil sebagai " + currentUser.name);
