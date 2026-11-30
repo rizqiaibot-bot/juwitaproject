@@ -1238,6 +1238,7 @@
         .stok-ringkas { font-size: 0.75rem; color: var(--text-muted); }
         @media (max-width: 640px) {
             .item-cell { min-width: 170px; gap: 8px; }
+            .hide-m { display: none !important; }
             .stok-toolbar .filter-control { flex: 1 1 100%; max-width: none !important; }
         }
         .cart-item-thumb {
@@ -2740,7 +2741,7 @@
             <div class="table-wrapper">
                 <table>
                     <thead>
-                        <tr><th>ID PRODUK</th><th>SKU</th><th>NAMA PRODUK</th><th>KATEGORI</th><th>AKSI</th></tr>
+                        <tr><th class="hide-m">ID PRODUK</th><th class="hide-m">SKU</th><th>NAMA PRODUK</th><th>KATEGORI</th><th>AKSI</th></tr>
                     </thead>
                     <tbody id="catalogTableBody"></tbody>
                 </table>
@@ -2906,7 +2907,7 @@
                 </select>
                 <span id="stokRingkas" class="stok-ringkas"></span>
             </div>
-            <div class="table-wrapper"><table><thead><tr><th>PRODUK</th><th>KATEGORI</th><th>STOK</th><th>STATUS</th></tr></thead><tbody id="stokTableBody"></tbody></table></div>
+            <div class="table-wrapper"><table><thead><tr><th>PRODUK</th><th class="hide-m">KATEGORI</th><th>STOK</th><th>STATUS</th></tr></thead><tbody id="stokTableBody"></tbody></table></div>
             <div id="stokPager" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;">
                 <div id="stokInfo" style="font-size:0.74rem;color:var(--text-muted);">Menampilkan 0–0 dari 0 produk</div>
                 <div style="display:flex;align-items:center;gap:8px;">
@@ -6553,10 +6554,10 @@
             } else {
                 tbody.innerHTML = page.map(p => {
                     return `<tr>
-                                <td><strong>#${String(p.id).padStart(3,'0')}</strong></td>
-                                <td><span style="font-size:0.7rem;font-weight:600;color:var(--text-muted);">${p.sku || '-'}</span></td>
+                                <td class="hide-m"><strong>#${String(p.id).padStart(3,'0')}</strong></td>
+                                <td class="hide-m"><span style="font-size:0.7rem;font-weight:600;color:var(--text-muted);">${escHtml(p.sku || '-')}</span></td>
                                 <td>${itemCell(p, { onclick: 'editProduct(' + Number(p.id) + ')' })}</td>
-                                <td>${p.category}</td>
+                                <td>${escHtml(p.category || '-')}</td>
                                 <td>
                                     <div class="aksi-group">
                                         ${p.shopee_item_id
@@ -6887,8 +6888,8 @@
                     const st = stokStatusOf(p);
                     const stokNum = Number(p.stock) || 0;
                     return `<tr>
-                                <td>${itemCell(p)}</td>
-                                <td>${escHtml(p.category || '-')}</td>
+                                <td>${itemCell(p, { onclick: 'openStokRiwayat(' + Number(p.id) + ')', title: 'Lihat riwayat stok' })}</td>
+                                <td class="hide-m">${escHtml(p.category || '-')}</td>
                                 <td><strong style="font-size:1.1rem;${stokNum < 0 ? 'color:var(--danger);' : ''}">${stokNum.toLocaleString('id-ID', { maximumFractionDigits: 3 })}</strong></td>
                                 <td><span class="badge-status ${st.badge}">${st.label}</span></td>
                             </tr>`;
@@ -6911,6 +6912,55 @@
         function stokNext() {
             const totalPages = Math.max(1, Math.ceil(stokFiltered.length / STOK_PAGE_SIZE));
             if (stokPage < totalPages) { stokPage++; renderStokPage(); }
+        }
+
+        // Riwayat mutasi stok per produk (hanya baca) dari Monitor Stok.
+        async function openStokRiwayat(productId) {
+            const p = productById(productId) || { id: productId, name: "Produk #" + productId };
+            let ov = document.getElementById("stokRiwayatModal");
+            if (!ov) {
+                ov = document.createElement("div");
+                ov.id = "stokRiwayatModal";
+                ov.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.55);display:flex;align-items:flex-end;justify-content:center;padding:0;";
+                ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+                document.body.appendChild(ov);
+            }
+            const fmtN = function (n) { return (n == null || n === "") ? "-" : Number(n).toLocaleString("id-ID", { maximumFractionDigits: 3 }); };
+            const shell = function (inner) {
+                return `<div style="background:var(--bg-card,#fff);width:100%;max-width:720px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;box-shadow:0 -8px 30px rgba(0,0,0,0.25);">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;">
+                        ${itemCell(p, { size: 48 })}
+                        <button type="button" class="aksi-btn" onclick="document.getElementById('stokRiwayatModal').remove()" aria-label="Tutup"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div style="font-size:0.8rem;margin-bottom:10px;">Stok sekarang: <strong>${fmtN(p.stock)}</strong></div>
+                    ${inner}
+                </div>`;
+            };
+            ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--text-muted);">Memuat riwayat...</div>');
+            const res = await apiFetch("/api/data/stock_mutations?product_id=" + encodeURIComponent(productId) + "&order=id&dir=desc&limit=50");
+            if (!document.getElementById("stokRiwayatModal")) return;
+            const rows = (res.ok && res.data && Array.isArray(res.data.data)) ? res.data.data : (res.ok && Array.isArray(res.data) ? res.data : null);
+            if (!rows) {
+                ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--danger);">Gagal memuat riwayat (HTTP ' + res.status + ').</div>');
+                return;
+            }
+            if (!rows.length) {
+                ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--text-muted);">Belum ada mutasi stok untuk produk ini.</div>');
+                return;
+            }
+            const jenis = { IN: ["Masuk", "badge-lunas"], OUT: ["Keluar", "badge-batal"], ADJUST: ["Penyesuaian", "badge-belum"] };
+            const body = rows.map(function (m) {
+                const j = jenis[String(m.type || "").toUpperCase()] || [escHtml(m.type || "-"), "badge-belum"];
+                return `<tr>
+                    <td style="white-space:nowrap;">${escHtml(fmtWIB(m.created_at))}</td>
+                    <td><span class="badge-status ${j[1]}">${j[0]}</span></td>
+                    <td style="text-align:right;font-weight:700;">${fmtN(m.quantity)}</td>
+                    <td style="text-align:right;white-space:nowrap;">${fmtN(m.qty_before)} &rarr; ${fmtN(m.qty_after)}</td>
+                    <td>${escHtml(m.source || "-")}</td>
+                </tr>`;
+            }).join("");
+            ov.innerHTML = shell(`<div class="table-wrapper" style="margin-bottom:0;"><table style="min-width:520px;"><thead><tr><th>WAKTU (WIB)</th><th>JENIS</th><th style="text-align:right;">JUMLAH</th><th style="text-align:right;">STOK</th><th>SUMBER</th></tr></thead><tbody>${body}</tbody></table></div>
+                <div style="font-size:0.7rem;color:var(--text-muted);margin-top:8px;">Menampilkan ${rows.length} mutasi terakhir.</div>`);
         }
 
         // Status stok: Habis (<= 0), Menipis (< minimal), Aman.
@@ -12795,7 +12845,7 @@
             let sub = '';
             if (o.sub != null) sub = o.sub;
             else sub = [prod.sku, prod.barcode].filter(Boolean).map(escHtml).join(' · ');
-            const click = o.onclick ? ` onclick="${o.onclick}" title="Lihat detail produk"` : '';
+            const click = o.onclick ? ` onclick="${o.onclick}" title="${escHtml(o.title || 'Lihat detail produk')}"` : '';
             return `<div class="item-cell${o.onclick ? ' ic-link' : ''}"${click}>${beliThumb(prod, o.size || 40)}<div class="ic-text"><span class="ic-name">${escHtml(name)}</span>${sub ? `<span class="ic-sub">${sub}</span>` : ''}</div></div>`;
         }
         function productById(id) {
