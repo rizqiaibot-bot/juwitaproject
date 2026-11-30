@@ -374,7 +374,7 @@ class FakePool {
           return {
             rows: [{
               id: 11, purchase_id: Number(params[0]), product_id: 1,
-              product_name: "Produk Test", qty: 10, qty_received: 0, harga_beli: 500,
+              product_name: "Produk Test", qty: 10, qty_received: 0, harga_beli: fakeState.hargaBeli ?? 500,
             }],
           };
         }
@@ -991,6 +991,22 @@ test("Gudang penerimaan menolak qty melebihi sisa", async () => {
     items: [{ purchase_item_id: 11, qty: 11 }],
   });
   assert.equal(r.status, 409);
+});
+
+test("Gudang penerimaan harga beli 0: stok bertambah, modal TIDAK diubah", async () => {
+  fakeState.hargaBeli = 0;
+  delete captured.productUpdate;
+  delete captured.stockUpdate;
+  try {
+    const r = await call("/api/gudang/purchases/5/receive", "POST", "gudang-id", {
+      items: [{ purchase_item_id: 11, qty: 3 }],
+    });
+    assert.equal(r.status, 200);
+    assert.equal(captured.productUpdate, undefined);
+    assert.deepEqual(captured.stockUpdate, [10, 1]);
+  } finally {
+    delete fakeState.hargaBeli;
+  }
 });
 
 test("Gudang penerimaan menolak item duplikat", async () => {
