@@ -198,15 +198,29 @@ export async function prefetchMissingDetails(rows, allowRefresh) {
 function buildMapping(payload, mappings, prodById, priceById) {
   const items = Array.isArray(payload.item_list) ? payload.item_list : [];
   const mapByItemId = {};
-  mappings.forEach((m) => { mapByItemId[String(m.shopee_item_id)] = m.product_id; });
+  const isiByItemId = {};
+  mappings.forEach((m) => {
+    mapByItemId[String(m.shopee_item_id)] = m.product_id;
+    isiByItemId[String(m.shopee_item_id)] = Math.max(1, Number(m.isi) || 1);
+  });
   const mapped = [];
   const unmapped = [];
   for (const item of items) {
-    const qty = item.model_quantity_purchased || 1;
+    const qtyListing = item.model_quantity_purchased || 1;
     const pid = mapByItemId[String(item.item_id)];
+    // Bundling: 1 listing paket berisi `isi` satuan produk POS -> potong qty x isi.
+    const isi = isiByItemId[String(item.item_id)] || 1;
+    const qty = qtyListing * isi;
     const prod = pid != null ? prodById[pid] : null;
     if (!prod) {
       unmapped.push({ shopee_item_id: item.item_id, name: item.item_name || item.model_sku || String(item.item_id) });
+      continue;
+    }
+    if (isi > 1) {
+      // Harga per satuan dari harga jual listing paket di pesanan ini.
+      const hargaListing = Number(item.model_discounted_price || item.model_original_price || 0);
+      const price = Math.round(hargaListing / isi);
+      mapped.push({ product_id: prod.id, product_name: prod.name, qty, price, subtotal: price * qty, isi, shopee_item_id: item.item_id });
       continue;
     }
     const rawPrice = priceById[pid];
@@ -223,7 +237,7 @@ function buildMapping(payload, mappings, prodById, priceById) {
 async function loadMappings(shopId, itemIds) {
   if (!itemIds.length) return [];
   const { rows } = await pool.query(
-    "SELECT product_id, shopee_item_id FROM product_shopee_mapping WHERE shop_id = $1 AND shopee_item_id = ANY($2)",
+    "SELECT product_id, shopee_item_id, isi FROM product_shopee_mapping WHERE shop_id = $1 AND shopee_item_id = ANY($2)",
     [String(shopId), itemIds]
   );
   return rows;

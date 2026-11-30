@@ -111,7 +111,7 @@ function defaultShopId() {
 
 async function loadProductMappings(productId) {
   const { rows } = await pool.query(
-    "SELECT shop_id, shopee_item_id FROM product_shopee_mapping WHERE product_id = $1",
+    "SELECT shop_id, shopee_item_id, isi FROM product_shopee_mapping WHERE product_id = $1",
     [productId]
   );
   const shop1 = defaultShopId();
@@ -631,6 +631,7 @@ async function pushProductToMappings(product, mappings, ctx, opts = {}) {
   const productId = Number(product.id);
   const productName = product.name || null;
   const stock = Math.max(0, Math.floor(Number(product.stock) || 0));
+  const stockPusat = stock;
 
   const all = (mappings || []).filter((m) => m && m.shopee_item_id != null);
   if (all.length === 0) {
@@ -657,6 +658,9 @@ async function pushProductToMappings(product, mappings, ctx, opts = {}) {
   for (const mp of targets) {
     const targetShop = String(mp.shop_id);
     const acc = ctx.accountByShop[targetShop];
+    // Bundling: listing paket isi N hanya bisa dijual sebanyak floor(stok / N).
+    const isiMp = Math.max(1, Number(mp.isi) || 1);
+    const stock = Math.floor(stockPusat / isiMp);
     const fail = async (error) => {
       failed++;
       results.push({ product_id: productId, product_name: productName, shop_id: targetShop, shopee_item_id: mp.shopee_item_id, stock, ok: false, error });
@@ -996,7 +1000,7 @@ export async function syncStockOne(productId, shopId) {
   if (!prods.length) return { ok: false, error: "produk tidak ditemukan" };
 
   const maps = await loadProductMappings(productId);
-  const mp = maps.find((m) => String(m.shop_id) === String(shopId) && m.shopee_item_id != null);
+  const mp = maps.find((m) => String(m.shop_id) === String(shopId) && m.shopee_item_id != null && (Number(m.isi) || 1) === 1);
   if (!mp) return { ok: false, error: "belum ada mapping Shopee" };
 
   const shopeeItemId = mp.shopee_item_id;
@@ -1113,7 +1117,7 @@ export async function syncPrice(shopId) {
       `SELECT pp.product_id, pp.price, pm.shopee_item_id
        FROM product_prices pp
        JOIN product_shopee_mapping pm ON pm.product_id = pp.product_id AND pm.shop_id = $2
-       WHERE pp.channel = $1 AND pm.shopee_item_id IS NOT NULL AND pp.price IS NOT NULL
+       WHERE pp.channel = $1 AND pm.shopee_item_id IS NOT NULL AND pp.price IS NOT NULL AND pm.isi = 1
        ORDER BY pp.product_id LIMIT 200`,
       [channel, String(acc.shop_id)]
     );
@@ -1180,7 +1184,7 @@ export async function syncPriceOne(productId, channel) {
   if (!acc || !acc.partner_id) return { ok: false, error: "akun Shopee tidak tersedia" };
 
   const { rows: maps } = await pool.query(
-    "SELECT shopee_item_id FROM product_shopee_mapping WHERE product_id = $1 AND shop_id = $2 LIMIT 1",
+    "SELECT shopee_item_id FROM product_shopee_mapping WHERE product_id = $1 AND shop_id = $2 AND isi = 1 LIMIT 1",
     [productId, shopId]
   );
   if (!maps.length || maps[0].shopee_item_id == null) return { ok: false, error: "belum ada mapping Shopee" };
