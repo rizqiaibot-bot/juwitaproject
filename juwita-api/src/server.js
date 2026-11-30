@@ -1288,6 +1288,15 @@ async function syncAccountingAfterPosCheckout(channel) {
   }
 }
 
+// Nama kasir untuk orders.kasir: nama yang dikirim POS (tetap benar untuk
+// transaksi offline yang dikirim belakangan), cadangan nama akun yang login.
+export function posKasirName(data, user) {
+  const sent = typeof (data && data.p_kasir) === "string" ? data.p_kasir.trim() : "";
+  const fromUser = user && typeof user.full_name === "string" ? user.full_name.trim() : "";
+  const name = sent || fromUser;
+  return name ? name.slice(0, 80) : null;
+}
+
 // --- Checkout POS: panggil RPC lokal sync_offline_order ---
 async function handleOrdersPost(req, res) {
   const { error, data } = await readJsonBody(req, 2 * 1024 * 1024);
@@ -1312,14 +1321,17 @@ async function handleOrdersPost(req, res) {
       "SELECT COALESCE(MAX(id), 0) AS id FROM stock_mutations"
     );
     const mutationWatermark = Number(watermarkRows[0] && watermarkRows[0].id) || 0;
+    const kasir = posKasirName(data, req.user);
+    // Versi RPC 17 parameter (dengan p_kasir). Dulu memanggil versi 16 parameter
+    // sehingga kolom orders.kasir selalu kosong walau frontend mengirim p_kasir.
     const callRpc = async (orderId) => {
       const { rows } = await client.query(
-        `SELECT sync_offline_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) AS result`,
+        `SELECT sync_offline_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) AS result`,
         [
           orderId, data.p_idempotency_key, data.p_date, data.p_channel,
           data.p_customer, data.p_total, data.p_paystatus, data.p_wmsstatus,
           data.p_courier, data.p_resi, data.p_payment_method, data.p_subtotal,
-          data.p_diskon, data.p_bayar, data.p_kembalian, JSON.stringify(data.p_items),
+          data.p_diskon, data.p_bayar, data.p_kembalian, kasir, JSON.stringify(data.p_items),
         ]
       );
       return rows[0].result;
