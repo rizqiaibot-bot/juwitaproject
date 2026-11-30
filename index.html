@@ -12292,7 +12292,7 @@
                 html = '<div style="font-weight:800;margin-bottom:12px;"><i class="fas fa-arrow-down" style="color:var(--success);"></i> Uang Masuk</div>' +
                     '<div class="form-group"><label>Nominal (Rp)</label><input type="number" id="accInAmount" min="0" class="form-control" placeholder="0" /></div>' +
                     '<div class="form-group"><label>Masuk ke Akun</label><select id="accInAccount" class="form-control"></select></div>' +
-                    '<div class="form-group"><label>Keterangan</label><input type="text" id="accInNote" class="form-control" placeholder="Contoh: Beli galon / Bayar listrik" /></div>' +
+                    '<div class="form-group"><label>Keterangan</label><input type="text" id="accInNote" class="form-control" placeholder="Contoh: Setoran modal / Pelunasan pelanggan" /></div>' +
                     '<div style="display:flex;gap:10px;margin-top:8px;"><button class="checkout-btn" style="flex:1;" onclick="accSubmit(\'IN\')">Simpan</button><button class="close-modal-btn" style="flex:0 0 auto;width:100px;background:var(--text-muted);" onclick="accCloseForm()">Batal</button></div>';
             } else if (kind === "OUT") {
                 html = '<div style="font-weight:800;margin-bottom:12px;"><i class="fas fa-arrow-up" style="color:var(--danger);"></i> Uang Keluar</div>' +
@@ -12305,14 +12305,14 @@
                     '<div class="form-group"><label>Dari Akun</label><select id="accTrfFrom" class="form-control"></select></div>' +
                     '<div class="form-group"><label>Ke Akun</label><select id="accTrfTo" class="form-control"></select></div>' +
                     '<div class="form-group"><label>Nominal (Rp)</label><input type="number" id="accTrfAmount" min="0" class="form-control" placeholder="0" /></div>' +
-                    '<div class="form-group"><label>Keterangan</label><input type="text" id="accTrfNote" class="form-control" placeholder="Contoh: Beli galon / Bayar listrik" /></div>' +
+                    '<div class="form-group"><label>Keterangan</label><input type="text" id="accTrfNote" class="form-control" placeholder="Contoh: Setor kas laci ke BCA" /></div>' +
                     '<div style="display:flex;gap:10px;margin-top:8px;"><button class="checkout-btn" style="flex:1;" onclick="accSubmit(\'TRANSFER\')">Simpan</button><button class="close-modal-btn" style="flex:0 0 auto;width:100px;background:var(--text-muted);" onclick="accCloseForm()">Batal</button></div>';
             } else if (kind === "PIUTANG") {
                 html = '<div style="font-weight:800;margin-bottom:12px;"><i class="fas fa-hand-holding-usd" style="color:#f59e0b;"></i> Pembayaran Piutang</div>' +
                     '<div class="form-group"><label>Dari Akun (otomatis Piutang)</label><input type="text" class="form-control" value="Piutang" disabled /></div>' +
                     '<div class="form-group"><label>Diterima ke Akun</label><select id="accPayTo" class="form-control"></select></div>' +
                     '<div class="form-group"><label>Nominal (Rp)</label><input type="number" id="accPayAmount" min="0" class="form-control" placeholder="0" /></div>' +
-                    '<div class="form-group"><label>Keterangan</label><input type="text" id="accPayNote" class="form-control" placeholder="Contoh: Beli galon / Bayar listrik" /></div>' +
+                    '<div class="form-group"><label>Keterangan</label><input type="text" id="accPayNote" class="form-control" placeholder="Contoh: Pelunasan bon Toko Sari" /></div>' +
                     '<div style="display:flex;gap:10px;margin-top:8px;"><button class="checkout-btn" style="flex:1;" onclick="accSubmit(\'PIUTANG\')">Simpan</button><button class="close-modal-btn" style="flex:0 0 auto;width:100px;background:var(--text-muted);" onclick="accCloseForm()">Batal</button></div>';
             }
             panel.innerHTML = html;
@@ -12343,7 +12343,9 @@
             if (panel) { panel.style.display = "none"; panel.innerHTML = ""; }
         }
 
+        let accSaving = false;
         async function accSubmit(kind) {
+            if (accSaving) return;
             let amount = 0, keterangan = "", payload = null;
             const g = function (id) { const el = document.getElementById(id); return el ? el.value : ""; };
             const num = function (id) { return parseInt(String(g(id)).replace(/\D/g, "")) || 0; };
@@ -12377,6 +12379,7 @@
             if (!payload) return;
 
             payload.created_by = (currentUser && currentUser.id) ? currentUser.id : null;
+            accSaving = true;
             try {
                 const { error } = await sb.from("accounting_transactions").insert(payload);
                 if (error) throw new Error(error.message);
@@ -12386,6 +12389,8 @@
             } catch (e) {
                 const msg = (e && e.message) ? e.message : "gagal";
                 showToast(msg.indexOf("tidak mencukupi") !== -1 ? msg : ("Gagal simpan: " + msg));
+            } finally {
+                accSaving = false;
             }
         }
 
@@ -12593,7 +12598,7 @@
                 '<td>' + akun + '</td>' +
                 '<td style="color:var(--success);font-weight:700;">' + masuk + '</td>' +
                 '<td style="color:var(--danger);font-weight:700;">' + keluar + '</td>' +
-                '<td>' + (t.keterangan || "") + ' <span style="opacity:.6;font-size:.7rem;">[' + label + ']</span></td>' +
+                '<td>' + escHtml(t.keterangan || "") + ' <span style="opacity:.6;font-size:.7rem;">[' + label + ']</span></td>' +
                 '<td>' + aksi + '</td>' +
                 '</tr>';
         }
@@ -12779,8 +12784,8 @@
                 tbody.innerHTML = page.map(p => {
                     const dateStr = beliDateOnly(p.purchase_date);
                     return `<tr>
-                        <td><strong>${p.po_number}</strong></td>
-                        <td>${beliSupplierName(p.supplier_id)}</td>
+                        <td><strong>${escHtml(p.po_number)}</strong></td>
+                        <td>${escHtml(beliSupplierName(p.supplier_id))}</td>
                         <td>${dateStr || '-'}</td>
                         <td><strong>${beliTotalOf(p).toLocaleString('id-ID')}</strong></td>
                         <td>${beliStatusBadge(p.payment_status)}</td>
@@ -13086,7 +13091,8 @@
             if (!items.length) { showToast("Tambahkan minimal 1 item"); return; }
             const noPrice = items.filter(it => !(Number(it.harga_beli) > 0));
             if (noPrice.length && !confirm(noPrice.length + " item harga belinya 0:\n" +
-                noPrice.slice(0, 5).map(it => "- " + it.product_name).join("\n") + "\n\nTetap simpan?")) return;
+                noPrice.slice(0, 5).map(it => "- " + it.product_name).join("\n") +
+                "\n\nPERHATIAN: saat barang diterima, HARGA MODAL produk ikut diganti dengan harga beli PO (jadi 0).\nTetap simpan?")) return;
             if (!poNumber) poNumber = beliNextPoNumber(date);
 
             beliSaving = true;
@@ -13146,16 +13152,47 @@
                     <button class="aksi-btn" onclick="closeBeliDetail()"><i class="fas fa-times"></i></button>
                 </div>
                 <div style="font-size:0.82rem;line-height:1.8;margin-bottom:12px;">
-                    <div><strong>Supplier:</strong> ${beliSupplierName(p.supplier_id)}</div>
+                    <div><strong>Supplier:</strong> ${escHtml(beliSupplierName(p.supplier_id))}</div>
                     <div><strong>Tanggal:</strong> ${dateStr || '-'}</div>
                     <div><strong>Status Bayar:</strong> ${beliStatusBadge(p.payment_status)} &nbsp;&nbsp; <strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)}</div>
                     <div><strong>Total:</strong> Rp ${total.toLocaleString('id-ID')} &nbsp;&nbsp; (${receivedTotal}/${totalQty} item diterima)</div>
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY</th><th>DITERIMA</th><th>HARGA BELI</th><th>SUBTOTAL</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
+                ${getMenuPermissions('pembelian') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                    <button class="aksi-btn" onclick="beliSetPayStatus(${p.id}, '${p.payment_status === 'Lunas' ? 'Belum' : 'Lunas'}')"><i class="fas fa-money-bill-wave"></i> ${p.payment_status === 'Lunas' ? 'Tandai Belum Lunas' : 'Tandai Lunas'}</button>
+                    ${receivedTotal === 0 ? `<button class="aksi-btn" style="color:var(--danger);" onclick="beliCancelPo(${p.id})"><i class="fas fa-ban"></i> Batalkan PO</button>` : ''}
+                </div>` : ''}
                 <div style="font-size:0.72rem;color:var(--text-muted);margin-top:10px;"><i class="fas fa-info-circle"></i> Penerimaan barang dilakukan di menu Gudang → Penerimaan.</div>
             `;
             document.getElementById("beliDetailContent").innerHTML = content;
             document.getElementById("beliDetailModal").classList.add("active");
+        }
+
+        async function beliSetPayStatus(id, status) {
+            const p = purchasesData.find(x => Number(x.id) === Number(id));
+            if (!p) return;
+            const { error } = await sb.from('purchases').update({ payment_status: status }).eq('id', id);
+            if (error) { showToast("Gagal ubah status bayar: " + error.message); return; }
+            p.payment_status = status;
+            showToast("PO " + p.po_number + ": status bayar " + status);
+            renderDataPembelian();
+            openBeliDetail(id);
+        }
+
+        // Hanya PO yang belum diterima sama sekali (stok belum bertambah) yang boleh dibatalkan.
+        async function beliCancelPo(id) {
+            const p = purchasesData.find(x => Number(x.id) === Number(id));
+            if (!p) return;
+            const items = purchaseItemsData.filter(i => Number(i.purchase_id) === Number(id));
+            if (items.some(i => Number(i.qty_received) > 0)) { showToast("PO sudah ada yang diterima, tidak bisa dibatalkan"); return; }
+            if (!confirm("Batalkan & hapus PO " + p.po_number + " (" + items.length + " item)?\nStok tidak berubah. Tindakan ini tidak dapat dibatalkan.")) return;
+            const r1 = await sb.from('purchase_items').delete().eq('purchase_id', id);
+            if (r1.error) { showToast("Gagal hapus item PO: " + r1.error.message); return; }
+            const r2 = await sb.from('purchases').delete().eq('id', id);
+            if (r2.error) { showToast("Gagal hapus PO: " + r2.error.message); await loadPembelian(); return; }
+            closeBeliDetail();
+            showToast("PO " + p.po_number + " dibatalkan");
+            await loadPembelian();
         }
 
         function closeBeliDetail() {
@@ -13177,8 +13214,8 @@
             tbody.innerHTML = list.map(p => {
                 const dateStr = beliDateOnly(p.purchase_date);
                 return `<tr>
-                    <td><strong>${p.po_number}</strong></td>
-                    <td>${beliSupplierName(p.supplier_id)}</td>
+                    <td><strong>${escHtml(p.po_number)}</strong></td>
+                    <td>${escHtml(beliSupplierName(p.supplier_id))}</td>
                     <td>${dateStr || '-'}</td>
                     <td><strong>${beliTotalOf(p).toLocaleString('id-ID')}</strong></td>
                     <td>${beliStatusBadge(p.receiving_status)}</td>
@@ -13212,12 +13249,12 @@
                     <button class="aksi-btn" onclick="closePenerimaanDetail()"><i class="fas fa-times"></i></button>
                 </div>
                 <div style="font-size:0.82rem;line-height:1.8;margin-bottom:12px;">
-                    <div><strong>Supplier:</strong> ${beliSupplierName(p.supplier_id)}</div>
+                    <div><strong>Supplier:</strong> ${escHtml(beliSupplierName(p.supplier_id))}</div>
                     <div><strong>Tanggal:</strong> ${dateStr || '-'}</div>
                     <div><strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)} &nbsp;&nbsp; <strong>Total:</strong> Rp ${total.toLocaleString('id-ID')}</div>
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY PO</th><th>SUDAH DITERIMA</th><th>SISA</th><th>HARGA BELI</th><th>TERIMA SEKARANG</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
-                <button class="checkout-btn" style="width:100%;margin-top:12px;" onclick="receivePenerimaanItems(${p.id})"><i class="fas fa-check"></i> Simpan Penerimaan</button>
+                <button id="penerimaanSaveBtn" class="checkout-btn" style="width:100%;margin-top:12px;" onclick="receivePenerimaanItems(${p.id})"><i class="fas fa-check"></i> Simpan Penerimaan</button>
             `;
             document.getElementById("penerimaanDetailContent").innerHTML = content;
             document.getElementById("penerimaanDetailModal").classList.add("active");
@@ -13227,7 +13264,9 @@
             document.getElementById("penerimaanDetailModal").classList.remove("active");
         }
 
+        let penerimaanSaving = false;
         async function receivePenerimaanItems(purchaseId) {
+            if (penerimaanSaving) return;
             const p = purchasesData.find(x => Number(x.id) === Number(purchaseId));
             if (!p) return;
             const items = purchaseItemsData.filter(i => Number(i.purchase_id) === Number(purchaseId));
@@ -13245,7 +13284,14 @@
                 payload.push({ purchase_item_id: it.id, qty: q });
             }
             if (!payload.length) { showToast("Isi jumlah terima yang valid"); return; }
+            const nolHarga = payload.map(x => items.find(it => Number(it.id) === Number(x.purchase_item_id)))
+                .filter(it => it && !(Number(it.harga_beli) > 0));
+            if (nolHarga.length && !confirm("Harga beli 0 untuk:\n" + nolHarga.slice(0, 5).map(it => "- " + it.product_name).join("\n") +
+                "\n\nHARGA MODAL produk tersebut akan menjadi 0 setelah diterima. Lanjutkan?")) return;
 
+            penerimaanSaving = true;
+            const saveBtn = document.getElementById("penerimaanSaveBtn");
+            if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
             try {
                 const res = await apiFetch("/api/gudang/purchases/" + encodeURIComponent(purchaseId) + "/receive", {
                     method: "POST",
@@ -13273,6 +13319,9 @@
                 await loadPembelian();
             } catch (err) {
                 showToast("Gagal mencatat penerimaan: " + (err && err.message ? err.message : "gagal"));
+            } finally {
+                penerimaanSaving = false;
+                if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="fas fa-check"></i> Simpan Penerimaan'; }
             }
         }
 
