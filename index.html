@@ -6456,10 +6456,14 @@
                     filtered = filtered.filter(o => o.channel === filterChannel);
                 }
             }
-            if (filterSearchText) filtered = filtered.filter(o =>
-                o.customer.toLowerCase().includes(filterSearchText.toLowerCase()) ||
-                o.orderId.toLowerCase().includes(filterSearchText.toLowerCase())
-            );
+            if (filterSearchText) {
+                const qs = filterSearchText.toLowerCase();
+                filtered = filtered.filter(o =>
+                    String(o.customer || "").toLowerCase().includes(qs) ||
+                    String(o.orderId || "").toLowerCase().includes(qs) ||
+                    String(o.resi || "").toLowerCase().includes(qs)
+                );
+            }
             // Filter periode (inklusif), berdasarkan tanggal yang TAMPAK (Asia/Jakarta)
             // via fmtOrderDate, bukan mentah kolom date.
             if (penjDateFrom || penjDateTo) {
