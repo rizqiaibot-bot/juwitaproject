@@ -13092,7 +13092,7 @@
             const noPrice = items.filter(it => !(Number(it.harga_beli) > 0));
             if (noPrice.length && !confirm(noPrice.length + " item harga belinya 0:\n" +
                 noPrice.slice(0, 5).map(it => "- " + it.product_name).join("\n") +
-                "\n\nPERHATIAN: saat barang diterima, HARGA MODAL produk ikut diganti dengan harga beli PO (jadi 0).\nTetap simpan?")) return;
+                "\n\nHarga modal produk TIDAK diubah saat barang ini diterima (tetap modal lama).\nTetap simpan?")) return;
             if (!poNumber) poNumber = beliNextPoNumber(date);
 
             beliSaving = true;
@@ -13287,7 +13287,7 @@
             const nolHarga = payload.map(x => items.find(it => Number(it.id) === Number(x.purchase_item_id)))
                 .filter(it => it && !(Number(it.harga_beli) > 0));
             if (nolHarga.length && !confirm("Harga beli 0 untuk:\n" + nolHarga.slice(0, 5).map(it => "- " + it.product_name).join("\n") +
-                "\n\nHARGA MODAL produk tersebut akan menjadi 0 setelah diterima. Lanjutkan?")) return;
+                "\n\nStok tetap bertambah; harga modal produk TIDAK diubah (tetap modal lama). Lanjutkan?")) return;
 
             penerimaanSaving = true;
             const saveBtn = document.getElementById("penerimaanSaveBtn");

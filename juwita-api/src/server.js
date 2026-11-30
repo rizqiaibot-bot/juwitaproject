@@ -1725,13 +1725,20 @@ async function handleGudangReceive(req, res, purchaseId) {
       const product = productRes.rows[0];
       const qtyBefore = Number(product.stock) || 0;
       const qtyAfter = qtyBefore + qty;
+      // Modal = harga beli terakhir, TETAPI hanya bila harga beli PO > 0.
+      // Harga 0/kosong (barang bonus / lupa isi) tidak boleh menghapus modal lama.
       const modal = Number(item.harga_beli);
-      const safeModal = Number.isFinite(modal) && modal >= 0 ? modal : 0;
-
-      await client.query(
-        `UPDATE products SET stock = $1, modal = $2 WHERE id = $3`,
-        [qtyAfter, safeModal, product.id]
-      );
+      if (Number.isFinite(modal) && modal > 0) {
+        await client.query(
+          `UPDATE products SET stock = $1, modal = $2 WHERE id = $3`,
+          [qtyAfter, modal, product.id]
+        );
+      } else {
+        await client.query(
+          `UPDATE products SET stock = $1 WHERE id = $2`,
+          [qtyAfter, product.id]
+        );
+      }
       await client.query(
         `UPDATE purchase_items SET qty_received = qty_received + $1 WHERE id = $2`,
         [qty, item.id]
