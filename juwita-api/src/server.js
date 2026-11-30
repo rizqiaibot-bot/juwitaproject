@@ -20,6 +20,7 @@ import {
 import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment } from "./shopee.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
+import { externalizeProductPhoto } from "./product-photo.js";
 import { fetchMessages, submitPrompt, changesStatus, approveDeploy, cancelChanges, activity } from "./jffbot.js";
 
 const PORT = Number(process.env.PORT || 3000);
@@ -1025,6 +1026,8 @@ async function handleDataWrite(req, res, table, method) {
       return sendJson(res, 400, { error: "invalid_stock" });
     }
     if (table === "products") {
+      // Foto base64 -> file statis + URL (lihat product-photo.js).
+      for (const row of rows) await externalizeProductPhoto(row);
       try {
         for (const row of rows) {
           if (row.id == null) continue;
@@ -1162,6 +1165,7 @@ async function handleDataWrite(req, res, table, method) {
   if (table === "products" && !checkProductColumns(req.user, cols, "update")) {
     return sendJson(res, 403, { error: "forbidden" });
   }
+  if (table === "products") await externalizeProductPhoto(updates);
   if (table === "products" && Object.prototype.hasOwnProperty.call(updates, "stock")) {
     const rawStock = updates.stock;
     if (!(rawStock !== null && rawStock !== "" && Number.isFinite(Number(rawStock)) && Number(rawStock) >= 0)) {
