@@ -1182,6 +1182,27 @@
             border-radius: var(--radius-md);
             border: 1px solid var(--border-color);
         }
+        .cart-item-thumb {
+            position: relative;
+            width: 40px;
+            height: 40px;
+            flex-shrink: 0;
+            border-radius: var(--radius-sm);
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            color: var(--text-muted);
+            font-size: 1rem;
+        }
+        .cart-item-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
         .cart-item-details {
             flex: 1;
             display: flex;
@@ -5402,6 +5423,22 @@
             return "";
         }
 
+        // Versi kecil foto untuk grid POS & keranjang. Foto CDN Shopee punya
+        // varian thumbnail dengan akhiran _tn (~30 KB, aslinya ~150 KB).
+        function productThumbSrc(p) {
+            const u = productPhotoSrc(p);
+            if (/^https?:\/\/cf\.shopee\.co\.id\/file\/[^\/?#_]+$/i.test(u)) return u + "_tn";
+            return u;
+        }
+
+        // Thumbnail baris keranjang; foto gagal dimuat -> ikon kotak.
+        function cartThumbHtml(item) {
+            const src = productThumbSrc(item);
+            const icon = `<i class="fas ${productIconClass(item)}"></i>`;
+            if (!src) return `<div class="cart-item-thumb">${icon}</div>`;
+            return `<div class="cart-item-thumb"><img src="${photoSrcAttr(src)}" alt="" loading="lazy" onerror="this.onerror=null;this.nextElementSibling.style.display='inline-block';this.remove();" /><i class="fas fa-box" style="display:none;"></i></div>`;
+        }
+
         function productIconClass(p) {
             const raw = p && typeof p.imageicon === "string" ? p.imageicon.trim() : "";
             return /^fa-[a-z0-9-]+$/i.test(raw) ? raw : "fa-box";
@@ -5436,7 +5473,7 @@
             const start = (posProductPage - 1) * POS_PAGE_SIZE;
             const pageItems = filtered.slice(start, start + POS_PAGE_SIZE);
             grid.innerHTML = pageItems.map(p => {
-                const imgUrl = productPhotoSrc(p);
+                const imgUrl = productThumbSrc(p);
                 const imgHtml = imgUrl
                     ? `<img src="${photoSrcAttr(imgUrl)}" alt="${p.name}" loading="lazy" onerror="this.onerror=null;this.style.display='none';" style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius-sm);" />`
                     : `<i class="fas ${productIconClass(p)}"></i>`;
@@ -5739,6 +5776,7 @@
                 const row = cartLineTotal(item);
                 subtotal += row;
                 return `<div class="cart-item">
+                            ${cartThumbHtml(item)}
                             <div class="cart-item-details">
                                 <div class="cart-item-name">${item.name}</div>
                                 ${item.isWeighed ? `<div style="font-size:0.66rem;color:var(--text-muted);">Berat: ${fmtKg(item.weightKg)} kg</div>` : ''}
