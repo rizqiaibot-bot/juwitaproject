@@ -2,11 +2,11 @@
 
 ## Status Terakhir (WAJIB dibaca lebih dulu)
 
-Lihat **`docs/PROJECT-STATE.md`**. Ringkasan kondisi per 2 Nov 2026:
+Lihat **`docs/PROJECT-STATE.md`** dan **`CLAUDE.md`** (SOP satu pintu: koding & deploy hanya dari komputer toko, 30 Nov 2026). Ringkasan kondisi:
 
-- `products.stock = 0` untuk SEMUA produk (reset 2 Nov 2026), POS belum pernah dipakai.
+- Stok pusat di-reset 0 pada 2 Nov 2026; sejak 29 Nov POS SUDAH dipakai dan sebagian produk sudah punya stok (cek DB untuk angka terkini).
 - **Shopee 1 & Shopee 2 `disconnected`** — JANGAN sentuh stok Shopee.
-- **JANGAN Connect Shopee selama stok POS masih 0** (akan mengirim 0 ke listing).
+- **JANGAN Connect Shopee tanpa perintah jelas Abi** (stok yang belum lengkap akan terkirim ke listing).
 - Progres barcode (cek DB 19 Nov 2026): total 1.706 produk — 1.368 dengan barcode, **338 tanpa barcode**.
 - Skrip terkait: `juwita-api/scripts/reset-pos-stock.mjs`, `juwita-api/scripts/match-barcodes.mjs`.
 
