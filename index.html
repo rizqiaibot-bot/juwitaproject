@@ -6302,6 +6302,7 @@
                                         <div class="aksi-dropdown">
                                             <button onclick="printInvoice('${o.orderId}')"><i class="fas fa-file-invoice" style="color:var(--primary);"></i> Invoice</button>
                                             <button onclick="printLabel('${o.orderId}')"><i class="fas fa-tag" style="color:var(--warning);"></i> Label</button>
+                                            ${isShopeeOrder(o) ? `<button onclick="printShopeeLabel('${o.orderId}')"><i class="fas fa-receipt" style="color:#ee4d2d;"></i> Resi Shopee</button>` : ''}
                                             <button onclick="printSuratJalan('${o.orderId}')"><i class="fas fa-truck-fast" style="color:var(--success);"></i> Surat Jalan</button>
                                         </div>
                                     </div>
@@ -8129,7 +8130,7 @@
                     <td>${qtyHtml}</td>
                     <td><span class="badge-status ${statusCls}">${wmsDisplay(o.wmsStatus)}</span></td>
                     <td>${packedInfo}</td>
-                    <td><button class="aksi-btn" title="Detail order" onclick="openOrderDetail('${o.orderId}')"><i class="fas fa-eye"></i></button> <button class="aksi-btn" title="Cetak label paket" onclick="printLabel('${o.orderId}')"><i class="fas fa-tag"></i></button> ${actionHtml === '-' ? '' : actionHtml}</td>
+                    <td><button class="aksi-btn" title="Detail order" onclick="openOrderDetail('${o.orderId}')"><i class="fas fa-eye"></i></button> <button class="aksi-btn" title="Cetak label paket" onclick="printLabel('${o.orderId}')"><i class="fas fa-tag"></i></button> ${o.wmsStatus === 'Packing' ? shopeeLabelBtn(o) : ''} ${actionHtml === '-' ? '' : actionHtml}</td>
                 </tr>`;
             }).join('');
         }
@@ -8189,7 +8190,7 @@
                     <td>${o.resi && o.resi !== '-' ? escHtml(o.resi) : 'Belum ada'}</td>
                     <td>${wmsChainHtml(o.wmsStatus)}</td>
                     <td>${shippedInfo}</td>
-                    <td><button class="aksi-btn" title="Cetak label paket" onclick="printLabel('${o.orderId}')"><i class="fas fa-tag"></i></button> ${!isSent ? `<button class="aksi-btn" onclick="openShipForm('${o.orderId}')"><i class="fas fa-truck"></i> Kirim</button>` : ''}</td>
+                    <td>${shopeeLabelBtn(o)} <button class="aksi-btn" title="Cetak label paket" onclick="printLabel('${o.orderId}')"><i class="fas fa-tag"></i></button> ${!isSent ? `<button class="aksi-btn" onclick="openShipForm('${o.orderId}')"><i class="fas fa-truck"></i> Kirim</button>` : ''}</td>
                 </tr>`;
             }).join('');
         }
@@ -10044,7 +10045,7 @@
                             ${resi ? `<div class="row" style="text-align:center;"><div class="k">No Resi</div><div style="font-size:20px;font-weight:700;letter-spacing:1px;">${escHtml(resi)}</div></div>` : ''}
                             <div class="row" style="text-align:center;"><div class="k">No Order</div><div style="font-size:18px;font-weight:700;">${escHtml(o.orderId)}</div></div>
                             <table><tr><th>Isi paket (${items.length} item, ${totalQty} pcs)</th><th class="r">Qty</th></tr>${isi}</table>
-                            <div class="k" style="text-align:center;margin-top:4px;">Label internal Juwita${String(o.channel).toLowerCase() === 'shopee' ? ' &middot; label resi kurir dicetak dari Shopee' : ''}</div>
+                            <div class="k" style="text-align:center;margin-top:4px;">Label internal Juwita${String(o.channel).toLowerCase() === 'shopee' ? ' &middot; label resi kurir: tombol Resi' : ''}</div>
                         </div>
                     `, `@page{size:100mm 150mm;margin:3mm;}
                         body{padding:0;font-family:Arial,Helvetica,sans-serif;font-size:11px;}
@@ -10053,6 +10054,64 @@
                         .lbl .k{font-size:9px;text-transform:uppercase;color:#333;letter-spacing:.5px;}
                         .lbl table{margin:4px 0;} .lbl th,.lbl td{padding:3px 4px;font-size:10px;border-bottom:1px solid #ccc;}
                         @media screen{.lbl{max-width:360px;margin:10px auto;}}`);
+        }
+
+        function isShopeeOrder(o) { return !!o && String(o.channel || "").toLowerCase() === "shopee"; }
+
+        // Label resi RESMI Shopee/kurir (PDF), sama dengan "Atur Pengiriman" + "Cetak
+        // Label" di Seller Centre. Bila belum ada resi, server mengatur pengiriman dulu
+        // (hanya untuk pesanan yang sudah dipacking), lalu resi disimpan ke pesanan.
+        async function printShopeeLabel(orderId) {
+            const o = getOrder(orderId);
+            if (!isShopeeOrder(o)) { showToast("Label resi Shopee hanya untuk pesanan Shopee", "error"); return; }
+            const adaResi = o.resi && o.resi !== "-";
+            if (!adaResi && !confirm("Pesanan " + orderId + " belum punya resi.\n\nAtur pengiriman di Shopee sekarang lalu cetak label resi?\n(Sama seperti 'Atur Pengiriman' di Seller Centre.)")) return;
+            // Jendela dibuka saat klik agar tidak diblokir; isinya diisi setelah PDF siap.
+            const win = window.open("", "_blank");
+            if (win && win.document) {
+                win.document.write("<p style='font-family:sans-serif;padding:20px;'>Mengambil label resi dari Shopee...</p>");
+            }
+            showToast("Mengambil label resi Shopee...");
+            try {
+                const token = localStorage.getItem(JUWITA_TOKEN_KEY);
+                const res = await fetch(API_BASE_URL + "/api/orders/" + encodeURIComponent(orderId) + "/shopee-label?arrange=1", {
+                    headers: token ? { Authorization: "Bearer " + token } : {}
+                });
+                const ct = res.headers.get("content-type") || "";
+                const simpanResi = function (resi, kurir) {
+                    if (!resi) return;
+                    o.resi = resi;
+                    if (kurir) o.courier = kurir;
+                    renderWarehousePacking();
+                    renderWarehouseShipping();
+                };
+                if (res.ok && ct.indexOf("pdf") !== -1) {
+                    simpanResi(decodeURIComponent(res.headers.get("X-Resi") || ""), decodeURIComponent(res.headers.get("X-Kurir") || ""));
+                    const url = URL.createObjectURL(await res.blob());
+                    if (win && !win.closed) {
+                        win.location.href = url;
+                    } else {
+                        const a = document.createElement("a");
+                        a.href = url; a.download = "resi-" + orderId + ".pdf";
+                        document.body.appendChild(a); a.click(); a.remove();
+                    }
+                    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+                    showToast("Label resi " + (o.resi && o.resi !== "-" ? o.resi : "") + " siap dicetak");
+                } else {
+                    const j = await res.json().catch(function () { return {}; });
+                    if (win && !win.closed) win.close();
+                    simpanResi(j.resi, j.kurir);
+                    showToast("Label resi gagal: " + (j.message || j.error || ("HTTP " + res.status)), "error");
+                }
+            } catch (e) {
+                if (win && !win.closed) win.close();
+                showToast("Label resi gagal: " + e.message, "error");
+            }
+        }
+
+        function shopeeLabelBtn(o) {
+            if (!isShopeeOrder(o)) return "";
+            return `<button class="aksi-btn" title="Cetak label resi resmi Shopee (PDF)" onclick="printShopeeLabel('${o.orderId}')" style="color:#ee4d2d;"><i class="fas fa-receipt"></i> Resi</button>`;
         }
 
         function printSuratJalan(orderId) {
