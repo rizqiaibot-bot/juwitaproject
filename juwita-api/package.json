@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test test/permissions.test.mjs test/routes.test.mjs test/shopee-reconcile.test.mjs test/product-photo.test.mjs test/order-id.test.mjs test/shopee-label.test.mjs test/import-guard.test.mjs test/shopee-push.test.mjs",
+    "test": "node --test test/permissions.test.mjs test/routes.test.mjs test/shopee-reconcile.test.mjs test/product-photo.test.mjs test/order-id.test.mjs test/shopee-label.test.mjs test/import-guard.test.mjs test/shopee-push.test.mjs test/status-sync.test.mjs",
     "test:integration": "node --test test/integration/sync-consistency.test.mjs"
   },
   "dependencies": {
