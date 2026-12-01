@@ -331,3 +331,21 @@ $s | ssh -i "$env:USERPROFILE\.ssh\juwita_vps" -o BatchMode=yes juwita@juwita.bi
 - `juwita-api/scripts/reset-pos-stock.mjs`: reset stok POS, dry-run default, guard `--disconnect`.
 - `juwita-api/scripts/match-barcodes.mjs`: pencocokan barcode (baru, belum di-commit).
 - Unit test: `node --test test/permissions.test.mjs test/routes.test.mjs test/shopee-reconcile.test.mjs` → 84 lulus.
+
+## 30 Nov 2026 - POS: foto ringan, thumbnail keranjang, tanggal WIB (Claude chat / Abi)
+- Foto produk tidak lagi base64 di products.imageicon: API menyimpan data:image/... sebagai file
+  /var/www/html/img/produk/p-<hash>.<ext> (+ thumbnail tn/p-<hash>.jpg 240 px), kolom berisi URL.
+  582 foto lama (72 MB) dipindah dengan scripts/pindah-foto-produk.mjs (backup: ~/backups/products-20261130-sebelum-pindah-foto.dump).
+- Grid POS & keranjang memakai thumbnail (foto Shopee: akhiran _tn). Keranjang menampilkan thumbnail.
+- Tanggal transaksi & "hari ini" memakai WIB (wibDate/wibTime), bukan toISOString (UTC).
+- Pesanan tersimpan disimpan di localStorage perangkat, bisa dihapus; buka pesanan tidak menimpa keranjang aktif.
+- Ubah jumlah/harga lewat modal angka; harga yang diubah ditandai (harga normal dicoret); peringatan bila di bawah modal.
+- Keranjang memberi peringatan stok habis/kurang (tidak memblokir). Nama produk di-escape.
+## 30 Nov 2026 malam - Gudang: halaman Proses Pesanan (Claude chat / Abi)
+- Menu Gudang: Picking/Packing/Pengiriman diganti satu halaman "Proses Pesanan" 4 tab:
+  Antrean -> Ambil Barang -> Packing -> Serah Kurir (mengikuti alur Tasaji OMS, tanpa scan/foto).
+- Status baru "Diambil" (aksi claim/unclaim, picked_by = petugas). Centang per barang disimpan di perangkat.
+- Selesai Ambil -> resi Shopee diambil otomatis (POST /api/orders/:id/shopee-resi); Mulai Packing -> cetak label resi.
+- Serah Kurir: pilih banyak paket, serahkan sekaligus.
+- Refresh membuka halaman terakhir (localStorage juwita_last_page), bukan kembali ke halaman awal.
+- Halaman lama picking/packing/pengiriman masih ada di kode (tidak di menu).

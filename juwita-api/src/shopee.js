@@ -111,7 +111,7 @@ function defaultShopId() {
 
 async function loadProductMappings(productId) {
   const { rows } = await pool.query(
-    "SELECT shop_id, shopee_item_id FROM product_shopee_mapping WHERE product_id = $1",
+    "SELECT shop_id, shopee_item_id, isi FROM product_shopee_mapping WHERE product_id = $1",
     [productId]
   );
   const shop1 = defaultShopId();
@@ -631,6 +631,7 @@ async function pushProductToMappings(product, mappings, ctx, opts = {}) {
   const productId = Number(product.id);
   const productName = product.name || null;
   const stock = Math.max(0, Math.floor(Number(product.stock) || 0));
+  const stockPusat = stock;
 
   const all = (mappings || []).filter((m) => m && m.shopee_item_id != null);
   if (all.length === 0) {
@@ -657,6 +658,9 @@ async function pushProductToMappings(product, mappings, ctx, opts = {}) {
   for (const mp of targets) {
     const targetShop = String(mp.shop_id);
     const acc = ctx.accountByShop[targetShop];
+    // Bundling: listing paket isi N hanya bisa dijual sebanyak floor(stok / N).
+    const isiMp = Math.max(1, Number(mp.isi) || 1);
+    const stock = Math.floor(stockPusat / isiMp);
     const fail = async (error) => {
       failed++;
       results.push({ product_id: productId, product_name: productName, shop_id: targetShop, shopee_item_id: mp.shopee_item_id, stock, ok: false, error });
@@ -705,6 +709,21 @@ async function pushProductToMappings(product, mappings, ctx, opts = {}) {
 
 // Kirim stok terkini untuk sekumpulan product_id (checkout POS, penerimaan PO,
 // penyesuaian stok, import order Shopee). Tidak membaca antrean stock_mutations.
+// Kirim stok dan TUNGGU bila kunci sedang dipakai proses lain (busy).
+// syncProductsStock mengembalikan {busy:true, synced:0} tanpa galat saat kunci
+// dipakai; pemanggil batch (worker impor, kembalikan stok batal) wajib mengulang
+// agar stok Shopee tidak tertinggal.
+export async function syncProductsStockTunggu(productIds, opts = {}) {
+  const maxMs = opts.maxWaitMs ?? 180000;
+  const jeda = opts.jedaMs ?? 2000;
+  const t0 = Date.now();
+  let r;
+  for (;;) {
+    r = await syncProductsStock(productIds, opts);
+    if (!r || !r.busy || Date.now() - t0 > maxMs) return r;
+    await sleep(jeda);
+  }
+}
 export async function syncProductsStock(productIds, opts = {}) {
   const ids = [...new Set(
     (Array.isArray(productIds) ? productIds : [productIds])
@@ -765,7 +784,7 @@ export function scheduleStockPush(productIds) {
         // Rekonsiliasi lain sedang berjalan; ulangi setelah jeda singkat.
         for (const id of ids) pendingStockPush.add(id);
         if (++attempts > 60) {
-          console.error("stock push realtime: menyerah menunggu lock, stok akan menyusul lewat rekonsiliasi");
+          console.error("stock push realtime: kunci masih dipakai 30 detik, antrean dicoba lagi");
           break;
         }
         await sleep(500);
@@ -996,7 +1015,7 @@ export async function syncStockOne(productId, shopId) {
   if (!prods.length) return { ok: false, error: "produk tidak ditemukan" };
 
   const maps = await loadProductMappings(productId);
-  const mp = maps.find((m) => String(m.shop_id) === String(shopId) && m.shopee_item_id != null);
+  const mp = maps.find((m) => String(m.shop_id) === String(shopId) && m.shopee_item_id != null && (Number(m.isi) || 1) === 1);
   if (!mp) return { ok: false, error: "belum ada mapping Shopee" };
 
   const shopeeItemId = mp.shopee_item_id;
@@ -1113,7 +1132,7 @@ export async function syncPrice(shopId) {
       `SELECT pp.product_id, pp.price, pm.shopee_item_id
        FROM product_prices pp
        JOIN product_shopee_mapping pm ON pm.product_id = pp.product_id AND pm.shop_id = $2
-       WHERE pp.channel = $1 AND pm.shopee_item_id IS NOT NULL AND pp.price IS NOT NULL
+       WHERE pp.channel = $1 AND pm.shopee_item_id IS NOT NULL AND pp.price IS NOT NULL AND pm.isi = 1
        ORDER BY pp.product_id LIMIT 200`,
       [channel, String(acc.shop_id)]
     );
@@ -1180,7 +1199,7 @@ export async function syncPriceOne(productId, channel) {
   if (!acc || !acc.partner_id) return { ok: false, error: "akun Shopee tidak tersedia" };
 
   const { rows: maps } = await pool.query(
-    "SELECT shopee_item_id FROM product_shopee_mapping WHERE product_id = $1 AND shop_id = $2 LIMIT 1",
+    "SELECT shopee_item_id FROM product_shopee_mapping WHERE product_id = $1 AND shop_id = $2 AND isi = 1 LIMIT 1",
     [productId, shopId]
   );
   if (!maps.length || maps[0].shopee_item_id == null) return { ok: false, error: "belum ada mapping Shopee" };
@@ -1204,111 +1223,349 @@ export async function syncPriceOne(productId, channel) {
 }
 
 // ============================================================
-// PENGIRIMAN (ship) → Shopee
-// Saat order Shopee ditandai 'Kirim' di Gudang, kirim status pengiriman ke
-// Shopee (logistics/ship_order) supaya status di Seller Centre ikut berubah.
-// - Channel non-integrated (seller pakai kurir sendiri): kirim resi.
-// - Channel pickup: pakai alamat default + slot pertama (boleh kosong, Shopee
-//   yang menentukan waktu bila channel tidak menyediakan slot).
-// - Channel dropoff: belum didukung otomatis → minta diatur di Seller Centre.
+// PENGIRIMAN, RESI & LABEL RESMI (AWB) SHOPEE
+// Sama dengan "Atur Pengiriman" + "Cetak Label" di Seller Centre, lewat API:
+//   1) order/get_order_detail      -> kurir (shipping_carrier) + package_number
+//   2) logistics/get_tracking_number -> resi; kosong = pengiriman belum diatur
+//   3) logistics/get_shipping_parameter + ship_order (pickup / dropoff /
+//      non-integrated) -> mengatur pengiriman; resi terbit dari kurir
+//   4) logistics/create_shipping_document -> get_shipping_document_result
+//      (READY) -> download_shipping_document = PDF label resi
+// SHOPEE_SHIP_PUSH=0 mematikan langkah 3 (mengatur pengiriman). Langkah lain
+// hanya membaca / membuat dokumen untuk pesanan yang sudah diatur.
+// SHOPEE_SHIP_METHOD=dropoff memilih dropoff bila Shopee menawarkan pickup & dropoff.
 // ============================================================
 function shipmentPushDisabled() {
   return String(process.env.SHOPEE_SHIP_PUSH || "1") === "0";
 }
 
-async function getShippingParameter(acc, accessToken, orderSn) {
-  const ts = Math.floor(Date.now() / 1000);
-  const path = "/api/v2/logistics/get_shipping_parameter";
-  const sign = await signShopee(acc.partner_id, acc.partner_key, path, ts, accessToken, acc.shop_id);
-  const p = new URLSearchParams({
-    partner_id: acc.partner_id, timestamp: String(ts), sign,
-    shop_id: acc.shop_id, access_token: accessToken, order_sn: String(orderSn),
-  });
-  const { body } = await fetchJson(`${SHOPEE_API_URL}${path}?${p}`);
-  if (body.error) return { error: String(body.error), message: body.message || "", response: null };
-  return { error: null, message: null, response: body.response || {} };
+const LABEL_POLL_MS = process.env.SHOPEE_LABEL_POLL_MS != null ? Number(process.env.SHOPEE_LABEL_POLL_MS) : 1500;
+
+async function fetchRaw(url, options = {}) {
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    const contentType = String((res.headers && res.headers.get && res.headers.get("content-type")) || "");
+    const buf = Buffer.from(await res.arrayBuffer());
+    let json = null;
+    if (contentType.includes("json") || buf.subarray(0, 1).toString() === "{") {
+      try { json = JSON.parse(buf.toString("utf8")); } catch { json = null; }
+    }
+    return { res, contentType, buf, json };
+  } finally {
+    clearTimeout(t);
+  }
 }
 
-async function shipOrderRequest(acc, accessToken, orderSn, payload) {
-  const ts = Math.floor(Date.now() / 1000);
-  const path = "/api/v2/logistics/ship_order";
-  const sign = await signShopee(acc.partner_id, acc.partner_key, path, ts, accessToken, acc.shop_id);
-  const auth = new URLSearchParams({
-    partner_id: acc.partner_id, timestamp: String(ts), sign,
-    shop_id: acc.shop_id, access_token: accessToken,
-  });
-  const { res, body } = await fetchJson(`${SHOPEE_API_URL}${path}?${auth}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ order_sn: String(orderSn), ...payload }),
-  });
-  if (!res.ok) return { ok: false, error: "HTTP " + res.status, message: "" };
-  if (body.error) return { ok: false, error: String(body.error), message: body.message || "" };
-  return { ok: true, response: body.response || {} };
+// Panggilan API level toko: tanda tangan + token; sekali refresh token bila error auth.
+// ctx = { token, refresh_token } (token diperbarui di tempat bila di-refresh).
+async function shopRequest(acc, ctx, method, path, { query = {}, body = null, raw = false } = {}) {
+  let out = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ts = Math.floor(Date.now() / 1000);
+    const sign = await signShopee(acc.partner_id, acc.partner_key, path, ts, ctx.token, acc.shop_id);
+    const p = new URLSearchParams({
+      partner_id: acc.partner_id, timestamp: String(ts), sign,
+      shop_id: acc.shop_id, access_token: ctx.token, ...query,
+    });
+    const url = `${SHOPEE_API_URL}${path}?${p}`;
+    const opts = method === "POST"
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }
+      : {};
+    if (raw) {
+      out = await fetchRaw(url, opts);
+    } else {
+      const r = await fetchJson(url, opts);
+      out = { res: r.res, json: r.body || {} };
+    }
+    const j = out.json || {};
+    if (j.error && attempt === 0 && ctx.refresh_token && isAuthError(String(j.error) + " " + (j.message || ""))) {
+      const rr = await refreshToken(acc, acc.shop_id, ctx.refresh_token);
+      if (rr.access_token) { ctx.token = rr.access_token; continue; }
+    }
+    return out;
+  }
+  return out;
 }
 
-// Push pengiriman order Shopee. Dipanggil setelah record_warehouse_action('ship')
-// berhasil. Gagal push TIDAK membatalkan status 'Dikirim' lokal.
+function apiError(out, fallback) {
+  const j = (out && out.json) || {};
+  if (j.error) return { error: String(j.error), message: j.message || "" };
+  if (out && out.res && !out.res.ok) return { error: "HTTP " + out.res.status, message: fallback || "" };
+  return null;
+}
+
+async function shopContext(shopId) {
+  const accounts = await loadAccounts();
+  const acc = accounts.find((a) => a.shop_id === String(shopId));
+  if (!acc || !acc.partner_id) return { error: "toko Shopee disconnected / akun tidak tersedia" };
+  const { access_token, refresh_token } = await ensureToken(acc);
+  if (!access_token) return { error: "token Shopee tidak tersedia" };
+  return { acc, ctx: { token: access_token, refresh_token } };
+}
+
+async function shopeeOrderShipInfo(acc, ctx, orderSn) {
+  const out = await shopRequest(acc, ctx, "GET", "/api/v2/order/get_order_detail", {
+    query: { order_sn_list: String(orderSn), response_optional_fields: "shipping_carrier,package_list" },
+  });
+  const err = apiError(out);
+  if (err) return err;
+  const list = (out.json.response && out.json.response.order_list) || [];
+  const o = list[0];
+  if (!o) return { error: "order_not_found", message: "Pesanan tidak ditemukan di Shopee" };
+  const pkgs = Array.isArray(o.package_list) ? o.package_list : [];
+  const pkg = pkgs[0] || {};
+  // package_number HANYA untuk pesanan yang dipecah (split, >1 paket). Untuk pesanan
+  // utuh Shopee menolak: "Please don't request with package_number for this unsplit order."
+  const split = pkgs.length > 1 || o.split_up === true;
+  return {
+    error: null,
+    order_status: o.order_status || "",
+    carrier: o.shipping_carrier || pkg.shipping_carrier || "",
+    package_number: split ? (pkg.package_number || "") : "",
+  };
+}
+
+async function shopeeTrackingNumber(acc, ctx, orderSn, packageNumber) {
+  const query = { order_sn: String(orderSn) };
+  if (packageNumber) query.package_number = String(packageNumber);
+  const out = await shopRequest(acc, ctx, "GET", "/api/v2/logistics/get_tracking_number", { query });
+  const err = apiError(out);
+  if (err) return { ...err, tracking_number: "" };
+  return { error: null, tracking_number: String((out.json.response && out.json.response.tracking_number) || "") };
+}
+
+// Susun payload ship_order dari jawaban get_shipping_parameter.
+export function buildShipOrderPayload(resp, resi, opts = {}) {
+  const needed = (resp && resp.info_needed) || {};
+  const preferDropoff = String(opts.method || process.env.SHOPEE_SHIP_METHOD || "").toLowerCase() === "dropoff";
+  const hasPickup = needed.pickup != null;
+  const hasDropoff = needed.dropoff != null;
+  if (needed.non_integrated != null) {
+    if (!resi) return { error: "resi wajib untuk channel non-integrated (kurir sendiri)" };
+    return { payload: { non_integrated: { tracking_number: resi } } };
+  }
+  const useDropoff = hasDropoff && (!hasPickup || preferDropoff);
+  if (hasPickup && !useDropoff) {
+    const pickup = resp.pickup || {};
+    const list = Array.isArray(pickup.address_list) ? pickup.address_list : [];
+    const addr = list.find((a) => Array.isArray(a.address_flag) && a.address_flag.includes("pickup_address"))
+      || list.find((a) => Array.isArray(a.address_flag) && a.address_flag.includes("default_address"))
+      || list[0];
+    if (!addr || addr.address_id == null) return { error: "tidak ada alamat pickup di Shopee", needs_manual: true };
+    const slots = Array.isArray(addr.time_slot_list) && addr.time_slot_list.length
+      ? addr.time_slot_list
+      : (Array.isArray(pickup.time_slot_list) ? pickup.time_slot_list : []);
+    const slot = slots[0] || {};
+    const p = { address_id: addr.address_id };
+    if (slot.pickup_time_id) p.pickup_time_id = String(slot.pickup_time_id);
+    return { payload: { pickup: p }, method: "pickup" };
+  }
+  if (useDropoff) {
+    const req = Array.isArray(needed.dropoff) ? needed.dropoff : [];
+    const d = {};
+    if (req.includes("branch_id")) {
+      const branches = (resp.dropoff && Array.isArray(resp.dropoff.branch_list)) ? resp.dropoff.branch_list : [];
+      if (!branches[0] || branches[0].branch_id == null) return { error: "cabang dropoff tidak tersedia", needs_manual: true };
+      d.branch_id = branches[0].branch_id;
+    }
+    if (req.includes("sender_real_name")) d.sender_real_name = process.env.SHOPEE_SENDER_NAME || "Juwita Fresh & Frozen";
+    if (req.includes("tracking_no")) {
+      if (!resi) return { error: "resi wajib untuk dropoff channel ini", needs_manual: true };
+      d.tracking_no = resi;
+    }
+    return { payload: { dropoff: d }, method: "dropoff" };
+  }
+  return { error: "info_needed tidak dikenali", needs_manual: true };
+}
+
+// Atur pengiriman (ship_order). Tidak dipanggil bila resi sudah ada.
+async function arrangeShipment(acc, ctx, orderSn, resi, packageNumber) {
+  const query = { order_sn: String(orderSn) };
+  if (packageNumber) query.package_number = String(packageNumber);
+  const par = await shopRequest(acc, ctx, "GET", "/api/v2/logistics/get_shipping_parameter", { query });
+  const perr = apiError(par);
+  if (perr) return { ok: false, ...perr };
+  const built = buildShipOrderPayload(par.json.response || {}, resi);
+  if (built.error) return { ok: false, error: built.error, needs_manual: !!built.needs_manual };
+  const body = { order_sn: String(orderSn), ...built.payload };
+  if (packageNumber) body.package_number = String(packageNumber);
+  const ship = await shopRequest(acc, ctx, "POST", "/api/v2/logistics/ship_order", { body });
+  const serr = apiError(ship);
+  if (serr) return { ok: false, ...serr };
+  return { ok: true, method: built.method || "non_integrated" };
+}
+
+// Push pengiriman order Shopee (dipanggil setelah aksi 'Kirim' di Gudang).
+// Gagal push TIDAK membatalkan status 'Dikirim' lokal. Bila resi sudah ada
+// (pengiriman sudah diatur, mis. lewat cetak label), tidak mengatur ulang.
 export async function pushShipment(shopId, orderSn, resi) {
+  if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error };
+  const { acc, ctx } = sc;
+  const info = await shopeeOrderShipInfo(acc, ctx, orderSn);
+  const pkg = info.error ? "" : info.package_number;
+  const trk = await shopeeTrackingNumber(acc, ctx, orderSn, pkg);
+  if (trk.tracking_number) {
+    return { ok: true, already: true, tracking_number: trk.tracking_number, carrier: info.carrier || "" };
+  }
   if (shipmentPushDisabled()) {
     return { ok: false, error: "push pengiriman ke Shopee dimatikan (SHOPEE_SHIP_PUSH=0)" };
   }
+  const ar = await arrangeShipment(acc, ctx, orderSn, resi, pkg);
+  if (!ar.ok) return ar;
+  const after = await shopeeTrackingNumber(acc, ctx, orderSn, pkg);
+  return { ok: true, method: ar.method, tracking_number: after.tracking_number || "", carrier: info.carrier || "" };
+}
+
+// Kurir instan/sameday: mengatur pengiriman = driver langsung dipanggil.
+export function isInstantCarrier(name) {
+  return /instant|sameday|same day|gosend|go-send|grab|prioritas/i.test(String(name || ""));
+}
+
+// Pastikan pesanan punya resi: baca resi; bila kosong dan opts.arrange, atur
+// pengiriman (ship_order) lalu tunggu resi terbit.
+// opts.noInstant: jangan atur pengiriman untuk kurir instan (driver dipanggil nanti).
+async function ensureTracking(acc, ctx, orderSn, opts = {}) {
+  const tries = opts.tries != null ? opts.tries : 6;
+  const info = await shopeeOrderShipInfo(acc, ctx, orderSn);
+  if (info.error) return { ok: false, error: info.error, message: info.message, step: "detail_pesanan" };
+  const pkg = info.package_number;
+  if (["CANCELLED", "IN_CANCEL", "UNPAID", "TO_RETURN"].includes(info.order_status)) {
+    return { ok: false, error: "status_pesanan", message: `Status pesanan di Shopee: ${info.order_status}`, step: "detail_pesanan", carrier: info.carrier };
+  }
+
+  let arranged = false;
+  let trk = await shopeeTrackingNumber(acc, ctx, orderSn, pkg);
+  if (!trk.tracking_number) {
+    if (!opts.arrange) {
+      return { ok: false, error: "belum_diatur", message: "Pengiriman belum diatur di Shopee", carrier: info.carrier, step: "resi" };
+    }
+    if (shipmentPushDisabled()) {
+      return { ok: false, error: "push pengiriman ke Shopee dimatikan (SHOPEE_SHIP_PUSH=0)", step: "atur_pengiriman" };
+    }
+    if (opts.noInstant && info.order_status === "READY_TO_SHIP" && isInstantCarrier(info.carrier)) {
+      return {
+        ok: false, error: "kurir_instan", carrier: info.carrier, step: "atur_pengiriman",
+        message: `Kurir instan (${info.carrier}): driver dipanggil saat "Mulai Packing & Cetak Resi".`,
+      };
+    }
+    if (info.order_status === "READY_TO_SHIP") {
+      const ar = await arrangeShipment(acc, ctx, orderSn, opts.resi || "", pkg);
+      if (!ar.ok) return { ...ar, carrier: info.carrier, step: "atur_pengiriman" };
+      arranged = true;
+    }
+    for (let i = 0; i < tries && !trk.tracking_number; i++) {
+      if (LABEL_POLL_MS > 0) await sleep(LABEL_POLL_MS);
+      trk = await shopeeTrackingNumber(acc, ctx, orderSn, pkg);
+    }
+    if (!trk.tracking_number) {
+      return {
+        ok: false, error: "resi_belum_terbit", arranged, carrier: info.carrier, step: "resi",
+        message: "Pengiriman sudah diatur, tetapi resi belum terbit dari kurir. Coba lagi 1-2 menit.",
+      };
+    }
+  }
+  return { ok: true, tracking_number: trk.tracking_number, carrier: info.carrier, arranged, package_number: pkg };
+}
+
+// Ambil / atur resi saja (tanpa unduh label). Dipakai otomatis saat "Selesai Ambil".
+export async function getShopeeResi(shopId, orderSn, opts = {}) {
   if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error, step: "akun" };
+  const r = await ensureTracking(sc.acc, sc.ctx, orderSn, opts);
+  delete r.package_number;
+  return r;
+}
 
-  // Hanya toko 'connected' (konsisten dengan sync stok).
-  const accounts = await loadAccounts();
-  const acc = accounts.find((a) => a.shop_id === String(shopId));
-  if (!acc || !acc.partner_id) {
-    return { ok: false, error: "toko Shopee disconnected / akun tidak tersedia" };
+// Kode pickup Shopee (mis. "4WEQ", tampil di samping No. Pesanan di Seller Centre;
+// dipakai kurir instan saat ambil paket). Hanya membaca: get_tracking_number
+// dengan response_optional_fields=pickup_code. Kosong bila Shopee tidak memberi.
+export async function getShopeePickupCode(shopId, orderSn) {
+  if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error };
+  const out = await shopRequest(sc.acc, sc.ctx, "GET", "/api/v2/logistics/get_tracking_number", {
+    query: { order_sn: String(orderSn), response_optional_fields: "pickup_code" },
+  });
+  const err = apiError(out);
+  if (err) return { ok: false, ...err };
+  const r = out.json.response || {};
+  return { ok: true, pickup_code: String(r.pickup_code || ""), tracking_number: String(r.tracking_number || "") };
+}
+
+// Ambil label resi resmi (PDF) untuk satu pesanan Shopee.
+// opts.arrange=true: bila pengiriman belum diatur, atur dulu (ship_order) lalu
+// tunggu resi terbit. Mengembalikan { ok, pdf, tracking_number, carrier, arranged }.
+export async function getShopeeShippingLabel(shopId, orderSn, opts = {}) {
+  if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error, step: "akun" };
+  const { acc, ctx } = sc;
+  const tries = opts.tries != null ? opts.tries : 6;
+  const et = await ensureTracking(acc, ctx, orderSn, opts);
+  if (!et.ok) return et;
+  const tracking = et.tracking_number;
+  const pkg = et.package_number;
+  const arranged = et.arranged;
+  const info = { carrier: et.carrier };
+  const orderRef = { order_sn: String(orderSn) };
+  if (pkg) orderRef.package_number = String(pkg);
+
+  // Jenis dokumen yang disarankan Shopee (umumnya THERMAL_AIR_WAYBILL).
+  let docType = "THERMAL_AIR_WAYBILL";
+  const par = await shopRequest(acc, ctx, "POST", "/api/v2/logistics/get_shipping_document_parameter", {
+    body: { order_list: [orderRef] },
+  });
+  const parRes = !apiError(par) && par.json.response && Array.isArray(par.json.response.result_list) ? par.json.response.result_list[0] : null;
+  // Printer toko = thermal 100x150 mm. Shopee kadang MENYARANKAN NORMAL_AIR_WAYBILL (A4,
+  // label kecil di pojok -> tercetak terpotong/tidak penuh). Pilih THERMAL bila boleh.
+  const selectable = parRes && Array.isArray(parRes.selectable_shipping_document_type)
+    ? parRes.selectable_shipping_document_type.map(String) : [];
+  const prefer = process.env.SHOPEE_LABEL_DOC_TYPE || "THERMAL_AIR_WAYBILL";
+  if (selectable.includes(prefer)) docType = prefer;
+  else if (parRes && parRes.suggest_shipping_document_type) docType = parRes.suggest_shipping_document_type;
+
+  const docOrder = { ...orderRef, shipping_document_type: docType };
+  const created = await shopRequest(acc, ctx, "POST", "/api/v2/logistics/create_shipping_document", {
+    body: { order_list: [{ ...docOrder, tracking_number: tracking }] },
+  });
+  const cerr = apiError(created);
+  if (cerr) return { ok: false, ...cerr, tracking_number: tracking, carrier: info.carrier, arranged, step: "buat_dokumen" };
+  const cRes = created.json.response && Array.isArray(created.json.response.result_list) ? created.json.response.result_list[0] : null;
+  // fail_error "sudah dibuat" tidak menghentikan: lanjut cek hasil dokumen.
+  const createFail = cRes && cRes.fail_error ? { error: String(cRes.fail_error), message: cRes.fail_message || "" } : null;
+
+  let status = "";
+  let lastFail = null;
+  for (let i = 0; i < Math.max(tries, 1) + 2; i++) {
+    const r = await shopRequest(acc, ctx, "POST", "/api/v2/logistics/get_shipping_document_result", {
+      body: { order_list: [docOrder] },
+    });
+    const rerr = apiError(r);
+    if (rerr) { lastFail = rerr; break; }
+    const row = r.json.response && Array.isArray(r.json.response.result_list) ? r.json.response.result_list[0] : null;
+    status = String((row && row.status) || "");
+    if (row && row.fail_error) lastFail = { error: String(row.fail_error), message: row.fail_message || "" };
+    if (status === "READY" || status === "FAILED") break;
+    if (LABEL_POLL_MS > 0) await sleep(LABEL_POLL_MS);
+  }
+  if (status !== "READY") {
+    const f = lastFail || createFail || { error: "dokumen_belum_siap", message: "Label resi belum siap dari Shopee. Coba lagi sebentar." };
+    return { ok: false, ...f, tracking_number: tracking, carrier: info.carrier, arranged, step: "hasil_dokumen" };
   }
 
-  const { access_token, refresh_token } = await ensureToken(acc);
-  if (!access_token) return { ok: false, error: "token Shopee tidak tersedia" };
-  let token = access_token;
-
-  let info = await getShippingParameter(acc, token, orderSn);
-  if (info.error && refresh_token && isAuthError(info.error + " " + (info.message || ""))) {
-    const r = await refreshToken(acc, acc.shop_id, refresh_token);
-    if (r.access_token) {
-      token = r.access_token;
-      info = await getShippingParameter(acc, token, orderSn);
-    }
+  const dl = await shopRequest(acc, ctx, "POST", "/api/v2/logistics/download_shipping_document", {
+    body: { shipping_document_type: docType, order_list: [orderRef] },
+    raw: true,
+  });
+  const isPdf = dl.buf && dl.buf.subarray(0, 4).toString() === "%PDF";
+  if (!isPdf) {
+    const derr = apiError(dl) || { error: "bukan_pdf", message: "Shopee tidak mengirim file PDF" };
+    return { ok: false, ...derr, tracking_number: tracking, carrier: info.carrier, arranged, step: "unduh_dokumen" };
   }
-  if (info.error) return { ok: false, error: info.error, message: info.message };
-
-  const resp = info.response || {};
-  const needed = resp.info_needed || {};
-  let payload = {};
-  if (needed.non_integrated) {
-    // Seller pakai kurir sendiri: resi wajib (dari form 'Kirim' di Gudang).
-    if (!resi) return { ok: false, error: "resi wajib untuk channel non-integrated" };
-    payload = { non_integrated: { tracking_number: resi } };
-  } else if (needed.pickup) {
-    const pickup = resp.pickup || {};
-    const list = Array.isArray(pickup.address_list) ? pickup.address_list : [];
-    const addr =
-      list.find((a) => Array.isArray(a.address_flag) && a.address_flag.includes("default_address")) ||
-      list[0];
-    if (!addr || addr.address_id == null) {
-      return { ok: false, error: "tidak ada alamat pickup tersedia", needs_manual: true };
-    }
-    const slots = Array.isArray(pickup.time_slot_list) ? pickup.time_slot_list : [];
-    const slot = slots[0] || {};
-    payload = { pickup: { address_id: addr.address_id, pickup_time_id: slot.pickup_time_id || "" } };
-  } else if (needed.dropoff) {
-    return { ok: false, error: "channel dropoff belum didukung otomatis (atur di Seller Centre)", needs_manual: true };
-  } else {
-    return { ok: false, error: "info_needed tidak dikenali", needs_manual: true };
-  }
-
-  let ship = await shipOrderRequest(acc, token, orderSn, payload);
-  if (!ship.ok && refresh_token && isAuthError(ship.error + " " + (ship.message || ""))) {
-    const r = await refreshToken(acc, acc.shop_id, refresh_token);
-    if (r.access_token) {
-      token = r.access_token;
-      ship = await shipOrderRequest(acc, token, orderSn, payload);
-    }
-  }
-  if (!ship.ok) return { ok: false, error: ship.error, message: ship.message };
-  return { ok: true };
+  return { ok: true, pdf: dl.buf, tracking_number: tracking, carrier: info.carrier, doc_type: docType, arranged };
 }

@@ -5,7 +5,8 @@
 // (bukan count), sehingga order yang dihapus tidak membuat nomor bentrok.
 
 export function orderDayStamp(date = new Date()) {
-  return date.toISOString().slice(0, 10).replace(/-/g, "");
+  // Tanggal WIB (UTC+7, tanpa DST). toISOString() saja = UTC -> salah jam 00.00-06.59 WIB.
+  return new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
 }
 
 export function formatOrderId(stamp, n) {

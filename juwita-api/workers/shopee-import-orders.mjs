@@ -24,7 +24,7 @@
 import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { orderDayStamp, insertWithUniqueOrderId, lockOrderDay } from "../src/order-id.js";
-import { syncProductsStock } from "../src/shopee.js";
+import { syncProductsStockTunggu as syncProductsStock, getShopeeResi } from "../src/shopee.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL wajib di-set");
@@ -48,7 +48,21 @@ const MAX_RETRIES = 2;
 const RETRYABLE_STATUSES = [500, 502, 503, 504];
 
 const CANCELLED_STATUSES = new Set(["CANCELLED", "IN_CANCEL", "FAILED", "TO_RETURN"]);
-// sync_status marketplace_orders yang boleh diimport (failed = retry).
+// Pesanan READY_TO_SHIP selalu diimpor. Pesanan yang SUDAH diatur/dikirim di
+// Seller Centre (PROCESSED/SHIPPED/...) diimpor HANYA bila dibuat setelah
+// go-live (stok awal = opname iPOS 1 Des 03.00 WIB): stoknya belum terpotong
+// di mana pun. Pesanan sebelum itu sudah tercatat di iPOS -> diabaikan agar
+// tidak terpotong dua kali. Gudang: tarik resi (syncResiDariShopee) lalu
+// mengeluarkannya dari antrean karena resinya sudah ada.
+const IMPORT_STATUSES = new Set(["READY_TO_SHIP"]);
+const LATE_IMPORT_STATUSES = new Set(["PROCESSED", "RETRY_SHIP", "SHIPPED", "TO_CONFIRM_RECEIVE", "COMPLETED"]);
+// 2026-12-01 03:00 WIB = 2026-11-30T20:00:00Z
+export const GOLIVE_UNIX = Number(process.env.SHOPEE_IMPORT_SINCE_UNIX) || 1796068800;
+export function shouldImportShopeeStatus(status, createTime = 0, goliveUnix = GOLIVE_UNIX) {
+  const st = String(status || "").toUpperCase();
+  if (IMPORT_STATUSES.has(st)) return true;
+  return LATE_IMPORT_STATUSES.has(st) && Number(createTime) >= goliveUnix;
+}// sync_status marketplace_orders yang boleh diimport (failed = retry).
 const IMPORTABLE_SYNC_STATUSES = new Set(["pending", "failed"]);
 
 const ACCOUNTS = [
@@ -137,7 +151,7 @@ async function getOrderDetail(account, accessToken, orderSns) {
   const params = new URLSearchParams({
     partner_id: account.partner_id, timestamp: String(timestamp), sign,
     shop_id: account.shop_id, access_token: accessToken, order_sn_list: orderSns.join(","),
-    response_optional_fields: "buyer_user_name,total_amount,item_list,recipient_address",
+    response_optional_fields: "buyer_user_name,total_amount,item_list,recipient_address,shipping_carrier",
   });
   const res = await fetchWithRetry(`${SHOPEE_API_URL}${path}?${params}`, { method: "GET" });
   const body = await res.json();
@@ -151,8 +165,8 @@ async function getOrderDetail(account, accessToken, orderSns) {
 export async function prefetchMissingDetails(rows, allowRefresh) {
   const byShop = {};
   for (const row of rows) {
-    const hasItems = row.raw_payload && Array.isArray(row.raw_payload.item_list);
-    if (hasItems && row.sync_status !== "failed") continue;
+    // Semua baris diambil ulang detailnya: status yang tersimpan saat pull bisa
+    // sudah basi (pull memakai ON CONFLICT DO NOTHING, status tidak diperbarui).
     (byShop[row.shop_id] = byShop[row.shop_id] || []).push(row);
   }
   for (const shopId of Object.keys(byShop)) {
@@ -198,15 +212,29 @@ export async function prefetchMissingDetails(rows, allowRefresh) {
 function buildMapping(payload, mappings, prodById, priceById) {
   const items = Array.isArray(payload.item_list) ? payload.item_list : [];
   const mapByItemId = {};
-  mappings.forEach((m) => { mapByItemId[String(m.shopee_item_id)] = m.product_id; });
+  const isiByItemId = {};
+  mappings.forEach((m) => {
+    mapByItemId[String(m.shopee_item_id)] = m.product_id;
+    isiByItemId[String(m.shopee_item_id)] = Math.max(1, Number(m.isi) || 1);
+  });
   const mapped = [];
   const unmapped = [];
   for (const item of items) {
-    const qty = item.model_quantity_purchased || 1;
+    const qtyListing = item.model_quantity_purchased || 1;
     const pid = mapByItemId[String(item.item_id)];
+    // Bundling: 1 listing paket berisi `isi` satuan produk POS -> potong qty x isi.
+    const isi = isiByItemId[String(item.item_id)] || 1;
+    const qty = qtyListing * isi;
     const prod = pid != null ? prodById[pid] : null;
     if (!prod) {
       unmapped.push({ shopee_item_id: item.item_id, name: item.item_name || item.model_sku || String(item.item_id) });
+      continue;
+    }
+    if (isi > 1) {
+      // Harga per satuan dari harga jual listing paket di pesanan ini.
+      const hargaListing = Number(item.model_discounted_price || item.model_original_price || 0);
+      const price = Math.round(hargaListing / isi);
+      mapped.push({ product_id: prod.id, product_name: prod.name, qty, price, subtotal: price * qty, isi, shopee_item_id: item.item_id });
       continue;
     }
     const rawPrice = priceById[pid];
@@ -223,7 +251,7 @@ function buildMapping(payload, mappings, prodById, priceById) {
 async function loadMappings(shopId, itemIds) {
   if (!itemIds.length) return [];
   const { rows } = await pool.query(
-    "SELECT product_id, shopee_item_id FROM product_shopee_mapping WHERE shop_id = $1 AND shopee_item_id = ANY($2)",
+    "SELECT product_id, shopee_item_id, isi FROM product_shopee_mapping WHERE shop_id = $1 AND shopee_item_id = ANY($2)",
     [String(shopId), itemIds]
   );
   return rows;
@@ -275,6 +303,15 @@ export async function importOrder(row) {
       await pool.query(
         "UPDATE marketplace_orders SET sync_status='ignored', error_message=$1, updated_at=now() WHERE id=$2 AND internal_order_id IS NULL",
         ["cancelled: " + st, row.id]
+      );
+    }
+    return { status: "ignored", order_sn: row.mp_order_id, reason: st };
+  }
+  if (!shouldImportShopeeStatus(st, payload.create_time)) {
+    if (!DRY_RUN) {
+      await pool.query(
+        "UPDATE marketplace_orders SET sync_status='ignored', error_message=$1, updated_at=now() WHERE id=$2 AND internal_order_id IS NULL",
+        ["sudah diproses di luar aplikasi: " + st, row.id]
       );
     }
     return { status: "ignored", order_sn: row.mp_order_id, reason: st };
@@ -346,9 +383,12 @@ export async function importOrder(row) {
     );
     if (lockedProducts.length !== productIds.length) throw new Error("produk tidak ditemukan saat import");
 
+    // Kurir asli dari Shopee (SPX Instant Prioritas, GoSend, Sameday, JNE Reguler, ...) agar
+    // gudang bisa mendahulukan pesanan instan (permintaan Dika 1 Des). Cadangan: 'Shopee'.
+    const kurir = String((payload && payload.shipping_carrier) || "").trim() || "Shopee";
     const orderId = await insertWithUniqueOrderId(client, todayStamp, (id) => client.query(
-      "INSERT INTO orders (orderid, date, channel, shop_id, customer, total, paystatus, wmsstatus, courier, resi, order_time) VALUES ($1,$2,'Shopee',$3,$4,$5,'Lunas','Baru','Shopee','-',$6)",
-      [id, dateStr, String(row.shop_id), customer, total, orderTime]
+      "INSERT INTO orders (orderid, date, channel, shop_id, customer, total, paystatus, wmsstatus, courier, resi, order_time) VALUES ($1,$2,'Shopee',$3,$4,$5,'Lunas','Baru',$7,'-',$6)",
+      [id, dateStr, String(row.shop_id), customer, total, orderTime, kurir]
     ));
 
     for (const m of mapped) {
@@ -447,7 +487,9 @@ async function runImport() {
   for (const row of target) {
     // Retry order 'failed' HANYA dengan status terbaru dari Shopee; status lama
     // di DB bisa sudah dibatalkan → jangan potong stok berdasarkan data basi.
-    if (row.sync_status === "failed" && !row.status_refreshed) {
+    // Impor HANYA dengan status terbaru dari Shopee (pending maupun failed);
+    // tanpa status terbaru -> dilewati, dicoba lagi run berikutnya.
+    if (!row.status_refreshed) {
       skipped++;
       continue;
     }
@@ -504,7 +546,252 @@ async function runImport() {
   return { imported, failed, ignored, skipped, would_import: wouldImport, stock_sync: stockSync };
 }
 
+// ============================================================
+// PENARIK RESI (meniru "heal-tracking" Tasaji OMS): pesanan Shopee di aplikasi
+// (<72 jam, belum Dikirim/Selesai/Batal) yang resinya masih kosong -> tanya
+// Shopee get_tracking_number (HANYA BACA: tidak mengatur pengiriman).
+//  - Resi ada -> salin ke orders.resi (+ kurir).
+//  - Resi ada TAPI pengiriman tidak diatur dari aplikasi (tidak ada ORDER_RESI/
+//    ORDER_SHIP/ORDER_LABEL sukses untuk pesanan ini) dan status gudang masih
+//    awal (Baru/Diambil/Dipick) -> pesanan sudah diproses langsung di Shopee:
+//    keluarkan dari antrean gudang (wmsstatus 'Dikirim', shipped_by penanda).
+//    Stok TIDAK dikembalikan (barang memang keluar).
+// Matikan: SHOPEE_RESI_SYNC=0.
+// ============================================================
+export async function syncResiDariShopee(db = pool, opts = {}) {
+  if (String(process.env.SHOPEE_RESI_SYNC || "1") === "0") return { checked: 0, resi: 0, keluar: 0, disabled: true };
+  const fetchResi = opts.getResi || getShopeeResi;
+  const { rows } = await db.query(
+    `SELECT o.orderid, o.wmsstatus, m.mp_order_id, m.shop_id,
+            EXISTS (SELECT 1 FROM activity_log a
+                     WHERE a.status = 'success' AND a.event_type IN ('ORDER_RESI','ORDER_SHIP','ORDER_LABEL')
+                       AND a.metadata->>'orderid' = o.orderid) AS app_atur
+       FROM orders o JOIN marketplace_orders m ON m.internal_order_id = o.orderid
+      WHERE o.channel = 'Shopee'
+        AND COALESCE(o.wmsstatus, '') NOT IN ('Dikirim', 'Selesai', 'Batal')
+        AND COALESCE(NULLIF(o.resi, ''), '-') = '-'
+        AND m.created_at > now() - interval '72 hours'
+      ORDER BY o.orderid
+      LIMIT $1`,
+    [Number(opts.limit) || 100]
+  );
+  let resi = 0, keluar = 0;
+  const hasil = [];
+  for (const r of rows) {
+    try {
+      const x = await fetchResi(String(r.shop_id), String(r.mp_order_id), {});
+      // Belum ada resi tapi kurir sudah diketahui -> isi kurir (untuk prioritas gudang).
+      if (x && x.carrier && (!x.ok || !x.tracking_number)) {
+        await db.query(
+          `UPDATE orders SET courier = $1 WHERE orderid = $2 AND COALESCE(NULLIF(courier, ''), 'Shopee') IN ('Shopee', '-')`,
+          [x.carrier, r.orderid]
+        );
+      }
+      if (!x || !x.ok || !x.tracking_number) continue;
+      const luar = !r.app_atur && ["Baru", "Diambil", "Dipick"].includes(r.wmsstatus);
+      if (luar) {
+        await db.query(
+          `UPDATE orders SET resi = $1, courier = COALESCE(NULLIF($2, ''), courier), wmsstatus = 'Dikirim',
+                  shipped_at = now(), shipped_by = 'Diproses di Shopee (luar aplikasi)'
+            WHERE orderid = $3 AND COALESCE(wmsstatus, '') IN ('Baru', 'Diambil', 'Dipick')`,
+          [x.tracking_number, x.carrier || "", r.orderid]
+        );
+        keluar++;
+      } else {
+        await db.query(
+          `UPDATE orders SET resi = $1, courier = COALESCE(NULLIF($2, ''), courier)
+            WHERE orderid = $3 AND COALESCE(NULLIF(resi, ''), '-') = '-'`,
+          [x.tracking_number, x.carrier || "", r.orderid]
+        );
+      }
+      resi++;
+      hasil.push({ orderid: r.orderid, resi: x.tracking_number, keluar: luar });
+    } catch (e) {
+      console.log(`  [RESI] ${r.orderid}: ${e.message}`);
+    }
+  }
+  if (hasil.length) {
+    try {
+      await db.query(
+        `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, metadata)
+         VALUES ('ORDER_RESI_SYNC','IN','shopee','success','system','cron',$1)`,
+        [JSON.stringify({ checked: rows.length, resi, keluar, orders: hasil })]
+      );
+    } catch (e) { console.error("activity_log resi sync failed:", e.message); }
+  }
+  console.log(`shopee-import: tarik resi dicek=${rows.length} resi=${resi} keluar_gudang=${keluar}`);
+  return { checked: rows.length, resi, keluar, hasil };
+}
+
+// ============================================================
+// SINKRON STATUS ANTREAN GUDANG DARI SHOPEE (1 Des 2026, laporan Dika 11.46)
+// Pesanan yang diproses/dikirim lewat Seller Centre tetap nongkrong di antrean
+// aplikasi. Fungsi ini membaca status terbaru Shopee untuk pesanan antrean
+// (<72 jam, belum Dikirim/Selesai/Batal), lalu:
+//  - SHIPPED / TO_CONFIRM_RECEIVE / COMPLETED (kurir sudah ambil) -> wmsstatus
+//    Dikirim (apa pun status gudang aplikasi), resi diisi bila kosong.
+//  - PROCESSED (diatur di Seller Centre) & gudang masih Baru/Diambil/Dipick &
+//    belum diatur aplikasi -> ambil resi; bila ada -> Dikirim (sama seperti
+//    syncResiDariShopee).
+//  - CANCELLED / IN_CANCEL / TO_RETURN: gudang Baru/Diambil -> stok dikembalikan
+//    otomatis + Batal (kembalikanStokBatal); sudah dipick/dikemas -> dicatat
+//    untuk ditindaklanjuti (barang dikembalikan ke rak dulu).
+// Stok tidak diubah. Matikan: SHOPEE_STATUS_SYNC=0.
+// ============================================================
+export const SHIPPED_STATUSES = new Set(["SHIPPED", "TO_CONFIRM_RECEIVE", "COMPLETED"]);
+export const BATAL_STATUSES = new Set(["CANCELLED", "IN_CANCEL", "TO_RETURN"]);
+
+export function keputusanStatus(st, wmsstatus, appAtur) {
+  const s = String(st || "").toUpperCase();
+  const w = String(wmsstatus || "");
+  if (["Dikirim", "Selesai", "Batal"].includes(w)) return "tetap";
+  if (SHIPPED_STATUSES.has(s)) return "dikirim";
+  if (BATAL_STATUSES.has(s)) return "batal";
+  if (s === "PROCESSED" && !appAtur && ["Baru", "Diambil", "Dipick"].includes(w)) return "cek_resi";
+  return "tetap";
+}
+
+export async function sinkronStatusAntrean(db = pool, opts = {}) {
+  if (String(process.env.SHOPEE_STATUS_SYNC || "1") === "0") return { disabled: true };
+  const fetchResi = opts.getResi || getShopeeResi;
+  const fetchDetail = opts.getDetail || (async (shopId, sns) => {
+    const account = accountForShop(shopId);
+    if (!account) return [];
+    const { access_token } = await loadToken(shopId);
+    if (!access_token) return [];
+    return getOrderDetail(account, access_token, sns);
+  });
+  const { rows } = await db.query(
+    `SELECT o.orderid, o.wmsstatus, COALESCE(NULLIF(o.resi, ''), '-') AS resi, m.id AS mid, m.mp_order_id, m.shop_id,
+            EXISTS (SELECT 1 FROM activity_log a
+                     WHERE a.status = 'success' AND a.event_type IN ('ORDER_RESI','ORDER_SHIP','ORDER_LABEL')
+                       AND a.metadata->>'orderid' = o.orderid) AS app_atur
+       FROM orders o JOIN marketplace_orders m ON m.internal_order_id = o.orderid
+      WHERE o.channel = 'Shopee'
+        AND COALESCE(o.wmsstatus, '') NOT IN ('Dikirim', 'Selesai', 'Batal')
+        AND m.created_at > now() - interval '72 hours'
+      ORDER BY o.orderid LIMIT 200`
+  );
+  const byShop = {};
+  for (const r of rows) (byShop[r.shop_id] = byShop[r.shop_id] || []).push(r);
+  let dikirim = 0, batal = 0;
+  const hasil = [];
+  for (const shopId of Object.keys(byShop)) {
+    const group = byShop[shopId];
+    for (let i = 0; i < group.length; i += 50) {
+      const batch = group.slice(i, i + 50);
+      let details = [];
+      try { details = await fetchDetail(shopId, batch.map((r) => r.mp_order_id)); }
+      catch (e) { console.log(`  [STATUS] detail gagal shop=${shopId}: ${e.message}`); continue; }
+      const bySn = {};
+      for (const d of details || []) if (d && d.order_sn) bySn[d.order_sn] = d;
+      for (const r of batch) {
+        const d = bySn[r.mp_order_id];
+        if (!d) continue;
+        const st = String(d.order_status || "").toUpperCase();
+        await db.query("UPDATE marketplace_orders SET order_status = $1 WHERE id = $2 AND order_status IS DISTINCT FROM $1", [st, r.mid]);
+        const k = keputusanStatus(st, r.wmsstatus, r.app_atur);
+        try {
+          if (k === "dikirim" || k === "cek_resi") {
+            let resi = r.resi !== "-" ? r.resi : "";
+            let kurir = "";
+            if (!resi) {
+              const x = await fetchResi(String(shopId), String(r.mp_order_id), {});
+              if (x && x.ok && x.tracking_number) { resi = x.tracking_number; kurir = x.carrier || ""; }
+            }
+            if (k === "cek_resi" && !resi) continue;
+            await db.query(
+              `UPDATE orders SET wmsstatus = 'Dikirim', resi = COALESCE(NULLIF($1, ''), resi),
+                      courier = COALESCE(NULLIF($2, ''), courier), shipped_at = COALESCE(shipped_at, now()),
+                      shipped_by = COALESCE(NULLIF(shipped_by, ''), $3)
+                WHERE orderid = $4 AND COALESCE(wmsstatus, '') NOT IN ('Dikirim', 'Selesai', 'Batal')`,
+              [resi, kurir, k === "dikirim" ? "Dikirim lewat Shopee (luar aplikasi)" : "Diproses di Shopee (luar aplikasi)", r.orderid]
+            );
+            dikirim++;
+            hasil.push({ orderid: r.orderid, status: st, dari: r.wmsstatus, ke: "Dikirim" });
+          } else if (k === "batal") {
+            batal++;
+            if (["Baru", "Diambil"].includes(r.wmsstatus) && (opts.kembalikanStok || kembalikanStokBatal)) {
+              // Barang belum dipick/dikemas -> stok dikembalikan otomatis + gudang Batal.
+              const kb = await (opts.kembalikanStok || kembalikanStokBatal)(db, r);
+              hasil.push({ orderid: r.orderid, status: st, dari: r.wmsstatus, ke: "Batal", stok_kembali: kb.produk });
+              console.log(`  [STATUS] ${r.orderid} (${r.mp_order_id}) ${st} -> Batal, stok dikembalikan (${kb.produk.length} produk)`);
+            } else {
+              hasil.push({ orderid: r.orderid, status: st, dari: r.wmsstatus, perlu_tindakan: "dibatalkan di Shopee, barang sudah dipick/dikemas: kembalikan ke rak lalu batalkan" });
+              console.log(`  [STATUS] ${r.orderid} (${r.mp_order_id}) ${st} di Shopee -> PERLU DICEK (sudah ${r.wmsstatus})`);
+            }
+          }
+        } catch (e) {
+          console.log(`  [STATUS] ${r.orderid}: ${e.message}`);
+        }
+      }
+    }
+  }
+  if (hasil.length) {
+    try {
+      await db.query(
+        `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, metadata)
+         VALUES ('ORDER_STATUS_SYNC','IN','shopee','success','system','cron',$1)`,
+        [JSON.stringify({ dicek: rows.length, dikirim, batal, orders: hasil })]
+      );
+    } catch (e) { console.error("activity_log status sync gagal:", e.message); }
+  }
+  console.log(`shopee-import: sinkron status dicek=${rows.length} keluar_gudang=${dikirim} batal_perlu_cek=${batal}`);
+  return { dicek: rows.length, dikirim, batal, hasil };
+}
+
+// Kembalikan stok pesanan Shopee yang dibatalkan sebelum barang diambil.
+// Idempoten: dilewati bila sudah ada mutasi "Batal Shopee: <sn>".
+export async function kembalikanStokBatal(db, r) {
+  const client = db.connect ? await db.connect() : db;
+  const produk = [];
+  try {
+    await client.query("BEGIN");
+    const { rows: sudah } = await client.query(
+      "SELECT 1 FROM stock_mutations WHERE source LIKE $1 LIMIT 1", ["Batal Shopee: " + r.mp_order_id + "%"]
+    );
+    if (!sudah.length) {
+      const { rows: keluar } = await client.query(
+        `SELECT product_id, SUM(quantity) AS qty FROM stock_mutations
+          WHERE type = 'OUT' AND source = $1 GROUP BY product_id ORDER BY product_id`, ["Shopee: " + r.mp_order_id]
+      );
+      for (const k of keluar) {
+        const { rows: p } = await client.query("SELECT id, name, stock FROM products WHERE id = $1 FOR UPDATE", [k.product_id]);
+        if (!p.length) continue;
+        const before = Number(p[0].stock) || 0, qty = Number(k.qty) || 0;
+        await client.query("UPDATE products SET stock = stock + $1 WHERE id = $2", [qty, k.product_id]);
+        await client.query(
+          `INSERT INTO stock_mutations (product_id, product_name, type, quantity, qty_before, qty_after, source, shopee_account, sync_status)
+           VALUES ($1,$2,'IN',$3,$4,$5,$6,'toko_1','synced')`,
+          [k.product_id, p[0].name, qty, before, before + qty, `Batal Shopee: ${r.mp_order_id} (${r.orderid})`]
+        );
+        produk.push(Number(k.product_id));
+      }
+    }
+    await client.query("UPDATE orders SET wmsstatus = 'Batal', paystatus = 'Batal' WHERE orderid = $1 AND COALESCE(wmsstatus,'') IN ('Baru','Diambil')", [r.orderid]);
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    if (client !== db && client.release) client.release();
+  }
+  if (produk.length) {
+    try { await syncProductsStock(produk); } catch (e) { console.error("kirim stok batal gagal:", e.message); }
+  }
+  return { produk };
+}
 // Jalankan hanya bila dipanggil langsung (bukan saat di-import oleh test).
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().then(() => pool.end()).catch((e) => { console.error("worker error:", e.message); process.exit(1); });
+  main()
+    .then(async () => {
+      if (!DRY_RUN && process.env.SKIP_RESI_SYNC !== "1") {
+        try { await syncResiDariShopee(pool); } catch (e) { console.error("tarik resi gagal:", e.message); }
+      }
+      if (!DRY_RUN) {
+        try { await sinkronStatusAntrean(pool); } catch (e) { console.error("sinkron status gagal:", e.message); }
+      }
+    })
+    .then(() => pool.end())
+    .catch((e) => { console.error("worker error:", e.message); process.exit(1); });
 }
