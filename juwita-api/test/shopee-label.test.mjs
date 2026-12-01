@@ -258,3 +258,23 @@ test("resi otomatis: kurir biasa tetap diatur", async () => {
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.tracking_number, "JP0001");
 });
+test("kode pickup: get_tracking_number dengan pickup_code, hanya baca", async () => {
+  const { getShopeePickupCode } = await import("../src/shopee.js");
+  const f = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("logistics/get_tracking_number")) {
+      calls.push({ path: "logistics/get_tracking_number", query: Object.fromEntries(u.searchParams) });
+      return json({ response: { tracking_number: "", pickup_code: "4WEQ" } });
+    }
+    return f(url, opts);
+  };
+  try {
+    const r = await getShopeePickupCode("724153261", "SN1");
+    assert.equal(r.ok, true);
+    assert.equal(r.pickup_code, "4WEQ");
+    const c = calls.find((x) => x.path === "logistics/get_tracking_number");
+    assert.equal(c.query.response_optional_fields, "pickup_code");
+    assert.equal(did("logistics/ship_order"), false);
+  } finally { globalThis.fetch = f; }
+});

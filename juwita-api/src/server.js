@@ -17,7 +17,7 @@ import {
   SHOPEE_ACTION_MENUS,
   GENERAL_MENUS,
 } from "./permissions.js";
-import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel, getShopeeResi } from "./shopee.js";
+import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel, getShopeeResi, getShopeePickupCode } from "./shopee.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { externalizeProductPhoto } from "./product-photo.js";
@@ -1643,6 +1643,26 @@ async function handleShopeeResi(req, res, orderId) {
   }
 }
 
+// --- Kode pickup Shopee untuk Label Isi (hanya baca) ---
+async function handleShopeePickupCode(req, res, orderId) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT o.shop_id, m.mp_order_id FROM orders o
+       LEFT JOIN marketplace_orders m ON m.platform = 'shopee' AND m.internal_order_id = o.orderid
+       WHERE o.orderid = $1 AND lower(o.channel) = 'shopee' LIMIT 1`,
+      [orderId]
+    );
+    const o = rows[0];
+    if (!o || !o.shop_id || !o.mp_order_id) return sendJson(res, 200, { data: { pickup_code: "" } });
+    const r = await getShopeePickupCode(String(o.shop_id), String(o.mp_order_id));
+    if (!r.ok) return sendJson(res, 200, { data: { pickup_code: "", error: r.error || "gagal" } });
+    return sendJson(res, 200, { data: { pickup_code: r.pickup_code, order_sn: String(o.mp_order_id) } });
+  } catch (err) {
+    console.error("kode pickup Shopee gagal:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  }
+}
+
 async function handleShopeeLabel(req, res, orderId) {
   const u = new URL(req.url, "http://localhost");
   const wantArrange = u.searchParams.get("arrange") === "1";
@@ -2693,6 +2713,12 @@ const server = http.createServer(async (req, res) => {
     if (!user) return;
     if (!checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
     return handleShopeeResi(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/shopee-resi".length)));
+  }
+  if (req.method === "GET" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-pickup-code")) {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
+    return handleShopeePickupCode(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/shopee-pickup-code".length)));
   }
   if (req.method === "GET" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-label")) {
     const user = await requireAuth(req, res);

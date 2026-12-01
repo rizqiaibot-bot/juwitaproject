@@ -1481,6 +1481,22 @@ export async function getShopeeResi(shopId, orderSn, opts = {}) {
   return r;
 }
 
+// Kode pickup Shopee (mis. "4WEQ", tampil di samping No. Pesanan di Seller Centre;
+// dipakai kurir instan saat ambil paket). Hanya membaca: get_tracking_number
+// dengan response_optional_fields=pickup_code. Kosong bila Shopee tidak memberi.
+export async function getShopeePickupCode(shopId, orderSn) {
+  if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error };
+  const out = await shopRequest(sc.acc, sc.ctx, "GET", "/api/v2/logistics/get_tracking_number", {
+    query: { order_sn: String(orderSn), response_optional_fields: "pickup_code" },
+  });
+  const err = apiError(out);
+  if (err) return { ok: false, ...err };
+  const r = out.json.response || {};
+  return { ok: true, pickup_code: String(r.pickup_code || ""), tracking_number: String(r.tracking_number || "") };
+}
+
 // Ambil label resi resmi (PDF) untuk satu pesanan Shopee.
 // opts.arrange=true: bila pengiriman belum diatur, atur dulu (ship_order) lalu
 // tunggu resi terbit. Mengembalikan { ok, pdf, tracking_number, carrier, arranged }.
