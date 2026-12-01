@@ -125,32 +125,38 @@ function readRawBody(req, maxBytes) {
 
 const PUSH_IMPORT_STATUSES = new Set(["READY_TO_SHIP"]);
 
+// Isi push TIDAK dipercaya: push hanya "petunjuk" nomor pesanan. Data pesanan
+// selalu diambil ulang dari API Shopee (pull --order-sn, bertanda tangan
+// partner) sebelum diimpor. Jadi push palsu paling jauh memicu satu kali
+// pengecekan pesanan toko Juwita sendiri. Tanda tangan push Shopee memakai
+// "Live Push Partner Key" (konsol Shopee) -> isi SHOPEE_PUSH_KEY bila ada;
+// cocok/tidak hanya dicatat.
+const PUSH_HINT_MAX_PER_MIN = 120;
+let pushHintWindow = { start: 0, n: 0 };
+
 async function handleShopeePush(req, res) {
   const raw = await readRawBody(req, 256 * 1024);
   if (raw == null) return sendJson(res, 413, { error: "too_large" });
-  if (!verifyPushSignature(pushCallbackUrl(), raw, req.headers["authorization"], pushPartnerKeys())) {
-    // Jawab 200 tetapi TIDAK diproses: Shopee menguji alamat callback dan
-    // menolak bila jawabannya bukan 2xx. Isi tanpa tanda tangan valid diabaikan.
-    const auth = String(req.headers["authorization"] || "");
-    console.warn(`shopee-push: tanda tangan tidak cocok, diabaikan (auth len=${auth.length}, body=${raw.slice(0, 300).replace(/\s+/g, " ")})`);
-    return sendJson(res, 200, {});
-  }
-  // Jawab Shopee secepatnya; proses di belakang.
+  const keys = [process.env.SHOPEE_PUSH_KEY, ...pushPartnerKeys()].filter(Boolean);
+  const verified = verifyPushSignature(pushCallbackUrl(), raw, req.headers["authorization"], keys);
+  // Jawab Shopee secepatnya (uji alamat callback butuh 2xx); proses di belakang.
   sendJson(res, 200, {});
   let body = null;
   try { body = raw ? JSON.parse(raw) : null; } catch { body = null; }
   const p = parseOrderPush(body);
-  if (!p || !pushShopIds().has(p.shopId)) return;
-  const willImport = PUSH_IMPORT_STATUSES.has(p.status) && process.env.SHOPEE_PUSH_IMPORT !== "0";
-  console.log(`shopee-push: ${p.shopId} ${p.orderSn} ${p.status}${willImport ? " -> impor" : ""}`);
+  if (!p || !pushShopIds().has(p.shopId) || !/^[A-Za-z0-9]{6,32}$/.test(p.orderSn)) return;
+  const now = Date.now();
+  if (now - pushHintWindow.start > 60000) pushHintWindow = { start: now, n: 0 };
+  const overLimit = ++pushHintWindow.n > PUSH_HINT_MAX_PER_MIN;
+  const willImport = PUSH_IMPORT_STATUSES.has(p.status) && process.env.SHOPEE_PUSH_IMPORT !== "0" && !overLimit;
+  console.log(`shopee-push: ${p.shopId} ${p.orderSn} ${p.status}${verified ? "" : " (ttd tidak terverifikasi)"}${willImport ? " -> impor" : ""}${overLimit ? " (batas per menit)" : ""}`);
   pool.query(
     `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, duration_ms, metadata)
      VALUES ('ORDER_PUSH','IN','shopee','success','system','shopee_push',0,$1)`,
-    [JSON.stringify({ shop_id: p.shopId, order_sn: p.orderSn, status: p.status, import: willImport })]
+    [JSON.stringify({ shop_id: p.shopId, order_sn: p.orderSn, status: p.status, import: willImport, verified })]
   ).catch((e) => console.error("shopee-push: activity_log gagal:", e.message));
   if (willImport) shopeePushRunner.add(p.shopId, p.orderSn);
 }
-
 // --- Baca body JSON dengan batas ukuran ---
 function readJsonBody(req, maxBytes) {
   return new Promise((resolve) => {
