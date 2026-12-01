@@ -21,3 +21,15 @@ test("kurir instan dikenali (driver dipanggil saat mulai packing)", () => {
     assert.equal(isInstantCarrier(k), false, String(k));
   }
 });
+
+test("pesanan yang sudah diatur di Seller Centre: impor bila dibuat setelah go-live", () => {
+  const golive = 1796068800; // 1 Des 2026 03.00 WIB
+  for (const st of ["PROCESSED", "SHIPPED", "TO_CONFIRM_RECEIVE", "COMPLETED", "RETRY_SHIP"]) {
+    assert.equal(shouldImportShopeeStatus(st, golive + 60, golive), true, st + " setelah go-live");
+    assert.equal(shouldImportShopeeStatus(st, golive - 60, golive), false, st + " sebelum go-live (sudah di iPOS)");
+  }
+  for (const st of ["CANCELLED", "UNPAID", "IN_CANCEL", ""]) {
+    assert.equal(shouldImportShopeeStatus(st, golive + 60, golive), false, String(st));
+  }
+  assert.equal(shouldImportShopeeStatus("READY_TO_SHIP", golive - 9999, golive), true);
+});
