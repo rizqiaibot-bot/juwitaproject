@@ -8767,14 +8767,44 @@
             try {
                 const res = await apiFetch("/api/orders/catatan-pembeli");
                 if (res.ok && res.data && Array.isArray(res.data.data)) {
-                    const m = {};
-                    res.data.data.forEach(r => { if (r.orderid && r.catatan) m[r.orderid] = r.catatan; });
+                    const m = {}, b = {};
+                    res.data.data.forEach(r => {
+                        if (r.orderid && r.catatan) m[r.orderid] = r.catatan;
+                        if (r.orderid && Number(r.batas_kirim) > 0) b[r.orderid] = Number(r.batas_kirim) * 1000;
+                    });
                     pqCatatan = m;
+                    pqBatas = b;
                     const pg = document.getElementById("page-proses-pesanan");
                     if (pg && pg.classList.contains("active")) renderProsesPesanan();
                 }
             } catch (e) { }
         }
+        // Batas waktu kirim Shopee (ship_by_date) -> hitung mundur seperti Seller Centre (permintaan Dika 1 Des 21.28).
+        let pqBatas = {};
+        function pqBatasTeks(ms) {
+            const sisa = ms - Date.now();
+            const m = Math.floor(Math.abs(sisa) / 60000);
+            const h = Math.floor(m / 1440), j = Math.floor((m % 1440) / 60), mn = m % 60;
+            const t = (h ? h + " hari " : "") + (h || j ? j + " jam " : "") + mn + " menit";
+            if (sisa < 0) return { t: "Lewat batas kirim " + t, g: "background:#7f1d1d;color:#fff;" };
+            const g = sisa < 2 * 3600000 ? "background:#dc2626;color:#fff;"
+                : sisa < 6 * 3600000 ? "background:#fee2e2;color:#b91c1c;border:1px solid #dc2626;"
+                : "background:#f1f5f9;color:#334155;";
+            return { t: "Atur pickup dalam " + t, g };
+        }
+        function pqBatasBadge(o) {
+            const ms = pqBatas[o.orderId];
+            if (!ms || !isShopeeOrder(o)) return "";
+            const x = pqBatasTeks(ms);
+            return `<span class="pq-badge pq-batas" data-batas="${ms}" style="${x.g}font-weight:800;"><i class="fas fa-stopwatch"></i> <span>${escHtml(x.t)}</span></span>`;
+        }
+        setInterval(() => {
+            document.querySelectorAll("#page-proses-pesanan .pq-batas").forEach(el => {
+                const x = pqBatasTeks(Number(el.dataset.batas));
+                el.setAttribute("style", x.g + "font-weight:800;");
+                el.lastElementChild.textContent = x.t;
+            });
+        }, 30000);
         function pqCatatanHtml(o) {
             const c = pqCatatan[o.orderId];
             if (!c) return "";
@@ -8819,7 +8849,7 @@
                 <div style="min-width:0;">
                     <div class="pq-id">${escHtml(o.orderId)} ${renderChannelBadge(o.channel)}</div>
                     <div class="pq-sub">${escHtml(o.customer || "-")} &middot; ${fmtOrderDate(o) || ""} &middot; ${items.length} barang, ${qty} pcs</div>
-                    <div style="margin-top:4px;">${pqKurirBadge(o)}</div>
+                    <div style="margin-top:4px;">${pqKurirBadge(o)} ${pqBatasBadge(o)}</div>
                     ${pqCatatanHtml(o)}
                 </div>
                 <div class="pq-head-r">${extra || ""}</div>

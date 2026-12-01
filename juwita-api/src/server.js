@@ -2724,10 +2724,13 @@ const server = http.createServer(async (req, res) => {
     if (!checkMenuAccess(user, "gudang") && !checkMenuAccess(user, "penjualan")) return sendJson(res, 403, { error: "forbidden" });
     try {
       const { rows } = await pool.query(
-        `SELECT internal_order_id AS orderid, raw_payload->>'message_to_seller' AS catatan
+        // + batas_kirim (ship_by_date, detik epoch) untuk hitung mundur "Atur pickup dalam ..." (permintaan Dika 1 Des 21.28).
+        `SELECT internal_order_id AS orderid, raw_payload->>'message_to_seller' AS catatan,
+                NULLIF(raw_payload->>'ship_by_date', '')::bigint AS batas_kirim
            FROM marketplace_orders
           WHERE internal_order_id IS NOT NULL
-            AND COALESCE(raw_payload->>'message_to_seller', '') <> ''
+            AND (COALESCE(raw_payload->>'message_to_seller', '') <> ''
+                 OR COALESCE(raw_payload->>'ship_by_date', '') ~ '^[1-9][0-9]*$')
             AND created_at > now() - interval '14 days'`
       );
       return sendJson(res, 200, { data: rows });
