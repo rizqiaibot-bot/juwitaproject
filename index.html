@@ -2301,7 +2301,7 @@
             body.pos-mode .main-container:not(:has(#page-pos)), body.pos-mode .footer-info { display: none; }
             body.pos-mode .product-card { padding: 8px; gap: 5px; }
             body.pos-mode .product-card:hover { transform: none; }
-            body.pos-mode .product-img { max-height: 170px; }
+            body.pos-mode .product-img { max-height: none; } /* kotak penuh selebar kartu (permintaan Abi 2 Des 06.04, contoh POS Tasaji) */
             body.pos-mode .cart-section {
                 position: static; top: auto; max-height: none; height: 100%; min-height: 0;
                 overflow: hidden; padding: 14px 16px; gap: 8px;
@@ -2318,7 +2318,7 @@
             /* Keranjang lebih besar & mudah dibaca (permintaan Abi 2 Des 05.54) */
             body.pos-mode .cart-header h3 { font-size: 1.1rem; }
             body.pos-mode .cart-items { gap: 8px; }
-            body.pos-mode .cart-item { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto auto; column-gap: 12px; row-gap: 6px; align-items: center; padding: 10px 12px; }
+            body.pos-mode .cart-item { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto auto; column-gap: 14px; row-gap: 6px; align-items: center; padding: 10px 12px; }
             body.pos-mode .cart-item > .cart-item-thumb { grid-row: 1 / 3; }
             body.pos-mode .cart-item > .cart-item-details { display: contents; }
             body.pos-mode .cart-item-details > .cart-item-name { grid-column: 2 / -1; grid-row: 1; }
@@ -2327,7 +2327,7 @@
             body.pos-mode .cart-item > .cart-item-actions { grid-column: 3; grid-row: 2; }
             body.pos-mode .cart-item > .cart-item-total { grid-column: 4; grid-row: 2; }
             @media (max-height: 820px) { body.pos-mode #cartSummaryBar { display: none !important; } }
-            body.pos-mode .cart-item-thumb { width: 58px; height: 58px; font-size: 1.3rem; }
+            body.pos-mode .cart-item-thumb { width: 76px; height: 76px; font-size: 1.6rem; border-radius: 10px; }
             body.pos-mode .cart-item-name { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             body.pos-mode .cart-item-price { font-size: 0.82rem; }
             body.pos-mode .cart-qty-btn { width: 30px; height: 30px; font-size: 1rem; }
