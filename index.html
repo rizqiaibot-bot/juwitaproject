@@ -2292,13 +2292,13 @@
             body.pos-mode .product-section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
             body.pos-mode #productGrid {
                 flex: 1; min-height: 0; overflow-y: auto; align-content: start;
-                grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; padding: 4px 4px 8px 2px;
+                grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 4px 4px 8px 2px; /* 5 jejer (permintaan 1 Des) */
             }
             body.pos-mode #productGrid { grid-auto-rows: max-content; }
             body.pos-mode .main-container:not(:has(#page-pos)), body.pos-mode .footer-info { display: none; }
             body.pos-mode .product-card { padding: 8px; gap: 5px; }
             body.pos-mode .product-card:hover { transform: none; }
-            body.pos-mode .product-img { height: 64px; }
+            body.pos-mode .product-img { height: 96px; }
             body.pos-mode .cart-section {
                 position: static; top: auto; max-height: none; height: 100%; min-height: 0;
                 overflow: hidden; padding: 14px 16px; gap: 8px;
