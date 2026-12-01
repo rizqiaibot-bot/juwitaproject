@@ -10761,6 +10761,8 @@
             const o = getOrder(orderId);
             if (!o) return;
             const pickup = await ambilKodePickup(o);
+            if (isShopeeOrder(o) && !pqCatatan[o.orderId]) { pqCatatanAt = 0; await pqMuatCatatan(); }
+            const catatan = pqCatatan[o.orderId] || "";
             const items = orderItemsOf(o);
             const totalQty = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
             const isi = items.length
@@ -10783,6 +10785,7 @@
                                 <div><div class="k">Pengirim</div><b>${escHtml(JUWITA_TOKO.nama)}</b><br>${escHtml(JUWITA_TOKO.alamat)}<br>Telp ${escHtml(JUWITA_TOKO.telp)}</div>
                             </div>
                             <div class="meta"><span><span class="k">${escHtml(o.channel)}</span> ${resi ? escHtml(o.orderId) : ''}</span><span>${fmtOrderDate(o)}</span></div>
+                            ${catatan ? `<div class="cat"><span class="k">Catatan pembeli</span><div>${escHtml(catatan)}</div></div>` : ''}
                             <div class="isi">
                                 <table><tr><th class="c">#</th><th>Isi paket (${items.length} item, ${totalQty} pcs)</th><th class="r">Qty</th></tr>${isi}</table>
                             </div>
@@ -10807,6 +10810,7 @@
                         .lbl .two>div+div{border-left:1px solid #000;}
                         .lbl .pen{font-size:16px;font-weight:700;word-break:break-word;}
                         .lbl .meta{display:flex;justify-content:space-between;font-size:10px;}
+                        .lbl .cat{font-size:14px;font-weight:700;background:#eee;word-break:break-word;}
                         .lbl .isi{flex:1;overflow:hidden;padding:2px 4px;}
                         .lbl table{margin:0;} .lbl th,.lbl td{padding:3px 4px;font-size:11px;border-bottom:1px solid #bbb;}
                         .lbl th{background:#fff;border-bottom:1.5px solid #000;}
