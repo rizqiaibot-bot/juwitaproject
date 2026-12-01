@@ -8463,7 +8463,55 @@
                 .filter(o => !q || String(o.orderId).toLowerCase().includes(q)
                     || String(o.customer || "").toLowerCase().includes(q)
                     || String(o.resi || "").toLowerCase().includes(q))
-                .sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))); // terlama dulu
+                // Prioritas kurir dulu (Instant Prioritas > Instant > Sameday > lainnya), lalu terlama dulu.
+                .sort((a, b) => (pqKurirRank(a) - pqKurirRank(b)) || String(a.date || "").localeCompare(String(b.date || "")));
+        }
+
+        // Prioritas kurir Shopee (permintaan Dika 1 Des): instan didahulukan.
+        function pqKurirRank(o) {
+            const k = String((o && o.courier) || "").toLowerCase();
+            if (!isShopeeOrder(o)) return 4;
+            if (/prioritas/.test(k)) return 0;
+            if (/instant|instan|gosend|go-send|grab/.test(k)) return 1;
+            if (/same ?day/.test(k)) return 2;
+            return 3;
+        }
+        function pqKurirBadge(o) {
+            if (!isShopeeOrder(o)) return "";
+            const k = String(o.courier || "").trim();
+            const r = pqKurirRank(o);
+            const gaya = [
+                "background:#dc2626;color:#fff;",          // Instant Prioritas
+                "background:#f97316;color:#fff;",          // Instant
+                "background:#eab308;color:#1f2937;",       // Sameday
+                "background:#e2e8f0;color:#334155;"        // Reguler / lainnya
+            ][Math.min(r, 3)];
+            const label = (!k || k === "-" || k === "Shopee") ? "Kurir belum diketahui" : k;
+            const ikon = r === 0 ? "fa-bolt" : r === 1 ? "fa-motorcycle" : r === 2 ? "fa-clock" : "fa-truck";
+            return `<span class="pq-badge" style="${gaya}font-weight:800;"><i class="fas ${ikon}"></i> ${escHtml(label)}</span>`;
+        }
+
+        // Catatan pembeli Shopee (message_to_seller), dimuat ulang paling cepat tiap 60 detik.
+        let pqCatatan = {};
+        let pqCatatanAt = 0;
+        async function pqMuatCatatan() {
+            if (Date.now() - pqCatatanAt < 60000) return;
+            pqCatatanAt = Date.now();
+            try {
+                const res = await apiFetch("/api/orders/catatan-pembeli");
+                if (res.ok && res.data && Array.isArray(res.data.data)) {
+                    const m = {};
+                    res.data.data.forEach(r => { if (r.orderid && r.catatan) m[r.orderid] = r.catatan; });
+                    pqCatatan = m;
+                    const pg = document.getElementById("page-proses-pesanan");
+                    if (pg && pg.classList.contains("active")) renderProsesPesanan();
+                }
+            } catch (e) { }
+        }
+        function pqCatatanHtml(o) {
+            const c = pqCatatan[o.orderId];
+            if (!c) return "";
+            return `<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:0.8rem;font-weight:700;"><i class="fas fa-comment-dots"></i> Catatan pembeli: ${escHtml(c)}</div>`;
         }
 
         function pqItemProduct(i) {
@@ -8504,6 +8552,8 @@
                 <div style="min-width:0;">
                     <div class="pq-id">${escHtml(o.orderId)} ${renderChannelBadge(o.channel)}</div>
                     <div class="pq-sub">${escHtml(o.customer || "-")} &middot; ${fmtOrderDate(o) || ""} &middot; ${items.length} barang, ${qty} pcs</div>
+                    <div style="margin-top:4px;">${pqKurirBadge(o)}</div>
+                    ${pqCatatanHtml(o)}
                 </div>
                 <div class="pq-head-r">${extra || ""}</div>
             </div>`;
@@ -8625,6 +8675,7 @@
             if (!el) return;
             const fn = { antrean: pqRenderAntrean, ambil: pqRenderAmbil, packing: pqRenderPacking, serah: pqRenderSerah }[pqTab];
             el.innerHTML = fn(pqOrdersFor(pqTab));
+            pqMuatCatatan();
         }
 
         // Jalankan satu aksi gudang lewat server (urutan tahap dijaga server).

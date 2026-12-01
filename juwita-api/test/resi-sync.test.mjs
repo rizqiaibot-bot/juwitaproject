@@ -59,3 +59,11 @@ test("SHOPEE_RESI_SYNC=0 mematikan", async () => {
     assert.equal(r.disabled, true);
   } finally { delete process.env.SHOPEE_RESI_SYNC; }
 });
+
+test("belum ada resi tapi kurir diketahui -> kurir diisi (prioritas gudang)", async () => {
+  const db = fakeDb([{ orderid: "ORD-5", wmsstatus: "Baru", mp_order_id: "SN5", shop_id: "724153261", app_atur: false }]);
+  const r = await syncResiDariShopee(db, { getResi: async () => ({ ok: false, error: "belum_diatur", carrier: "SPX Instant Prioritas" }) });
+  assert.equal(r.resi, 0);
+  const upd = db.calls.find((c) => c.sql.includes("UPDATE orders SET courier"));
+  assert.deepEqual(upd.params, ["SPX Instant Prioritas", "ORD-5"]);
+});

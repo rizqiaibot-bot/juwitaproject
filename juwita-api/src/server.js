@@ -2668,6 +2668,25 @@ const server = http.createServer(async (req, res) => {
     }
     return handleAttendanceRekap(req, res);
   }
+  // Catatan pembeli Shopee (message_to_seller) untuk ditampilkan di Proses Pesanan (permintaan Dika 1 Des).
+  if (req.method === "GET" && pathname === "/api/orders/catatan-pembeli") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "gudang") && !checkMenuAccess(user, "penjualan")) return sendJson(res, 403, { error: "forbidden" });
+    try {
+      const { rows } = await pool.query(
+        `SELECT internal_order_id AS orderid, raw_payload->>'message_to_seller' AS catatan
+           FROM marketplace_orders
+          WHERE internal_order_id IS NOT NULL
+            AND COALESCE(raw_payload->>'message_to_seller', '') <> ''
+            AND created_at > now() - interval '14 days'`
+      );
+      return sendJson(res, 200, { data: rows });
+    } catch (err) {
+      console.error("catatan pembeli gagal:", err.message);
+      return sendJson(res, 500, { error: "internal_error" });
+    }
+  }
   if (req.method === "POST" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-resi")) {
     const user = await requireAuth(req, res);
     if (!user) return;

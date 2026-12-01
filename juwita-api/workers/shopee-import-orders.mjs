@@ -151,7 +151,7 @@ async function getOrderDetail(account, accessToken, orderSns) {
   const params = new URLSearchParams({
     partner_id: account.partner_id, timestamp: String(timestamp), sign,
     shop_id: account.shop_id, access_token: accessToken, order_sn_list: orderSns.join(","),
-    response_optional_fields: "buyer_user_name,total_amount,item_list,recipient_address",
+    response_optional_fields: "buyer_user_name,total_amount,item_list,recipient_address,shipping_carrier",
   });
   const res = await fetchWithRetry(`${SHOPEE_API_URL}${path}?${params}`, { method: "GET" });
   const body = await res.json();
@@ -383,9 +383,12 @@ export async function importOrder(row) {
     );
     if (lockedProducts.length !== productIds.length) throw new Error("produk tidak ditemukan saat import");
 
+    // Kurir asli dari Shopee (SPX Instant Prioritas, GoSend, Sameday, JNE Reguler, ...) agar
+    // gudang bisa mendahulukan pesanan instan (permintaan Dika 1 Des). Cadangan: 'Shopee'.
+    const kurir = String((payload && payload.shipping_carrier) || "").trim() || "Shopee";
     const orderId = await insertWithUniqueOrderId(client, todayStamp, (id) => client.query(
-      "INSERT INTO orders (orderid, date, channel, shop_id, customer, total, paystatus, wmsstatus, courier, resi, order_time) VALUES ($1,$2,'Shopee',$3,$4,$5,'Lunas','Baru','Shopee','-',$6)",
-      [id, dateStr, String(row.shop_id), customer, total, orderTime]
+      "INSERT INTO orders (orderid, date, channel, shop_id, customer, total, paystatus, wmsstatus, courier, resi, order_time) VALUES ($1,$2,'Shopee',$3,$4,$5,'Lunas','Baru',$7,'-',$6)",
+      [id, dateStr, String(row.shop_id), customer, total, orderTime, kurir]
     ));
 
     for (const m of mapped) {
@@ -577,6 +580,13 @@ export async function syncResiDariShopee(db = pool, opts = {}) {
   for (const r of rows) {
     try {
       const x = await fetchResi(String(r.shop_id), String(r.mp_order_id), {});
+      // Belum ada resi tapi kurir sudah diketahui -> isi kurir (untuk prioritas gudang).
+      if (x && x.carrier && (!x.ok || !x.tracking_number)) {
+        await db.query(
+          `UPDATE orders SET courier = $1 WHERE orderid = $2 AND COALESCE(NULLIF(courier, ''), 'Shopee') IN ('Shopee', '-')`,
+          [x.carrier, r.orderid]
+        );
+      }
       if (!x || !x.ok || !x.tracking_number) continue;
       const luar = !r.app_atur && ["Baru", "Diambil", "Dipick"].includes(r.wmsstatus);
       if (luar) {
