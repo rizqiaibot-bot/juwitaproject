@@ -21,6 +21,7 @@ import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncS
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { externalizeProductPhoto } from "./product-photo.js";
+import { aggregateCustomers } from "./customer-name.js";
 import { createPushRunner, pushCallbackUrl, pushPartnerKeys, pushShopIds, verifyPushSignature, parseOrderPush } from "./shopee-push.js";
 import { fetchMessages, submitPrompt, changesStatus, approveDeploy, cancelChanges, activity } from "./jffbot.js";
 
@@ -401,6 +402,27 @@ async function handlePlatformCuts(req, res) {
       });
     }
     console.error("platform-cuts query failed:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  }
+}
+
+// Daftar Pelanggan (menu Penjualan): diringkas dari orders (Batal dibuang).
+// Order Shopee memakai nama penerima di label (raw_payload.recipient_address.name).
+async function handleCustomersList(req, res) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT o.orderid, o.channel, o.customer, o.total,
+              COALESCE(to_char(o.order_time AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI'), left(o.date, 16)) AS ts,
+              m.raw_payload->'recipient_address'->>'name'  AS recipient_name,
+              m.raw_payload->'recipient_address'->>'phone' AS phone,
+              m.raw_payload->>'buyer_user_name'            AS buyer_username
+         FROM orders o
+         LEFT JOIN marketplace_orders m ON m.internal_order_id = o.orderid
+        WHERE COALESCE(o.paystatus, '') <> 'Batal' AND COALESCE(o.wmsstatus, '') <> 'Batal'`
+    );
+    return sendJson(res, 200, { data: aggregateCustomers(rows) });
+  } catch (err) {
+    console.error("customers list failed:", err.message);
     return sendJson(res, 500, { error: "internal_error" });
   }
 }
@@ -2647,6 +2669,12 @@ const server = http.createServer(async (req, res) => {
     if (!user) return;
     if (!checkMenuAccess(user, "pricing")) return sendJson(res, 403, { error: "forbidden" });
     return handlePlatformCutsPut(req, res);
+  }
+  if (req.method === "GET" && pathname === "/api/customers") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "penjualan")) return sendJson(res, 403, { error: "forbidden" });
+    return handleCustomersList(req, res);
   }
   if (req.method === "POST" && pathname === "/api/orders") {
     const user = await requireAuth(req, res);

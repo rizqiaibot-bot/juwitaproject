@@ -25,6 +25,7 @@ import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { orderDayStamp, insertWithUniqueOrderId, lockOrderDay } from "../src/order-id.js";
 import { syncProductsStockTunggu as syncProductsStock, getShopeeResi } from "../src/shopee.js";
+import { shopeeCustomerName } from "../src/customer-name.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL wajib di-set");
@@ -200,7 +201,7 @@ export async function prefetchMissingDetails(rows, allowRefresh) {
         if (!DRY_RUN) {
           await pool.query(
             "UPDATE marketplace_orders SET raw_payload=$1, customer_name=$2, total=$3, order_status=$4 WHERE id=$5",
-            [JSON.stringify(d), d.buyer_user_name || d.recipient_address?.name || null, Math.round(parseFloat(d.total_amount) || 0), d.order_status || r.order_status, r.id]
+            [JSON.stringify(d), shopeeCustomerName(d), Math.round(parseFloat(d.total_amount) || 0), d.order_status || r.order_status, r.id]
           );
         }
       }
@@ -332,7 +333,8 @@ export async function importOrder(row) {
   if (!mapped.length) return markFailedOrder(row, "tidak ada item yang terpetakan");
 
   const total = mapped.reduce((s, i) => s + i.subtotal, 0);
-  const customer = payload.buyer_user_name || payload.recipient_address?.name || "Marketplace Customer";
+  // Nama penerima di label Shopee (bukan username akun) - permintaan 1 Des.
+  const customer = shopeeCustomerName(payload);
   const now = new Date();
   const todayStamp = orderDayStamp(now);
   const dateStr = now.toISOString().slice(0, 16).replace("T", " ");

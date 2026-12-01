@@ -2439,11 +2439,15 @@
             <div class="page-header">
                 <div>
                     <h1>Daftar Pelanggan</h1>
-                    <div class="page-header-desc">Kelola data pelanggan tetap dan riwayat pembelian mereka</div>
+                    <div class="page-header-desc">Ringkasan pelanggan dari data penjualan. Order Shopee memakai nama penerima di label Shopee.</div>
                 </div>
-                <button class="checkout-btn" onclick="showToast('Fitur tambah pelanggan segera hadir')" style="width:auto;padding:10px 24px;"><i class="fas fa-plus"></i> Tambah Pelanggan</button>
             </div>
-            <div class="table-wrapper"><table><thead><tr><th>NAMA</th><th>KONTAK</th><th>TOTAL BELANJA</th><th>TRANSAKSI</th><th>TERAKHIR BELANJA</th><th>STATUS</th></tr></thead><tbody><tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">Fitur dalam pengembangan ⚡</td></tr></tbody></table></div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+                <input type="text" id="pelangganCari" class="form-control" style="max-width:320px;" placeholder="Cari nama / username / kontak..." oninput="renderDaftarPelanggan()" />
+                <button class="btn-secondary" onclick="muatDaftarPelanggan()"><i class="fas fa-sync-alt"></i> Muat ulang</button>
+                <small id="pelangganInfo" style="color:var(--text-muted);"></small>
+            </div>
+            <div class="table-wrapper"><table><thead><tr><th>NAMA</th><th>KONTAK</th><th>CHANNEL</th><th>TOTAL BELANJA</th><th>TRANSAKSI</th><th>TERAKHIR BELANJA</th></tr></thead><tbody id="pelangganTableBody"><tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat...</td></tr></tbody></table></div>
         </div>
 
         <!-- ===== HALAMAN REKAP PENJUALAN ===== -->
@@ -6502,6 +6506,44 @@
             });
             penjualanPage = 1;
             renderPenjualanPage();
+        }
+
+        // ============================================================
+        // DAFTAR PELANGGAN (menu Penjualan) - data dari GET /api/customers.
+        // Order Shopee: nama penerima di label Shopee; username Shopee jadi keterangan.
+        // ============================================================
+        let pelangganData = null;
+        async function muatDaftarPelanggan() {
+            const tbody = document.getElementById("pelangganTableBody");
+            if (!tbody) return;
+            if (!pelangganData) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> Memuat...</td></tr>';
+            const r = await apiFetch("/api/customers");
+            if (!r.ok || !r.data || !Array.isArray(r.data.data)) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--danger,#ef4444);">Gagal memuat daftar pelanggan' + (r.status === 403 ? ' (tidak punya akses menu Penjualan)' : '') + '</td></tr>';
+                return;
+            }
+            pelangganData = r.data.data;
+            renderDaftarPelanggan();
+        }
+        function renderDaftarPelanggan() {
+            const tbody = document.getElementById("pelangganTableBody");
+            if (!tbody || !pelangganData) return;
+            const q = ((document.getElementById("pelangganCari") || {}).value || "").trim().toLowerCase();
+            const rows = pelangganData.filter(c => !q || [c.nama, c.username, c.kontak].some(v => String(v || "").toLowerCase().includes(q)));
+            const info = document.getElementById("pelangganInfo");
+            if (info) info.textContent = `${rows.length} dari ${pelangganData.length} pelanggan`;
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada pelanggan</td></tr>';
+                return;
+            }
+            tbody.innerHTML = rows.map(c => `<tr>
+                    <td><strong${c.umum ? ' style="color:var(--text-muted);"' : ''}>${escHtml(c.nama)}</strong>${c.username ? `<br><small style="color:var(--text-muted);">Shopee: ${escHtml(c.username)}</small>` : ''}</td>
+                    <td>${c.kontak ? escHtml(c.kontak) : '<span style="color:var(--text-muted);">-</span>'}</td>
+                    <td>${c.channels.map(ch => renderChannelBadge(escHtml(ch))).join(' ')}</td>
+                    <td>Rp ${(Number(c.total) || 0).toLocaleString('id-ID')}</td>
+                    <td>${c.transaksi}</td>
+                    <td>${c.terakhir ? escHtml(c.terakhir) : '-'}</td>
+                </tr>`).join('');
         }
 
         function renderChannelBadge(channel) {
@@ -11717,6 +11759,7 @@
             if (pageId === "daftar-penjualan") ensureOrdersPolling();
             // Rekap Penjualan: muat otomatis saat halaman dibuka.
             if (pageId === "rekap-penjualan") setTimeout(() => renderRekapPenjualan(), 10);
+            if (pageId === "daftar-pelanggan") setTimeout(() => muatDaftarPelanggan(), 10);
             // JFFBOT: polling percakapan hanya saat halaman aktif.
             if (pageId === "jffbot") jffbotPollStart();
             else jffbotPollStop();
@@ -12459,6 +12502,8 @@
         window.resetProductForm = resetProductForm;
         window.publishProductToShopee = publishProductToShopee;
         window.renderRekapPenjualan = renderRekapPenjualan;
+        window.muatDaftarPelanggan = muatDaftarPelanggan;
+        window.renderDaftarPelanggan = renderDaftarPelanggan;
         window.rekapDetailPrev = rekapDetailPrev;
         window.rekapDetailNext = rekapDetailNext;
         window.penjualanPrev = penjualanPrev;
