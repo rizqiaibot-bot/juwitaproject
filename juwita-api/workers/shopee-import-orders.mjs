@@ -24,7 +24,7 @@
 import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { orderDayStamp, insertWithUniqueOrderId, lockOrderDay } from "../src/order-id.js";
-import { syncProductsStock } from "../src/shopee.js";
+import { syncProductsStock, getShopeeResi } from "../src/shopee.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL wajib di-set");
@@ -536,7 +536,84 @@ async function runImport() {
   return { imported, failed, ignored, skipped, would_import: wouldImport, stock_sync: stockSync };
 }
 
+// ============================================================
+// PENARIK RESI (meniru "heal-tracking" Tasaji OMS): pesanan Shopee di aplikasi
+// (<72 jam, belum Dikirim/Selesai/Batal) yang resinya masih kosong -> tanya
+// Shopee get_tracking_number (HANYA BACA: tidak mengatur pengiriman).
+//  - Resi ada -> salin ke orders.resi (+ kurir).
+//  - Resi ada TAPI pengiriman tidak diatur dari aplikasi (tidak ada ORDER_RESI/
+//    ORDER_SHIP/ORDER_LABEL sukses untuk pesanan ini) dan status gudang masih
+//    awal (Baru/Diambil/Dipick) -> pesanan sudah diproses langsung di Shopee:
+//    keluarkan dari antrean gudang (wmsstatus 'Dikirim', shipped_by penanda).
+//    Stok TIDAK dikembalikan (barang memang keluar).
+// Matikan: SHOPEE_RESI_SYNC=0.
+// ============================================================
+export async function syncResiDariShopee(db = pool, opts = {}) {
+  if (String(process.env.SHOPEE_RESI_SYNC || "1") === "0") return { checked: 0, resi: 0, keluar: 0, disabled: true };
+  const fetchResi = opts.getResi || getShopeeResi;
+  const { rows } = await db.query(
+    `SELECT o.orderid, o.wmsstatus, m.mp_order_id, m.shop_id,
+            EXISTS (SELECT 1 FROM activity_log a
+                     WHERE a.status = 'success' AND a.event_type IN ('ORDER_RESI','ORDER_SHIP','ORDER_LABEL')
+                       AND a.metadata->>'orderid' = o.orderid) AS app_atur
+       FROM orders o JOIN marketplace_orders m ON m.internal_order_id = o.orderid
+      WHERE o.channel = 'Shopee'
+        AND COALESCE(o.wmsstatus, '') NOT IN ('Dikirim', 'Selesai', 'Batal')
+        AND COALESCE(NULLIF(o.resi, ''), '-') = '-'
+        AND m.created_at > now() - interval '72 hours'
+      ORDER BY o.orderid
+      LIMIT $1`,
+    [Number(opts.limit) || 100]
+  );
+  let resi = 0, keluar = 0;
+  const hasil = [];
+  for (const r of rows) {
+    try {
+      const x = await fetchResi(String(r.shop_id), String(r.mp_order_id), {});
+      if (!x || !x.ok || !x.tracking_number) continue;
+      const luar = !r.app_atur && ["Baru", "Diambil", "Dipick"].includes(r.wmsstatus);
+      if (luar) {
+        await db.query(
+          `UPDATE orders SET resi = $1, courier = COALESCE(NULLIF($2, ''), courier), wmsstatus = 'Dikirim',
+                  shipped_at = now(), shipped_by = 'Diproses di Shopee (luar aplikasi)'
+            WHERE orderid = $3 AND COALESCE(wmsstatus, '') IN ('Baru', 'Diambil', 'Dipick')`,
+          [x.tracking_number, x.carrier || "", r.orderid]
+        );
+        keluar++;
+      } else {
+        await db.query(
+          `UPDATE orders SET resi = $1, courier = COALESCE(NULLIF($2, ''), courier)
+            WHERE orderid = $3 AND COALESCE(NULLIF(resi, ''), '-') = '-'`,
+          [x.tracking_number, x.carrier || "", r.orderid]
+        );
+      }
+      resi++;
+      hasil.push({ orderid: r.orderid, resi: x.tracking_number, keluar: luar });
+    } catch (e) {
+      console.log(`  [RESI] ${r.orderid}: ${e.message}`);
+    }
+  }
+  if (hasil.length) {
+    try {
+      await db.query(
+        `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, metadata)
+         VALUES ('ORDER_RESI_SYNC','IN','shopee','success','system','cron',$1)`,
+        [JSON.stringify({ checked: rows.length, resi, keluar, orders: hasil })]
+      );
+    } catch (e) { console.error("activity_log resi sync failed:", e.message); }
+  }
+  console.log(`shopee-import: tarik resi dicek=${rows.length} resi=${resi} keluar_gudang=${keluar}`);
+  return { checked: rows.length, resi, keluar, hasil };
+}
+
 // Jalankan hanya bila dipanggil langsung (bukan saat di-import oleh test).
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().then(() => pool.end()).catch((e) => { console.error("worker error:", e.message); process.exit(1); });
+  main()
+    .then(async () => {
+      if (!DRY_RUN) {
+        try { await syncResiDariShopee(pool); } catch (e) { console.error("tarik resi gagal:", e.message); }
+      }
+    })
+    .then(() => pool.end())
+    .catch((e) => { console.error("worker error:", e.message); process.exit(1); });
 }
