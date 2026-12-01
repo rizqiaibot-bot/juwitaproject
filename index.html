@@ -10712,37 +10712,84 @@
                     `);
         }
 
-        // Label paket internal (ukuran label kurir 100 x 150 mm). Untuk order Shopee,
-        // label resi resmi kurir (AWB) tetap dari Shopee; label ini untuk identitas paket & isi.
+        // Barcode Code 128-B sebagai SVG (tanpa pustaka luar). Huruf di luar ASCII 32-126 dibuang.
+        const CODE128_PAT = ["212222","222122","222221","121223","121322","131222","122213","122312","132212","221213","221312","231212","112232","122132","122231","113222","123122","123221","223211","221132","221231","213212","223112","312131","311222","321122","321221","312212","322112","322211","212123","212321","232121","111323","131123","131321","112313","132113","132311","211313","231113","231311","112133","112331","132131","113123","113321","133121","313121","211331","231131","213113","213311","213131","311123","311321","331121","312113","312311","332111","314111","221411","431111","111224","111422","121124","121421","141122","141221","112214","112412","122114","122411","142112","142211","241211","221114","413111","241112","134111","111242","121142","121241","114212","124112","124211","411212","421112","421211","212141","214121","412121","111143","111341","131141","114113","114311","411113","411311","113141","114131","311141","411131","211412","211214","211232","2331112"];
+        function code128Svg(text, heightPx) {
+            const t = String(text || "").replace(/[^\x20-\x7e]/g, "");
+            if (!t) return "";
+            const codes = [104];
+            for (const ch of t) codes.push(ch.charCodeAt(0) - 32);
+            let sum = 104;
+            for (let i = 1; i < codes.length; i++) sum += codes[i] * i;
+            codes.push(sum % 103, 106);
+            let x = 10, bars = "";
+            for (const c of codes) {
+                const pat = CODE128_PAT[c];
+                for (let i = 0; i < pat.length; i++) {
+                    const w = Number(pat[i]);
+                    if (i % 2 === 0) bars += `<rect x="${x}" y="0" width="${w}" height="${heightPx}"/>`;
+                    x += w;
+                }
+            }
+            const total = x + 10;
+            return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${heightPx}" preserveAspectRatio="none" style="width:100%;height:${heightPx}px;display:block;"><g fill="#000">${bars}</g></svg>`;
+        }
+
+        // Label paket internal (ukuran label kurir 100 x 150 mm), tata letak mirip label
+        // Shopee: no resi + barcode besar di atas, penerima/pengirim, isi barang di bawah.
+        // Untuk order Shopee, label resi resmi kurir (AWB) tetap dari tombol Cetak Resi.
         function printLabel(orderId) {
             const o = getOrder(orderId);
             if (!o) return;
             const items = orderItemsOf(o);
             const totalQty = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
             const isi = items.length
-                ? items.map(i => `<tr><td>${escHtml(i.product_name)}</td><td class="r" style="font-weight:700;">${i.qty}</td></tr>`).join('')
-                : `<tr><td colspan="2">Rincian barang tidak tersedia</td></tr>`;
+                ? items.map((i, n) => `<tr><td class="c">${n + 1}</td><td>${escHtml(i.product_name)}</td><td class="r q">${i.qty}</td></tr>`).join('')
+                : `<tr><td colspan="3">Rincian barang tidak tersedia</td></tr>`;
             const resi = o.resi && o.resi !== "-" ? o.resi : "";
+            const kode = resi || o.orderId;
+            const kurir = o.courier && o.courier !== "-" ? o.courier : "-";
             printDoc("Label - " + orderId, `
                         <div class="lbl">
-                            <div class="row"><div><div class="k">Pengirim</div><b>${escHtml(JUWITA_TOKO.nama)}</b><br>${escHtml(JUWITA_TOKO.alamat)}<br>Telp ${escHtml(JUWITA_TOKO.telp)}</div></div>
-                            <div class="row"><div class="k">Penerima</div><div style="font-size:15px;font-weight:700;">${escHtml(o.customer)}</div></div>
-                            <div class="row" style="display:flex;justify-content:space-between;align-items:flex-end;gap:6px;">
-                                <div><div class="k">Kurir</div><b>${escHtml(o.courier && o.courier !== "-" ? o.courier : "-")}</b></div>
-                                <div style="text-align:right;"><div class="k">${escHtml(o.channel)}</div>${fmtOrderDate(o)}</div>
+                            <div class="hd"><div class="toko">${escHtml(JUWITA_TOKO.nama)}</div><div class="kur">${escHtml(kurir)}</div></div>
+                            <div class="bc">
+                                <div class="k">${resi ? 'No Resi' : 'No Order (belum ada resi)'}</div>
+                                ${code128Svg(kode, 70)}
+                                <div class="bcno">${escHtml(kode)}</div>
                             </div>
-                            ${resi ? `<div class="row" style="text-align:center;"><div class="k">No Resi</div><div style="font-size:20px;font-weight:700;letter-spacing:1px;">${escHtml(resi)}</div></div>` : ''}
-                            <div class="row" style="text-align:center;"><div class="k">No Order</div><div style="font-size:18px;font-weight:700;">${escHtml(o.orderId)}</div></div>
-                            <table><tr><th>Isi paket (${items.length} item, ${totalQty} pcs)</th><th class="r">Qty</th></tr>${isi}</table>
-                            <div class="k" style="text-align:center;margin-top:4px;">Label internal Juwita${String(o.channel).toLowerCase() === 'shopee' ? ' &middot; label resi kurir: tombol Resi' : ''}</div>
+                            <div class="two">
+                                <div><div class="k">Penerima</div><div class="pen">${escHtml(o.customer)}</div></div>
+                                <div><div class="k">Pengirim</div><b>${escHtml(JUWITA_TOKO.nama)}</b><br>${escHtml(JUWITA_TOKO.alamat)}<br>Telp ${escHtml(JUWITA_TOKO.telp)}</div>
+                            </div>
+                            <div class="meta"><span><span class="k">${escHtml(o.channel)}</span> ${resi ? escHtml(o.orderId) : ''}</span><span>${fmtOrderDate(o)}</span></div>
+                            <div class="isi">
+                                <table><tr><th class="c">#</th><th>Isi paket (${items.length} item, ${totalQty} pcs)</th><th class="r">Qty</th></tr>${isi}</table>
+                            </div>
+                            <div class="ft">Label internal Juwita${isShopeeOrder(o) ? ' &middot; resi resmi Shopee: tombol Cetak Resi' : ''}</div>
                         </div>
-                    `, `@page{size:100mm 150mm;margin:3mm;}
-                        body{padding:0;font-family:Arial,Helvetica,sans-serif;font-size:11px;}
-                        .lbl{border:2px solid #000;padding:6px;}
-                        .lbl .row{border-bottom:1px dashed #000;padding:5px 2px;}
+                    `, `@page{size:100mm 150mm;margin:0;}
+                        html,body{margin:0;padding:0;}
+                        body{font-family:Arial,Helvetica,sans-serif;font-size:11px;}
+                        .lbl{box-sizing:border-box;width:100mm;height:150mm;padding:3mm;display:flex;flex-direction:column;border:0;overflow:hidden;}
+                        .lbl>div{border:1.5px solid #000;border-top:0;padding:4px 6px;}
+                        .lbl>div:first-child{border-top:1.5px solid #000;}
                         .lbl .k{font-size:9px;text-transform:uppercase;color:#333;letter-spacing:.5px;}
-                        .lbl table{margin:4px 0;} .lbl th,.lbl td{padding:3px 4px;font-size:10px;border-bottom:1px solid #ccc;}
-                        @media screen{.lbl{max-width:360px;margin:10px auto;}}`);
+                        .lbl .hd{display:flex;justify-content:space-between;align-items:center;gap:6px;}
+                        .lbl .toko{font-size:12px;font-weight:700;}
+                        .lbl .kur{font-size:15px;font-weight:700;text-align:right;}
+                        .lbl .bc{text-align:center;padding:5px 8px;}
+                        .lbl .bcno{font-size:19px;font-weight:700;letter-spacing:1px;margin-top:3px;}
+                        .lbl .two{display:flex;gap:6px;padding:0;}
+                        .lbl .two>div{flex:1;padding:4px 6px;font-size:10px;}
+                        .lbl .two>div+div{border-left:1px solid #000;}
+                        .lbl .pen{font-size:16px;font-weight:700;word-break:break-word;}
+                        .lbl .meta{display:flex;justify-content:space-between;font-size:10px;}
+                        .lbl .isi{flex:1;overflow:hidden;padding:2px 4px;}
+                        .lbl table{margin:0;} .lbl th,.lbl td{padding:3px 4px;font-size:11px;border-bottom:1px solid #bbb;}
+                        .lbl th{background:#fff;border-bottom:1.5px solid #000;}
+                        .lbl td.q{font-weight:700;font-size:13px;} .lbl .c{width:16px;text-align:center;}
+                        .lbl .ft{font-size:8px;text-align:center;color:#333;}
+                        @media screen{body{background:#eee;}.lbl{margin:10px auto;background:#fff;}}`);
         }
 
         function isShopeeOrder(o) { return !!o && String(o.channel || "").toLowerCase() === "shopee"; }
