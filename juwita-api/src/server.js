@@ -149,6 +149,8 @@ async function handleShopeePush(req, res) {
   if (now - pushHintWindow.start > 60000) pushHintWindow = { start: now, n: 0 };
   const overLimit = ++pushHintWindow.n > PUSH_HINT_MAX_PER_MIN;
   const willImport = PUSH_IMPORT_STATUSES.has(p.status) && process.env.SHOPEE_PUSH_IMPORT !== "0" && !overLimit;
+  // Diagnostik sementara: tanda tangan (bukan rahasia) + isi mentah, untuk mencocokkan rumus Shopee.
+  if (!verified && process.env.SHOPEE_PUSH_DEBUG === "1") console.log(`shopee-push-debug auth=${String(req.headers["authorization"] || "")} url=${req.headers["host"] || ""}${req.url} raw=${JSON.stringify(raw)}`);
   console.log(`shopee-push: ${p.shopId} ${p.orderSn} ${p.status}${verified ? "" : " (ttd tidak terverifikasi)"}${willImport ? " -> impor" : ""}${overLimit ? " (batas per menit)" : ""}`);
   pool.query(
     `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, duration_ms, metadata)
