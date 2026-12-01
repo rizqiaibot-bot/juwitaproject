@@ -37,6 +37,7 @@ test("sinkronStatusAntrean: memperbarui gudang sesuai status Shopee (db palsu)",
   ];
   const status = { SN1: "SHIPPED", SN2: "PROCESSED", SN3: "READY_TO_SHIP", SN4: "CANCELLED", SN5: "PROCESSED" };
   const updates = [];
+  const dibatalkan = [];
   const db = {
     async query(sql, params) {
       if (/FROM orders o JOIN marketplace_orders/.test(sql)) return { rows: antrean };
@@ -46,6 +47,7 @@ test("sinkronStatusAntrean: memperbarui gudang sesuai status Shopee (db palsu)",
   };
   const r = await sinkronStatusAntrean(db, {
     getDetail: async (shop, sns) => sns.map((sn) => ({ order_sn: sn, order_status: status[sn] })),
+    kembalikanStok: async (db, r) => { dibatalkan.push(r.orderid); return { produk: [9] }; },
     getResi: async (shop, sn) => (sn === "SN2" ? { ok: true, tracking_number: "SPX123", carrier: "SPX Instant" } : { ok: false }),
   });
   assert.equal(r.dikirim, 2);
@@ -53,4 +55,5 @@ test("sinkronStatusAntrean: memperbarui gudang sesuai status Shopee (db palsu)",
   assert.deepEqual(updates.map((u) => u[3]).sort(), ["ORD-1", "ORD-2"]);
   const u2 = updates.find((u) => u[3] === "ORD-2");
   assert.equal(u2[0], "SPX123");
+  assert.deepEqual(dibatalkan, ["ORD-4"]);
 });

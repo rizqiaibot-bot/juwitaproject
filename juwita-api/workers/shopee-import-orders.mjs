@@ -633,9 +633,9 @@ export async function syncResiDariShopee(db = pool, opts = {}) {
 //  - PROCESSED (diatur di Seller Centre) & gudang masih Baru/Diambil/Dipick &
 //    belum diatur aplikasi -> ambil resi; bila ada -> Dikirim (sama seperti
 //    syncResiDariShopee).
-//  - CANCELLED / IN_CANCEL / TO_RETURN -> TIDAK diubah otomatis (stok perlu
-//    dikembalikan dengan hati-hati); dicatat di activity_log & log untuk
-//    ditindaklanjuti (Bidang Juwita / admin).
+//  - CANCELLED / IN_CANCEL / TO_RETURN: gudang Baru/Diambil -> stok dikembalikan
+//    otomatis + Batal (kembalikanStokBatal); sudah dipick/dikemas -> dicatat
+//    untuk ditindaklanjuti (barang dikembalikan ke rak dulu).
 // Stok tidak diubah. Matikan: SHOPEE_STATUS_SYNC=0.
 // ============================================================
 export const SHIPPED_STATUSES = new Set(["SHIPPED", "TO_CONFIRM_RECEIVE", "COMPLETED"]);
@@ -711,8 +711,15 @@ export async function sinkronStatusAntrean(db = pool, opts = {}) {
             hasil.push({ orderid: r.orderid, status: st, dari: r.wmsstatus, ke: "Dikirim" });
           } else if (k === "batal") {
             batal++;
-            hasil.push({ orderid: r.orderid, status: st, dari: r.wmsstatus, perlu_tindakan: "dibatalkan di Shopee, stok belum dikembalikan" });
-            console.log(`  [STATUS] ${r.orderid} (${r.mp_order_id}) ${st} di Shopee -> PERLU DICEK (stok belum dikembalikan)`);
+            if (["Baru", "Diambil"].includes(r.wmsstatus) && (opts.kembalikanStok || kembalikanStokBatal)) {
+              // Barang belum dipick/dikemas -> stok dikembalikan otomatis + gudang Batal.
+              const kb = await (opts.kembalikanStok || kembalikanStokBatal)(db, r);
+              hasil.push({ orderid: r.orderid, status: st, dari: r.wmsstatus, ke: "Batal", stok_kembali: kb.produk });
+              console.log(`  [STATUS] ${r.orderid} (${r.mp_order_id}) ${st} -> Batal, stok dikembalikan (${kb.produk.length} produk)`);
+            } else {
+              hasil.push({ orderid: r.orderid, status: st, dari: r.wmsstatus, perlu_tindakan: "dibatalkan di Shopee, barang sudah dipick/dikemas: kembalikan ke rak lalu batalkan" });
+              console.log(`  [STATUS] ${r.orderid} (${r.mp_order_id}) ${st} di Shopee -> PERLU DICEK (sudah ${r.wmsstatus})`);
+            }
           }
         } catch (e) {
           console.log(`  [STATUS] ${r.orderid}: ${e.message}`);
@@ -733,6 +740,47 @@ export async function sinkronStatusAntrean(db = pool, opts = {}) {
   return { dicek: rows.length, dikirim, batal, hasil };
 }
 
+// Kembalikan stok pesanan Shopee yang dibatalkan sebelum barang diambil.
+// Idempoten: dilewati bila sudah ada mutasi "Batal Shopee: <sn>".
+export async function kembalikanStokBatal(db, r) {
+  const client = db.connect ? await db.connect() : db;
+  const produk = [];
+  try {
+    await client.query("BEGIN");
+    const { rows: sudah } = await client.query(
+      "SELECT 1 FROM stock_mutations WHERE source LIKE $1 LIMIT 1", ["Batal Shopee: " + r.mp_order_id + "%"]
+    );
+    if (!sudah.length) {
+      const { rows: keluar } = await client.query(
+        `SELECT product_id, SUM(quantity) AS qty FROM stock_mutations
+          WHERE type = 'OUT' AND source = $1 GROUP BY product_id ORDER BY product_id`, ["Shopee: " + r.mp_order_id]
+      );
+      for (const k of keluar) {
+        const { rows: p } = await client.query("SELECT id, name, stock FROM products WHERE id = $1 FOR UPDATE", [k.product_id]);
+        if (!p.length) continue;
+        const before = Number(p[0].stock) || 0, qty = Number(k.qty) || 0;
+        await client.query("UPDATE products SET stock = stock + $1 WHERE id = $2", [qty, k.product_id]);
+        await client.query(
+          `INSERT INTO stock_mutations (product_id, product_name, type, quantity, qty_before, qty_after, source, shopee_account, sync_status)
+           VALUES ($1,$2,'IN',$3,$4,$5,$6,'toko_1','synced')`,
+          [k.product_id, p[0].name, qty, before, before + qty, `Batal Shopee: ${r.mp_order_id} (${r.orderid})`]
+        );
+        produk.push(Number(k.product_id));
+      }
+    }
+    await client.query("UPDATE orders SET wmsstatus = 'Batal', paystatus = 'Batal' WHERE orderid = $1 AND COALESCE(wmsstatus,'') IN ('Baru','Diambil')", [r.orderid]);
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    if (client !== db && client.release) client.release();
+  }
+  if (produk.length) {
+    try { await syncProductsStock(produk); } catch (e) { console.error("kirim stok batal gagal:", e.message); }
+  }
+  return { produk };
+}
 // Jalankan hanya bila dipanggil langsung (bukan saat di-import oleh test).
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main()
