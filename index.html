@@ -6690,41 +6690,53 @@
         let editingProductId = null;
         let pendingPhotoData = null;
 
-        // Item ID Shopee 2 disimpan di product_shopee_mapping (per toko), bukan di products.
-        const SHOPEE2_SHOP_ID = "1214362884";
-        let shopee2ItemIdLoaded = "";
+        // Item ID Shopee 1 & 2 disimpan di product_shopee_mapping (per toko) — tabel ini yang
+        // dipakai tarik pesanan & kirim stok. Kolom lama products.shopee_item_id hanya cadangan tampilan.
+        const SHOPEE_ID_FIELDS = [
+            { shopId: "724153261", inputId: "newProdShopeeId", label: "Shopee 1" },
+            { shopId: "1214362884", inputId: "newProdShopee2Id", label: "Shopee 2" }
+        ];
+        let shopeeItemIdsLoaded = {};
 
-        async function loadShopee2ItemId(productId) {
-            const el = document.getElementById("newProdShopee2Id");
-            if (!el) return;
-            el.value = "";
-            shopee2ItemIdLoaded = "";
+        async function loadShopeeItemIds(productId, legacyS1) {
+            shopeeItemIdsLoaded = {};
+            SHOPEE_ID_FIELDS.forEach(f => { const el = document.getElementById(f.inputId); if (el) el.value = ""; });
             const res = await apiFetch("/api/products/" + encodeURIComponent(productId) + "/shopee-mapping");
             if (!res.ok || editingProductId !== productId) return;
-            const row = ((res.data && res.data.data) || []).find(r => String(r.shop_id) === SHOPEE2_SHOP_ID);
-            shopee2ItemIdLoaded = row && row.shopee_item_id != null ? String(row.shopee_item_id) : "";
-            el.value = shopee2ItemIdLoaded;
+            const rows = (res.data && res.data.data) || [];
+            SHOPEE_ID_FIELDS.forEach(f => {
+                const el = document.getElementById(f.inputId);
+                if (!el) return;
+                const row = rows.find(r => String(r.shop_id) === f.shopId);
+                shopeeItemIdsLoaded[f.shopId] = row && row.shopee_item_id != null ? String(row.shopee_item_id) : "";
+                if (!el.dataset.ph) el.dataset.ph = el.placeholder;
+                el.value = shopeeItemIdsLoaded[f.shopId] || "";
+                // Kolom lama bisa usang: hanya jadi petunjuk, tidak tersimpan otomatis sebagai tautan.
+                el.placeholder = (!el.value && f.shopId === "724153261" && legacyS1) ? ("ID lama: " + legacyS1 + " (ketik ulang bila benar)") : (el.dataset.ph || el.placeholder);
+            });
         }
 
         // Simpan bila berubah; dipanggil setelah produk tersimpan. Gagal tidak membatalkan simpan produk.
-        async function saveShopee2ItemId(productId) {
-            const el = document.getElementById("newProdShopee2Id");
-            if (!el) return;
-            const val = el.value.trim();
-            if (val === shopee2ItemIdLoaded) return;
-            const res = await apiFetch("/api/products/" + encodeURIComponent(productId) + "/shopee-mapping", {
-                method: "PUT",
-                body: { shop_id: SHOPEE2_SHOP_ID, shopee_item_id: val || null }
-            });
-            if (!res.ok) {
-                showToast("Item ID Shopee 2 gagal disimpan: " + ((res.data && res.data.error) || ("HTTP " + res.status)));
-                return;
+        async function saveShopeeItemIds(productId) {
+            for (const f of SHOPEE_ID_FIELDS) {
+                const el = document.getElementById(f.inputId);
+                if (!el) continue;
+                const val = el.value.trim();
+                if (val === (shopeeItemIdsLoaded[f.shopId] || "")) continue;
+                const res = await apiFetch("/api/products/" + encodeURIComponent(productId) + "/shopee-mapping", {
+                    method: "PUT",
+                    body: { shop_id: f.shopId, shopee_item_id: val || null }
+                });
+                if (!res.ok) {
+                    showToast("Item ID " + f.label + " gagal disimpan: " + ((res.data && res.data.error) || ("HTTP " + res.status)));
+                    continue;
+                }
+                const ss = res.data && res.data.data && res.data.data.stock_sync;
+                if (!val) showToast("Item ID " + f.label + " dilepas");
+                else if (ss && ss.ok) showToast(f.label + " tersambung, stok " + ss.stock + " terkirim");
+                else if (ss) showToast("Item ID " + f.label + " tersimpan, tapi kirim stok gagal: " + (ss.error || "error"));
+                else showToast("Item ID " + f.label + " tersimpan");
             }
-            const ss = res.data && res.data.data && res.data.data.stock_sync;
-            if (!val) showToast("Item ID Shopee 2 dilepas");
-            else if (ss && ss.ok) showToast("Shopee 2 tersambung, stok " + ss.stock + " terkirim");
-            else if (ss) showToast("Item ID Shopee 2 tersimpan, tapi kirim stok gagal: " + (ss.error || "error"));
-            else showToast("Item ID Shopee 2 tersimpan (Shopee 2 sedang disconnected)");
         }
 
         function resetProductForm() {
@@ -6745,7 +6757,7 @@
                 const el = document.getElementById(id);
                 if (el) { el.value = ""; el.disabled = false; }
             });
-            shopee2ItemIdLoaded = "";
+            shopeeItemIdsLoaded = {};
             const catEl = document.getElementById("newProdCat");
             if (catEl) catEl.value = "Frozen Food";
             const supEl = document.getElementById("newProdSupplier");
@@ -6779,7 +6791,7 @@
             document.getElementById("newProdWeight").value = p.weight || "";
             document.getElementById("newProdShopeeId").value = p.shopee_item_id || "";
             document.getElementById("newProdShopeeSku").value = p.shopee_sku || "";
-            loadShopee2ItemId(id);
+            loadShopeeItemIds(id, p.shopee_item_id);
             // Katalog = master data & spesifikasi; sembunyikan Harga Jual + Stok Awal.
             const pg = document.getElementById("priceFieldGroup");
             if (pg) pg.style.display = "none";
@@ -12057,7 +12069,7 @@
                     const prod = products.find(x => x.id === editingProductId);
                     if (prod) Object.assign(prod, updates);
                     showToast(`${name} diperbarui`);
-                    await saveShopee2ItemId(editingProductId);
+                    await saveShopeeItemIds(editingProductId);
                     resetProductForm();
                     renderProducts();
                     renderCatalogTable();
@@ -12141,7 +12153,7 @@
                 renderMonitorStok();
                 renderPricingTables();
                 showToast(`${saved.name} ditambahkan`);
-                if (saved.id != null) await saveShopee2ItemId(saved.id);
+                if (saved.id != null) await saveShopeeItemIds(saved.id);
                 showPage("daftar-produk");
             });
 
