@@ -48,14 +48,21 @@ const MAX_RETRIES = 2;
 const RETRYABLE_STATUSES = [500, 502, 503, 504];
 
 const CANCELLED_STATUSES = new Set(["CANCELLED", "IN_CANCEL", "FAILED", "TO_RETURN"]);
-// Hanya pesanan yang masih menunggu diproses penjual yang diimpor. Status lain
-// (PROCESSED/SHIPPED/TO_CONFIRM_RECEIVE/COMPLETED) berarti sudah ditangani di
-// luar aplikasi (Seller Centre/iPOS) -> diimpor = stok terpotong dua kali.
+// Pesanan READY_TO_SHIP selalu diimpor. Pesanan yang SUDAH diatur/dikirim di
+// Seller Centre (PROCESSED/SHIPPED/...) diimpor HANYA bila dibuat setelah
+// go-live (stok awal = opname iPOS 1 Des 03.00 WIB): stoknya belum terpotong
+// di mana pun. Pesanan sebelum itu sudah tercatat di iPOS -> diabaikan agar
+// tidak terpotong dua kali. Gudang: tarik resi (syncResiDariShopee) lalu
+// mengeluarkannya dari antrean karena resinya sudah ada.
 const IMPORT_STATUSES = new Set(["READY_TO_SHIP"]);
-export function shouldImportShopeeStatus(status) {
-  return IMPORT_STATUSES.has(String(status || "").toUpperCase());
-}
-// sync_status marketplace_orders yang boleh diimport (failed = retry).
+const LATE_IMPORT_STATUSES = new Set(["PROCESSED", "RETRY_SHIP", "SHIPPED", "TO_CONFIRM_RECEIVE", "COMPLETED"]);
+// 2026-12-01 03:00 WIB = 2026-11-30T20:00:00Z
+export const GOLIVE_UNIX = Number(process.env.SHOPEE_IMPORT_SINCE_UNIX) || 1796068800;
+export function shouldImportShopeeStatus(status, createTime = 0, goliveUnix = GOLIVE_UNIX) {
+  const st = String(status || "").toUpperCase();
+  if (IMPORT_STATUSES.has(st)) return true;
+  return LATE_IMPORT_STATUSES.has(st) && Number(createTime) >= goliveUnix;
+}// sync_status marketplace_orders yang boleh diimport (failed = retry).
 const IMPORTABLE_SYNC_STATUSES = new Set(["pending", "failed"]);
 
 const ACCOUNTS = [
@@ -300,7 +307,7 @@ export async function importOrder(row) {
     }
     return { status: "ignored", order_sn: row.mp_order_id, reason: st };
   }
-  if (!shouldImportShopeeStatus(st)) {
+  if (!shouldImportShopeeStatus(st, payload.create_time)) {
     if (!DRY_RUN) {
       await pool.query(
         "UPDATE marketplace_orders SET sync_status='ignored', error_message=$1, updated_at=now() WHERE id=$2 AND internal_order_id IS NULL",
