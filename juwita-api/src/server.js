@@ -21,6 +21,7 @@ import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncS
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { externalizeProductPhoto } from "./product-photo.js";
+import { createPushRunner, pushCallbackUrl, pushPartnerKeys, pushShopIds, verifyPushSignature, parseOrderPush } from "./shopee-push.js";
 import { fetchMessages, submitPrompt, changesStatus, approveDeploy, cancelChanges, activity } from "./jffbot.js";
 
 const PORT = Number(process.env.PORT || 3000);
@@ -99,6 +100,52 @@ function isAttendanceRateLimited(userId) {
   arr.push(now);
   attendanceAttempts.set(key, arr);
   return false;
+}
+
+// --- Shopee Push (notifikasi realtime) — lihat src/shopee-push.js ---
+const shopeePushRunner = createPushRunner();
+
+function readRawBody(req, maxBytes) {
+  return new Promise((resolve) => {
+    let total = 0;
+    const chunks = [];
+    let done = false;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        if (!done) { done = true; resolve(null); req.destroy(); }
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => { if (!done) { done = true; resolve(Buffer.concat(chunks).toString("utf8")); } });
+    req.on("error", () => { if (!done) { done = true; resolve(null); } });
+  });
+}
+
+const PUSH_IMPORT_STATUSES = new Set(["READY_TO_SHIP"]);
+
+async function handleShopeePush(req, res) {
+  const raw = await readRawBody(req, 256 * 1024);
+  if (raw == null) return sendJson(res, 413, { error: "too_large" });
+  if (!verifyPushSignature(pushCallbackUrl(), raw, req.headers["authorization"], pushPartnerKeys())) {
+    console.warn("shopee-push: tanda tangan tidak cocok, ditolak");
+    return sendJson(res, 401, { error: "invalid_signature" });
+  }
+  // Jawab Shopee secepatnya; proses di belakang.
+  sendJson(res, 200, {});
+  let body = null;
+  try { body = raw ? JSON.parse(raw) : null; } catch { body = null; }
+  const p = parseOrderPush(body);
+  if (!p || !pushShopIds().has(p.shopId)) return;
+  const willImport = PUSH_IMPORT_STATUSES.has(p.status) && process.env.SHOPEE_PUSH_IMPORT !== "0";
+  console.log(`shopee-push: ${p.shopId} ${p.orderSn} ${p.status}${willImport ? " -> impor" : ""}`);
+  pool.query(
+    `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, duration_ms, metadata)
+     VALUES ('ORDER_PUSH','IN','shopee','success','system','shopee_push',0,$1)`,
+    [JSON.stringify({ shop_id: p.shopId, order_sn: p.orderSn, status: p.status, import: willImport })]
+  ).catch((e) => console.error("shopee-push: activity_log gagal:", e.message));
+  if (willImport) shopeePushRunner.add(p.shopId, p.orderSn);
 }
 
 // --- Baca body JSON dengan batas ukuran ---
@@ -2660,6 +2707,9 @@ const server = http.createServer(async (req, res) => {
     const user = await requireAuth(req, res);
     if (!user) return;
     return handleRpc(req, res, pathname.slice("/api/rpc/".length));
+  }
+  if (req.method === "POST" && pathname === "/api/shopee-push") {
+    return handleShopeePush(req, res);
   }
   if (req.method === "POST" && pathname.startsWith("/api/shopee/")) {
     const user = await requireAuth(req, res);

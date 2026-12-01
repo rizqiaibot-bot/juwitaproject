@@ -208,8 +208,57 @@ async function pullOrdersForAccount(account) {
   return results;
 }
 
+// Mode push (dipanggil src/shopee-push.js): ambil detail pesanan tertentu saja.
+//   node workers/shopee-pull-orders.mjs --shop=<shop_id> --order-sn=SN1,SN2
+function argValue(name) {
+  const pre = `--${name}=`;
+  const a = process.argv.find((x) => x.startsWith(pre));
+  return a ? a.slice(pre.length) : "";
+}
+
+export async function pullSpecificOrders(account, orderSns) {
+  const results = { pulled: 0, inserted: 0, failed: 0, errors: [] };
+  const { access_token, refresh_token } = await loadToken(account.shop_id);
+  let token = access_token;
+  if (!token && refresh_token) {
+    const r = await refreshToken(account, account.shop_id, refresh_token);
+    if (r.access_token) token = r.access_token;
+  }
+  if (!token) { results.errors.push({ error: "access_token tidak tersedia" }); return results; }
+  for (let i = 0; i < orderSns.length; i += 50) {
+    const batch = orderSns.slice(i, i + 50);
+    let details;
+    try {
+      ({ orderDetails: details } = await getOrderDetailBatch(account, token, batch));
+    } catch (e) {
+      if (refresh_token && isAuthError(e.message)) {
+        const r = await refreshToken(account, account.shop_id, refresh_token);
+        if (!r.access_token) { results.failed += batch.length; results.errors.push({ error: e.message }); continue; }
+        token = r.access_token;
+        try { ({ orderDetails: details } = await getOrderDetailBatch(account, token, batch)); }
+        catch (e2) { results.failed += batch.length; results.errors.push({ error: e2.message }); continue; }
+      } else { results.failed += batch.length; results.errors.push({ error: e.message }); continue; }
+    }
+    results.pulled += details.length;
+    for (const d of details) {
+      try { const r = await saveOrder(account, d); if (r.status === "inserted") results.inserted++; }
+      catch (e) { results.failed++; results.errors.push({ order_sn: d.order_sn || "?", error: e.message }); }
+    }
+  }
+  return results;
+}
+
+async function mainPush(shopId, orderSns) {
+  const account = ACCOUNTS.find((a) => a.partner_id && String(a.shop_id) === String(shopId));
+  if (!account) { console.log(`shopee-pull: shop ${shopId} bukan toko Juwita, dilewati`); return; }
+  const r = await pullSpecificOrders(account, orderSns);
+  if (r.errors.length) console.error("shopee-pull push errors:", JSON.stringify(r.errors).slice(0, 500));
+  console.log(`shopee-pull: push ${account.label} pulled=${r.pulled} inserted=${r.inserted} failed=${r.failed}`);
+}
+
 async function main() {
-  const startedAt = Date.now();
+  const pushSns = argValue("order-sn").split(",").map((s) => s.trim()).filter((s) => /^[A-Za-z0-9]{6,32}$/.test(s));
+  if (pushSns.length) return mainPush(argValue("shop"), pushSns);  const startedAt = Date.now();
   // Toko yang di-Disconnect di dashboard Marketplace tidak ditarik ordernya.
   const { rows: offRows } = await pool.query(
     "SELECT shop_id FROM marketplace_config WHERE platform = 'shopee' AND connection_status = 'disconnected'"

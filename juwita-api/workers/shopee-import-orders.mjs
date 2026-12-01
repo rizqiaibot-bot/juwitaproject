@@ -610,7 +610,7 @@ export async function syncResiDariShopee(db = pool, opts = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main()
     .then(async () => {
-      if (!DRY_RUN) {
+      if (!DRY_RUN && process.env.SKIP_RESI_SYNC !== "1") {
         try { await syncResiDariShopee(pool); } catch (e) { console.error("tarik resi gagal:", e.message); }
       }
     })
