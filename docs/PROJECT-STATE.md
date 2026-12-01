@@ -6,7 +6,16 @@ Baca file ini dulu sebelum mengerjakan apa pun supaya konteks tidak hilang saat 
 
 ---
 
-## 0. PENGINGAT SESI TERAKHIR (30 Nov 2026 — sudah commit & deploy)
+## 0. PENGINGAT SESI TERAKHIR (30 Nov 2026 sore — Rizkin, sudah deploy `0a0df30`)
+
+**Packing: detail order bisa diklik (TUGAS No 1).**
+- `renderWarehousePacking` (index.html): Order ID + tombol mata membuka `openOrderDetail`; kolom Item/Qty kini dari `order_items` (sebelumnya hardcode "Pesanan <id>" / qty 1). Tanpa perubahan server (gudang sudah boleh baca orders/order_items).
+- Deploy `-Bagian web`. Catatan: bila `deploy.ps1` dijalankan dari sesi PowerShell yang `$OutputEncoding`-nya UTF-8 ber-BOM, baris pertama skrip remote rusak (`﻿set: command not found`) dan PowerShell berhenti; sisi VPS tetap selesai (backup, pasang, cek sehat), tapi push GitHub & log "SELESAI" tidak jalan -> dikerjakan manual.
+- Tes: gunakan `node --test test/*.test.mjs` (bukan `test/`) -> 115 lulus.
+
+---
+
+## 0-sebelumnya. PENGINGAT SESI (30 Nov 2026 — sudah commit & deploy)
 
 **POS → Akuntansi real-time + perbaikan bug Transfer.**
 

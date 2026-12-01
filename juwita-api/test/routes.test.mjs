@@ -139,6 +139,10 @@ class FakePool {
       captured.platformCuts = params;
       return { rows: [] };
     }
+    if (sql.includes("LEFT JOIN marketplace_orders m ON m.internal_order_id = o.orderid")) {
+      captured.customersSql = sql;
+      return { rows: (fakeState.customerRows || []).map((r) => ({ ...r })) };
+    }
     if (sql.includes("FROM platform_cuts")) {
       const rows = Array.isArray(fakeState.platformCutsRows) ? fakeState.platformCutsRows : [];
       return { rows: rows.map((r) => ({ ...r })) };
@@ -1482,4 +1486,28 @@ test("checkout tanpa menu pos ditolak (guard tidak berubah)", async () => {
   const r = await call("/api/orders", "POST", "katalog-id", CHECKOUT_BODY);
   assert.equal(r.status, 403);
   assert.equal(captured.accountingSyncCalls, undefined);
+});
+
+test("customers: hanya menu penjualan / owner", async () => {
+  assert.equal((await call("/api/customers", "GET", "gudang-id")).status, 403);
+  assert.equal((await call("/api/customers", "GET", "pos-id")).status, 403);
+  assert.equal((await call("/api/customers", "GET", "penjualan-id")).status, 200);
+  assert.equal((await call("/api/customers", "GET", "owner-id")).status, 200);
+});
+
+test("customers: nama dari label Shopee, order Batal dikecualikan di query", async () => {
+  fakeState.customerRows = [
+    { orderid: "A1", channel: "Shopee", customer: "budi_shop88", total: 50000, ts: "2026-11-30 10:00", recipient_name: "Budi Santoso", buyer_username: "budi_shop88", phone: "6281****12" },
+    { orderid: "P1", channel: "POS1", customer: "Walk-in Customer", total: 20000, ts: "2026-11-30 11:00" },
+  ];
+  try {
+    const r = await call("/api/customers", "GET", "penjualan-id");
+    assert.equal(r.status, 200);
+    assert.equal(r.data.data[0].nama, "Budi Santoso");
+    assert.equal(r.data.data[0].username, "budi_shop88");
+    assert.equal(r.data.data[1].umum, true);
+    assert.match(captured.customersSql, /<> 'Batal'/);
+  } finally {
+    fakeState.customerRows = null;
+  }
 });
