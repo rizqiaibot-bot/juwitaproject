@@ -709,6 +709,21 @@ async function pushProductToMappings(product, mappings, ctx, opts = {}) {
 
 // Kirim stok terkini untuk sekumpulan product_id (checkout POS, penerimaan PO,
 // penyesuaian stok, import order Shopee). Tidak membaca antrean stock_mutations.
+// Kirim stok dan TUNGGU bila kunci sedang dipakai proses lain (busy).
+// syncProductsStock mengembalikan {busy:true, synced:0} tanpa galat saat kunci
+// dipakai; pemanggil batch (worker impor, kembalikan stok batal) wajib mengulang
+// agar stok Shopee tidak tertinggal.
+export async function syncProductsStockTunggu(productIds, opts = {}) {
+  const maxMs = opts.maxWaitMs ?? 180000;
+  const jeda = opts.jedaMs ?? 2000;
+  const t0 = Date.now();
+  let r;
+  for (;;) {
+    r = await syncProductsStock(productIds, opts);
+    if (!r || !r.busy || Date.now() - t0 > maxMs) return r;
+    await sleep(jeda);
+  }
+}
 export async function syncProductsStock(productIds, opts = {}) {
   const ids = [...new Set(
     (Array.isArray(productIds) ? productIds : [productIds])
@@ -769,7 +784,7 @@ export function scheduleStockPush(productIds) {
         // Rekonsiliasi lain sedang berjalan; ulangi setelah jeda singkat.
         for (const id of ids) pendingStockPush.add(id);
         if (++attempts > 60) {
-          console.error("stock push realtime: menyerah menunggu lock, stok akan menyusul lewat rekonsiliasi");
+          console.error("stock push realtime: kunci masih dipakai 30 detik, antrean dicoba lagi");
           break;
         }
         await sleep(500);
