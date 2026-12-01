@@ -2289,7 +2289,7 @@
             .pm-item.pm-danger i { color: var(--danger); }
             body.pos-mode .pos-layout {
                 flex: 1; min-height: 0; padding: 12px 16px 14px;
-                grid-template-columns: minmax(0, 1fr) clamp(380px, 31vw, 460px); gap: 14px;
+                grid-template-columns: minmax(0, 1fr) clamp(440px, 36vw, 680px); gap: 14px;
             }
             body.pos-mode .pos-left-panel { display: none; }
             body.pos-mode .product-section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -2315,6 +2315,27 @@
             body.pos-mode .payment-btn i { font-size: 0.85rem; }
             body.pos-mode .checkout-btn { padding: 13px 18px; font-size: 1rem; }
             body.pos-mode .checkout-btn:hover { transform: none; }
+            /* Keranjang lebih besar & mudah dibaca (permintaan Abi 2 Des 05.54) */
+            body.pos-mode .cart-header h3 { font-size: 1.1rem; }
+            body.pos-mode .cart-items { gap: 8px; }
+            body.pos-mode .cart-item { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto auto; column-gap: 12px; row-gap: 6px; align-items: center; padding: 10px 12px; }
+            body.pos-mode .cart-item > .cart-item-thumb { grid-row: 1 / 3; }
+            body.pos-mode .cart-item > .cart-item-details { display: contents; }
+            body.pos-mode .cart-item-details > .cart-item-name { grid-column: 2 / -1; grid-row: 1; }
+            body.pos-mode .cart-item-details > .cart-item-price { grid-column: 2; grid-row: 2; }
+            body.pos-mode .cart-item-details > div:not(.cart-item-name):not(.cart-item-price) { grid-column: 2 / -1; grid-row: 3; }
+            body.pos-mode .cart-item > .cart-item-actions { grid-column: 3; grid-row: 2; }
+            body.pos-mode .cart-item > .cart-item-total { grid-column: 4; grid-row: 2; }
+            @media (max-height: 820px) { body.pos-mode #cartSummaryBar { display: none !important; } }
+            body.pos-mode .cart-item-thumb { width: 58px; height: 58px; font-size: 1.3rem; }
+            body.pos-mode .cart-item-name { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            body.pos-mode .cart-item-price { font-size: 0.82rem; }
+            body.pos-mode .cart-qty-btn { width: 30px; height: 30px; font-size: 1rem; }
+            body.pos-mode .qty-val { font-size: 1rem; min-width: 26px; }
+            body.pos-mode .cart-del-btn { width: 32px; height: 32px; }
+            body.pos-mode .cart-item-total { font-size: 1rem; min-width: 84px; }
+            body.pos-mode .summary-row { font-size: 0.9rem; }
+            body.pos-mode .summary-row.total-row span:last-child { font-size: 1.6rem; }
         }
     </style>
 </head>
@@ -6109,7 +6130,7 @@
                 return `<div class="cart-item">
                             ${cartThumbHtml(item)}
                             <div class="cart-item-details">
-                                <div class="cart-item-name">${escHtml(item.name)}</div>
+                                <div class="cart-item-name" title="${escHtml(item.name)}">${escHtml(item.name)}</div>
                                 ${item.isWeighed ? `<div style="font-size:0.66rem;color:var(--text-muted);">Berat: ${fmtKg(item.weightKg)} kg</div>` : ''}
                                 ${stockWarn}
                                 <div class="cart-item-price" style="display:flex;align-items:center;gap:4px;${priceEdited ? 'color:var(--warning-text);' : ''}">
