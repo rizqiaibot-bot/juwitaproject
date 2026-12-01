@@ -11620,6 +11620,8 @@
             if (pageId === "pengaturan") setTimeout(() => renderAccountCards(), 10);
             if (pageId === "akuntansi") setTimeout(() => { loadAccounting(); accPollStart(); }, 10);
             else accPollStop();
+            if (pageId === "monitor-stok") setTimeout(() => { refreshStokLight(); stokPollStart(); }, 10);
+            else stokPollStop();
             if (pageId === "data-pembelian") setTimeout(() => loadPembelian(), 10);
             if (pageId === "penerimaan") setTimeout(async () => { if (!suppliersData.length) await loadPembelian(); renderPenerimaan(); }, 10);
             if (pageId === "rekap-kehadiran") setTimeout(() => syncKaryawanRealtime().then(() => renderRekapKehadiran()), 10);
@@ -12820,6 +12822,45 @@
         }
         function accPollStop() {
             if (accPollTimer) { clearInterval(accPollTimer); accPollTimer = null; }
+        }
+
+        // Real-time Monitor Stok: selama halaman terbuka, ambil ulang HANYA
+        // kolom id+stock tiap 15 detik (ringan, tanpa gambar) agar potongan
+        // stok dari pesanan Shopee/kasir langsung tampil tanpa muat ulang.
+        let stokPollTimer = null;
+        function stokPollStart() {
+            stokPollStop();
+            stokPollTimer = setInterval(function () {
+                if (document.hidden) return;
+                refreshStokLight();
+            }, 15000);
+        }
+        function stokPollStop() {
+            if (stokPollTimer) { clearInterval(stokPollTimer); stokPollTimer = null; }
+        }
+        async function refreshStokLight() {
+            if (!sb || !currentUser) return;
+            try {
+                const rows = [];
+                let from = 0;
+                while (true) {
+                    const { data, error } = await sb.from('products').select('id,stock').order('id', { ascending: true }).range(from, from + 4999);
+                    if (error) return;
+                    rows.push(...(data || []));
+                    if (!data || data.length < 5000) break;
+                    from += 5000;
+                }
+                const byId = new Map(rows.map(r => [Number(r.id), r.stock]));
+                let changed = false;
+                for (const p of products) {
+                    if (!byId.has(Number(p.id))) continue;
+                    const v = byId.get(Number(p.id));
+                    if (Number(p.stock) !== Number(v)) { p.stock = v; changed = true; }
+                }
+                if (changed) renderMonitorStok();
+            } catch (e) {
+                console.warn("refresh stok error:", e && e.message);
+            }
         }
 
         async function loadAccounting() {
