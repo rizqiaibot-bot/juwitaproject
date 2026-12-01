@@ -6,6 +6,18 @@ Baca file ini dulu sebelum mengerjakan apa pun supaya konteks tidak hilang saat 
 
 ---
 
+## 0. PENGINGAT SESI (1 Des 2026 malam — Rizkin, deploy `2dc8452`, bagian semua)
+
+**Penjualan > Daftar Pelanggan + nama pelanggan Shopee dari label (TUGAS No 6).**
+- `GET /api/customers` (menu penjualan/owner, baca saja) -> `src/customer-name.js` `aggregateCustomers`: orders (Batal dibuang) LEFT JOIN marketplace_orders; Shopee pakai `raw_payload.recipient_address.name`, dikelompokkan per `buyer_user_name`; Walk-in/Tanpa Nama -> "Pembeli umum".
+- Import Shopee: `orders.customer` = `shopeeCustomerName(payload)` (nama penerima, cadangan username).
+- **Migrasi `014_orders_customer_nama_label.sql` BELUM dijalankan** (order Shopee lama masih username di Daftar Penjualan) — tunggu izin Abi, jalankan via `deploy.ps1 -Migrasi juwita-api/migrations/014_orders_customer_nama_label.sql`.
+- Belum dicek: apakah Shopee menyamarkan sebagian nama penerima di API (cek tampilan Daftar Pelanggan).
+- `deploy.ps1`/`kembalikan.ps1`: `$OutputEncoding` + `[Console]::InputEncoding` UTF-8 tanpa BOM (perbaikan `﻿set: command not found`); deploy ini berjalan bersih sampai push GitHub.
+- Tes: 166 lulus.
+
+---
+
 ## 0. PENGINGAT SESI TERAKHIR (30 Nov 2026 sore — Rizkin, sudah deploy `0a0df30`)
 
 **Packing: detail order bisa diklik (TUGAS No 1).**
