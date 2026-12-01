@@ -1490,7 +1490,13 @@ export async function getShopeeShippingLabel(shopId, orderSn, opts = {}) {
     body: { order_list: [orderRef] },
   });
   const parRes = !apiError(par) && par.json.response && Array.isArray(par.json.response.result_list) ? par.json.response.result_list[0] : null;
-  if (parRes && parRes.suggest_shipping_document_type) docType = parRes.suggest_shipping_document_type;
+  // Printer toko = thermal 100x150 mm. Shopee kadang MENYARANKAN NORMAL_AIR_WAYBILL (A4,
+  // label kecil di pojok -> tercetak terpotong/tidak penuh). Pilih THERMAL bila boleh.
+  const selectable = parRes && Array.isArray(parRes.selectable_shipping_document_type)
+    ? parRes.selectable_shipping_document_type.map(String) : [];
+  const prefer = process.env.SHOPEE_LABEL_DOC_TYPE || "THERMAL_AIR_WAYBILL";
+  if (selectable.includes(prefer)) docType = prefer;
+  else if (parRes && parRes.suggest_shipping_document_type) docType = parRes.suggest_shipping_document_type;
 
   const docOrder = { ...orderRef, shipping_document_type: docType };
   const created = await shopRequest(acc, ctx, "POST", "/api/v2/logistics/create_shipping_document", {

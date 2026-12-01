@@ -22,6 +22,8 @@ function reset() {
     carrier: "J&T Express",
     packageNumber: "PKG1",
     split: false,
+    suggestDoc: null,
+    selectableDoc: null,
     trackingSeq: [""],      // jawaban get_tracking_number berurutan
     shipParam: { info_needed: { pickup: ["address_id", "pickup_time_id"] },
       pickup: { address_list: [{ address_id: 77, address_flag: ["default_address", "pickup_address"], time_slot_list: [{ pickup_time_id: "T1" }] }] } },
@@ -76,7 +78,8 @@ globalThis.fetch = async (url, opts = {}) => {
       st.trackingSeq = ["", "JP0001"]; // resi terbit setelah sekali tunggu
       return json({ response: {} });
     case "logistics/get_shipping_document_parameter":
-      return json({ response: { result_list: [{ order_sn: "SN1", suggest_shipping_document_type: "THERMAL_AIR_WAYBILL" }] } });
+      return json({ response: { result_list: [{ order_sn: "SN1", suggest_shipping_document_type: st.suggestDoc || "THERMAL_AIR_WAYBILL",
+        selectable_shipping_document_type: st.selectableDoc || ["NORMAL_AIR_WAYBILL", "THERMAL_AIR_WAYBILL"] }] } });
     case "logistics/create_shipping_document": return json({ response: { result_list: [{ order_sn: "SN1" }] } });
     case "logistics/get_shipping_document_result":
       return json({ response: { result_list: [{ order_sn: "SN1", status: st.docStatus }] } });
@@ -108,6 +111,23 @@ test("resi sudah ada: tidak atur ulang, langsung PDF", async () => {
   // Pesanan utuh (1 paket): package_number TIDAK dikirim (Shopee menolaknya).
   assert.equal(create.body.order_list[0].package_number, undefined);
   assert.equal(create.body.order_list[0].shipping_document_type, "THERMAL_AIR_WAYBILL");
+});
+
+test("Shopee menyarankan NORMAL (A4) tapi THERMAL boleh: pakai THERMAL (printer 100x150)", async () => {
+  st.suggestDoc = "NORMAL_AIR_WAYBILL";
+  st.trackingSeq = ["JP901"];
+  const r = await getShopeeShippingLabel("724153261", "SN1", { arrange: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.doc_type, "THERMAL_AIR_WAYBILL");
+});
+
+test("THERMAL tidak boleh: ikut saran Shopee", async () => {
+  st.suggestDoc = "NORMAL_AIR_WAYBILL";
+  st.selectableDoc = ["NORMAL_AIR_WAYBILL"];
+  st.trackingSeq = ["JP902"];
+  const r = await getShopeeShippingLabel("724153261", "SN1", { arrange: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.doc_type, "NORMAL_AIR_WAYBILL");
 });
 
 test("pesanan dipecah (split, 2 paket): package_number dikirim", async () => {
