@@ -129,8 +129,11 @@ async function handleShopeePush(req, res) {
   const raw = await readRawBody(req, 256 * 1024);
   if (raw == null) return sendJson(res, 413, { error: "too_large" });
   if (!verifyPushSignature(pushCallbackUrl(), raw, req.headers["authorization"], pushPartnerKeys())) {
-    console.warn("shopee-push: tanda tangan tidak cocok, ditolak");
-    return sendJson(res, 401, { error: "invalid_signature" });
+    // Jawab 200 tetapi TIDAK diproses: Shopee menguji alamat callback dan
+    // menolak bila jawabannya bukan 2xx. Isi tanpa tanda tangan valid diabaikan.
+    const auth = String(req.headers["authorization"] || "");
+    console.warn(`shopee-push: tanda tangan tidak cocok, diabaikan (auth len=${auth.length}, body=${raw.slice(0, 300).replace(/\s+/g, " ")})`);
+    return sendJson(res, 200, {});
   }
   // Jawab Shopee secepatnya; proses di belakang.
   sendJson(res, 200, {});
