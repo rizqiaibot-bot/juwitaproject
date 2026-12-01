@@ -24,7 +24,7 @@
 import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { orderDayStamp, insertWithUniqueOrderId, lockOrderDay } from "../src/order-id.js";
-import { syncProductsStock, getShopeeResi } from "../src/shopee.js";
+import { syncProductsStockTunggu as syncProductsStock, getShopeeResi } from "../src/shopee.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL wajib di-set");
