@@ -2212,6 +2212,101 @@
             }
         }
     </style>
+    <style id="posModeCss">
+        /* ===== MODE KASIR (desktop >= 1025px) â€” 1 Des 2026 =====
+           Halaman POS memenuhi layar, tanpa gulir halaman: navigasi aplikasi
+           disembunyikan di tombol Menu, produk & keranjang bergulir sendiri,
+           panel bayar selalu terlihat. Layar HP/tablet tidak berubah. */
+        #posBar, #posMenuPanel { display: none; }
+        @media (min-width: 1025px) {
+            body.pos-mode { overflow: hidden; }
+            body.pos-mode .top-nav { display: none; }
+            body.pos-mode.pos-nav-open .top-nav {
+                display: block; position: fixed; top: 56px; left: 0; right: 0; z-index: 9998;
+                box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+            }
+            body.pos-mode #globalUserChip { display: none !important; }
+            body.pos-mode .main-container { max-width: none; padding: 0; overflow: hidden; }
+            body.pos-mode #page-pos.active-page {
+                height: 100vh; display: flex; flex-direction: column; animation: none;
+            }
+            body.pos-mode #page-pos > .page-header,
+            body.pos-mode #posTodayStats { display: none !important; }
+            body.pos-mode #posPriceWarning { margin: 8px 16px 0 !important; }
+            body.pos-mode #posBar {
+                display: flex; align-items: center; gap: 10px; height: 56px; flex: 0 0 56px;
+                padding: 0 16px; background: var(--bg-card); border-bottom: 1px solid var(--border-color);
+                box-shadow: 0 1px 6px rgba(15, 23, 42, 0.06); position: relative; z-index: 20;
+            }
+            .pb-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+            .pb-brand img { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; }
+            .pb-brand b { font-size: 1rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; }
+            .pb-tag { font-size: 0.62rem; font-weight: 800; letter-spacing: 0.08em; color: var(--primary);
+                background: var(--primary-light); border-radius: 6px; padding: 3px 8px; }
+            .pb-sp { flex: 1; }
+            .pb-btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px;
+                border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-card);
+                color: var(--text-primary); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+            .pb-btn:hover { border-color: var(--primary); color: var(--primary); }
+            .pb-btn i { font-size: 0.9rem; }
+            .pb-conn { display: inline-flex; align-items: center; gap: 6px; font-size: 0.7rem; font-weight: 800;
+                color: var(--text-secondary); padding: 0 6px; white-space: nowrap; }
+            .pb-conn span:first-child { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+            .pb-clock { font-size: 0.95rem; font-weight: 800; color: var(--text-primary); font-variant-numeric: tabular-nums;
+                min-width: 74px; text-align: right; }
+            .pb-menu { background: var(--primary-gradient); color: #fff; border-color: transparent; }
+            .pb-menu:hover { color: #fff; filter: brightness(1.08); }
+            body.pos-mode #posMenuPanel.open {
+                display: block; position: fixed; top: 60px; right: 12px; width: 300px; z-index: 10000;
+                background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 14px;
+                box-shadow: 0 18px 44px rgba(15, 23, 42, 0.25); padding: 12px;
+            }
+            .pm-user { display: flex; align-items: center; gap: 10px; padding: 4px 4px 10px; border-bottom: 1px solid var(--border-color); }
+            .pm-user .pm-av { width: 36px; height: 36px; border-radius: 50%; background: var(--primary-gradient); color: #fff;
+                display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.8rem; }
+            .pm-user b { display: block; font-size: 0.85rem; color: var(--text-primary); }
+            .pm-user small { font-size: 0.7rem; color: var(--text-muted); }
+            .pm-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
+            .pm-stats div { background: var(--bg-primary); border-radius: 10px; padding: 8px 10px; }
+            .pm-stats b { display: block; font-size: 1rem; font-weight: 800; color: var(--text-primary); }
+            .pm-stats small { font-size: 0.66rem; font-weight: 700; color: var(--text-muted); }
+            .pm-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 8px; margin-top: 4px;
+                border: none; background: none; border-radius: 10px; font: inherit; font-size: 0.85rem; font-weight: 700;
+                color: var(--text-primary); cursor: pointer; text-align: left; }
+            .pm-item:hover { background: var(--primary-light); color: var(--primary); }
+            .pm-item i { width: 18px; text-align: center; color: var(--text-muted); }
+            .pm-item.pm-danger { color: var(--danger); }
+            .pm-item.pm-danger i { color: var(--danger); }
+            body.pos-mode .pos-layout {
+                flex: 1; min-height: 0; padding: 12px 16px 14px;
+                grid-template-columns: minmax(0, 1fr) clamp(380px, 31vw, 460px); gap: 14px;
+            }
+            body.pos-mode .pos-left-panel { display: none; }
+            body.pos-mode .product-section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+            body.pos-mode #productGrid {
+                flex: 1; min-height: 0; overflow-y: auto; align-content: start;
+                grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; padding: 4px 4px 8px 2px;
+            }
+            body.pos-mode #productGrid { grid-auto-rows: max-content; }
+            body.pos-mode .main-container:not(:has(#page-pos)), body.pos-mode .footer-info { display: none; }
+            body.pos-mode .product-card { padding: 8px; gap: 5px; }
+            body.pos-mode .product-card:hover { transform: none; }
+            body.pos-mode .product-img { height: 64px; }
+            body.pos-mode .cart-section {
+                position: static; top: auto; max-height: none; height: 100%; min-height: 0;
+                overflow: hidden; padding: 14px 16px; gap: 8px;
+            }
+            body.pos-mode .cart-header { padding-bottom: 8px; }
+            body.pos-mode .cart-items { overflow-y: auto; min-height: 60px; padding-right: 2px; }
+            body.pos-mode .cart-summary { flex: 0 0 auto; padding-top: 8px; gap: 6px; }
+            body.pos-mode .summary-row.total-row { margin-top: 0; padding-top: 6px; }
+            body.pos-mode .payment-btns { flex-wrap: nowrap; gap: 5px; margin-top: 0; }
+            body.pos-mode .payment-btn { flex-direction: row; justify-content: center; gap: 5px; padding: 7px 4px; min-width: 0; font-size: 0.72rem; }
+            body.pos-mode .payment-btn i { font-size: 0.85rem; }
+            body.pos-mode .checkout-btn { padding: 13px 18px; font-size: 1rem; }
+            body.pos-mode .checkout-btn:hover { transform: none; }
+        }
+    </style>
 </head>
 
 <body>
@@ -2527,6 +2622,26 @@
 
         <!-- ===== HALAMAN POS ===== -->
         <div id="page-pos" class="page-content">
+            <div id="posBar">
+                <div class="pb-brand"><img id="posBarLogo" alt="" /><b>Juwita One</b><span class="pb-tag">KASIR</span></div>
+                <div class="pb-sp"></div>
+                <button type="button" class="pb-btn" onclick="wmOpen()" title="Input berat manual"><i class="fas fa-weight-scale"></i> Input Berat</button>
+                <button type="button" class="pb-btn" onclick="openRiwayatModal()" title="Riwayat transaksi"><i class="fas fa-history"></i> Riwayat</button>
+                <span class="pb-conn" title="Status koneksi"><span id="posBarDot"></span><span id="posBarConn">ONLINE</span></span>
+                <span class="pb-clock" id="posBarClock">--:--</span>
+                <button type="button" class="pb-btn pb-menu" onclick="posMenuToggle(event)" title="Menu"><i class="fas fa-bars"></i> <span id="posBarUser">Menu</span></button>
+            </div>
+            <div id="posMenuPanel" onclick="event.stopPropagation()">
+                <div class="pm-user"><div class="pm-av" id="posMenuAv">?</div><div><b id="posMenuName">-</b><small>Kasir</small></div></div>
+                <div class="pm-stats">
+                    <div><b id="posMenuCount">0</b><small>Transaksi hari ini</small></div>
+                    <div><b id="posMenuTotal">Rp0</b><small>Penjualan hari ini</small></div>
+                </div>
+                <button type="button" class="pm-item" onclick="posMenuClose();openRiwayatModal()"><i class="fas fa-history"></i> Riwayat Transaksi</button>
+                <button type="button" class="pm-item" onclick="posMenuClose();wmOpen()"><i class="fas fa-weight-scale"></i> Input Berat Manual</button>
+                <button type="button" class="pm-item" onclick="posNavOpen()"><i class="fas fa-th-large"></i> Semua Menu Aplikasi</button>
+                <button type="button" class="pm-item pm-danger" onclick="posMenuClose();doLogout()"><i class="fas fa-sign-out-alt"></i> Logout</button>
+            </div>
             <div class="page-header" style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
                 <div style="flex:0 0 auto;">
                     <h1>Point of Sale (POS)</h1>
@@ -10114,7 +10229,53 @@
         function posClockTick() {
             const el = document.getElementById("posClock");
             if (el) el.textContent = new Date().toLocaleTimeString('id-ID');
+            if (document.body.classList.contains("pos-mode")) posBarSync();
         }
+
+        // ===== Mode Kasir desktop: bilah atas tipis + menu satu tombol =====
+        function posBarSync() {
+            const $ = id => document.getElementById(id);
+            const clk = $("posBarClock");
+            if (clk) clk.textContent = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const dot = $("posConnDot"), txt = $("posConnText");
+            if ($("posBarDot") && dot) $("posBarDot").style.background = dot.style.background || "var(--success)";
+            if ($("posBarConn") && txt) $("posBarConn").textContent = txt.textContent;
+            const nm = (typeof currentUser !== "undefined" && currentUser && currentUser.name) ? currentUser.name : "";
+            if ($("posBarUser")) $("posBarUser").textContent = nm ? nm.split(" ")[0] : "Menu";
+            if ($("posMenuName")) $("posMenuName").textContent = nm || "-";
+            if ($("posMenuAv")) $("posMenuAv").textContent = nm ? nm.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase() : "?";
+            if ($("posMenuCount") && $("posTodayCount")) $("posMenuCount").textContent = $("posTodayCount").textContent;
+            if ($("posMenuTotal") && $("posTodayTotal")) $("posMenuTotal").textContent = $("posTodayTotal").textContent;
+            const logo = $("posBarLogo");
+            if (logo && !logo.src) { const src = document.querySelector(".logo-icon img"); if (src && src.src) logo.src = src.src; else logo.style.display = "none"; }
+        }
+        function posMenuToggle(ev) {
+            if (ev) ev.stopPropagation();
+            const p = document.getElementById("posMenuPanel");
+            if (!p) return;
+            const buka = !p.classList.contains("open");
+            document.body.classList.remove("pos-nav-open");
+            if (buka) { posBarSync(); p.classList.add("open"); } else p.classList.remove("open");
+        }
+        function posMenuClose() {
+            document.getElementById("posMenuPanel")?.classList.remove("open");
+            document.body.classList.remove("pos-nav-open");
+        }
+        function posNavOpen() {
+            document.getElementById("posMenuPanel")?.classList.remove("open");
+            document.body.classList.add("pos-nav-open");
+        }
+        document.addEventListener("click", function (e) {
+            if (!document.body.classList.contains("pos-mode")) return;
+            const p = document.getElementById("posMenuPanel");
+            if (p && p.classList.contains("open") && !p.contains(e.target)) p.classList.remove("open");
+            if (document.body.classList.contains("pos-nav-open") && !e.target.closest(".top-nav") && !e.target.closest(".pb-menu")) {
+                document.body.classList.remove("pos-nav-open");
+            }
+        });
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && document.body.classList.contains("pos-mode")) posMenuClose();
+        });
 
         // ============================================================
         // CHECKOUT
@@ -11712,6 +11873,11 @@
             }
 
             document.querySelectorAll(".page-content").forEach(p => p.classList.remove("active-page"));
+            // Mode Kasir layar penuh hanya saat halaman POS (CSS berlaku di desktop saja).
+            document.body.classList.toggle("pos-mode", pageId === "pos");
+            document.body.classList.remove("pos-nav-open");
+            document.getElementById("posMenuPanel")?.classList.remove("open");
+            if (pageId === "pos") setTimeout(posBarSync, 0);
             const target = document.getElementById(`page-${pageId}`);
             if (target) target.classList.add("active-page");
             // Ingat halaman terakhir agar refresh tidak kembali ke halaman awal.
