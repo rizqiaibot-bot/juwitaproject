@@ -10738,9 +10738,29 @@
         // Label paket internal (ukuran label kurir 100 x 150 mm), tata letak mirip label
         // Shopee: no resi + barcode besar di atas, penerima/pengirim, isi barang di bawah.
         // Untuk order Shopee, label resi resmi kurir (AWB) tetap dari tombol Cetak Resi.
-        function printLabel(orderId) {
+        // Kode pickup Shopee (mis. 4WEQ, sama dengan di Seller Centre) untuk Label Isi.
+        // Diambil sekali per pesanan; gagal/lama (>4 dtk) = label tetap tercetak tanpa kode.
+        async function ambilKodePickup(o) {
+            if (!isShopeeOrder(o)) return "";
+            if (o.pickupCode) return o.pickupCode;
+            try {
+                const token = localStorage.getItem(JUWITA_TOKEN_KEY);
+                const ctl = new AbortController();
+                const t = setTimeout(function () { ctl.abort(); }, 4000);
+                const res = await fetch(API_BASE_URL + "/api/orders/" + encodeURIComponent(o.orderId) + "/shopee-pickup-code", {
+                    headers: token ? { Authorization: "Bearer " + token } : {}, signal: ctl.signal
+                });
+                clearTimeout(t);
+                const j = await res.json().catch(function () { return {}; });
+                o.pickupCode = String((j.data && j.data.pickup_code) || "");
+                return o.pickupCode;
+            } catch (e) { return ""; }
+        }
+
+        async function printLabel(orderId) {
             const o = getOrder(orderId);
             if (!o) return;
+            const pickup = await ambilKodePickup(o);
             const items = orderItemsOf(o);
             const totalQty = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
             const isi = items.length
@@ -10752,6 +10772,7 @@
             printDoc("Label - " + orderId, `
                         <div class="lbl">
                             <div class="hd"><div class="toko">${escHtml(JUWITA_TOKO.nama)}</div><div class="kur">${escHtml(kurir)}</div></div>
+                            ${pickup ? `<div class="pk"><span class="k">Kode Pickup Shopee</span><span class="pkc">${escHtml(pickup)}</span></div>` : ''}
                             <div class="bc">
                                 <div class="k">${resi ? 'No Resi' : 'No Order (belum ada resi)'}</div>
                                 ${code128Svg(kode, 70)}
@@ -10777,6 +10798,8 @@
                         .lbl .hd{display:flex;justify-content:space-between;align-items:center;gap:6px;}
                         .lbl .toko{font-size:12px;font-weight:700;}
                         .lbl .kur{font-size:15px;font-weight:700;text-align:right;}
+                        .lbl .pk{display:flex;justify-content:space-between;align-items:center;}
+                        .lbl .pkc{font-size:30px;font-weight:700;letter-spacing:3px;border:2px solid #000;padding:0 8px;line-height:1.2;}
                         .lbl .bc{text-align:center;padding:5px 8px;}
                         .lbl .bcno{font-size:19px;font-weight:700;letter-spacing:1px;margin-top:3px;}
                         .lbl .two{display:flex;gap:6px;padding:0;}
