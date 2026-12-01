@@ -2460,6 +2460,7 @@
                     <div class="form-group" id="rekapBulanWrap" style="min-width:160px;"><label>Bulan</label><select id="rekapPenjualanBulan" class="form-control" onchange="renderRekapPenjualan()"></select></div>
                     <div class="form-group" id="rekapTahunWrap" style="min-width:110px;"><label>Tahun</label><select id="rekapPenjualanTahun" class="form-control" onchange="renderRekapPenjualan()"></select></div>
                     <div class="form-group" id="rekapTanggalWrap" style="min-width:180px;display:none;"><label>Tanggal</label><input type="date" id="rekapTanggal" class="form-control" onchange="renderRekapPenjualan()" /></div>
+                    <div class="form-group" style="min-width:150px;"><label>Channel</label><select id="rekapChannel" class="form-control" onchange="renderRekapPenjualan()"><option value="semua">Semua</option><option value="pos">POS</option><option value="s1">Shopee 1</option><option value="s2">Shopee 2</option></select></div>
                     <button class="btn-secondary" onclick="printRekapPenjualan()" style="padding:10px 20px;margin-bottom:2px;"><i class="fas fa-print"></i> Print</button>
                 </div>
             </div>
@@ -2471,6 +2472,17 @@
             <div id="rekapSyncInfo" style="font-size:0.72rem;color:var(--text-muted);margin:-6px 0 4px;">Sinkron terakhir: -</div>
             <div id="rekapRangeInfo" style="font-size:0.72rem;color:var(--text-muted);margin:0 0 12px;">Transaksi pertama: - &middot; Terakhir: -</div>
             <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
+            <!-- ===== PENGELUARAN KAS TUNAI (Laci Kasir) — mode Harian ===== -->
+            <div id="rekapKasSection" style="margin-top:20px;display:none;">
+                <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-cash-register" style="color:var(--primary);margin-right:6px;"></i>Kas Tunai (Laci Kasir) untuk Tutup Buku</div>
+                <div class="stats-row">
+                    <div class="stat-item"><div><div class="stat-number" id="rekapKasCashPos">Rp0</div><div class="stat-label">CASH POS</div></div><div class="stat-icon-wrapper"><i class="fas fa-money-bill-wave"></i></div></div>
+                    <div class="stat-item"><div><div class="stat-number" id="rekapKasOut">Rp0</div><div class="stat-label">PENGELUARAN DARI LACI</div></div><div class="stat-icon-wrapper"><i class="fas fa-arrow-up"></i></div></div>
+                    <div class="stat-item active"><div><div class="stat-number" id="rekapKasBersih">Rp0</div><div class="stat-label">KAS BERSIH (harus = uang di laci)</div></div><div class="stat-icon-wrapper"><i class="fas fa-scale-balanced"></i></div></div>
+                </div>
+                <div class="table-wrapper"><table><thead><tr><th>JAM</th><th>JENIS</th><th>KETERANGAN</th><th>NOMINAL</th></tr></thead><tbody id="rekapKasBody"></tbody></table></div>
+                <div style="font-size:0.72rem;color:var(--text-muted);margin-top:-14px;">Sumber: menu Akuntansi, "Uang Keluar" / "Transfer" dari akun Laci Kasir. Kas bersih = Cash POS &minus; pengeluaran &minus; pindahan dari laci (belum termasuk modal awal laci).</div>
+            </div>
             <!-- ===== BREAKDOWN PEMBAYARAN POS ===== -->
             <div id="posBreakdownSection" style="margin-top:20px;">
                 <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-wallet" style="color:var(--primary);margin-right:6px;"></i>Breakdown Pembayaran POS</div>
@@ -9427,6 +9439,78 @@
             }).join('');
         }
 
+        // Pengeluaran dari kas tunai (permintaan Dika 1 Des): transaksi Akuntansi
+        // "Uang Keluar" dari akun Laci Kasir (code CASH) + transfer keluar dari laci,
+        // pada tanggal rekap (WIB). Kas bersih = Cash POS - pengeluaran - transfer keluar.
+        let rekapKasData = { tanggal: "", rows: [], error: "" };
+        let rekapKasLoading = "";
+        function rekapKasTanggal() {
+            const dateEl = document.getElementById("rekapTanggal");
+            return (dateEl && dateEl.value) ? dateEl.value : rekapPenjualanNowYM().date;
+        }
+        function rekapWibDate(iso) {
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return String(iso || "").slice(0, 10);
+            return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+        }
+        async function loadRekapKas(tanggal) {
+            if (rekapKasLoading === tanggal) return;
+            rekapKasLoading = tanggal;
+            try {
+                const ac = await sb.from("accounting_accounts").select("*");
+                if (ac.error) throw new Error(ac.error.message);
+                const cash = (ac.data || []).find(function (a) { return a.code === "CASH"; });
+                if (!cash) throw new Error("akun Laci Kasir (CASH) tidak ditemukan");
+                const tx = await sb.from("accounting_transactions").select("*").order("trx_date", { ascending: false }).limit(1000);
+                if (tx.error) throw new Error(tx.error.message);
+                const names = {};
+                (ac.data || []).forEach(function (a) { names[a.id] = a.name; });
+                const rows = (tx.data || []).filter(function (t) {
+                    return Number(t.akun_dari) === Number(cash.id) && (t.type === "OUT" || t.type === "TRANSFER") && rekapWibDate(t.trx_date) === tanggal;
+                }).map(function (t) {
+                    return { jam: (fmtWIB(t.trx_date) || "").slice(11, 16), jenis: t.type === "OUT" ? "Pengeluaran" : ("Pindah ke " + (names[t.akun_ke] || "akun lain")), ket: t.keterangan || "", amount: Number(t.amount) || 0, type: t.type };
+                });
+                rekapKasData = { tanggal: tanggal, rows: rows, error: "" };
+            } catch (e) {
+                const msg = (e && e.message) ? e.message : "gagal";
+                rekapKasData = { tanggal: tanggal, rows: [], error: /forbidden|403/i.test(msg) ? "Perlu akses menu Akuntansi untuk melihat pengeluaran kas." : ("Gagal memuat pengeluaran kas: " + msg) };
+            } finally {
+                rekapKasLoading = "";
+            }
+            renderRekapKas();
+        }
+        function rekapKasTotals() {
+            const out = rekapKasData.rows.filter(function (r) { return r.type === "OUT"; }).reduce(function (s, r) { return s + r.amount; }, 0);
+            const trf = rekapKasData.rows.filter(function (r) { return r.type === "TRANSFER"; }).reduce(function (s, r) { return s + r.amount; }, 0);
+            const posOrders = rekapPenjualanPeriodOrdersAll().filter(function (o) { return o.channel === "POS1" || o.channel === "POS2"; });
+            const cashPos = rekapPosAggregate(posOrders).cash;
+            return { out: out, trf: trf, cashPos: cashPos, bersih: cashPos - out - trf };
+        }
+        function renderRekapKas() {
+            const sec = document.getElementById("rekapKasSection");
+            if (!sec) return;
+            const show = rekapPenjualanMode === "hari" && (rekapChannelValue() === "semua" || rekapChannelValue() === "pos");
+            sec.style.display = show ? "" : "none";
+            if (!show) return;
+            const tanggal = rekapKasTanggal();
+            if (rekapKasData.tanggal !== tanggal && !rekapKasData.error) { loadRekapKas(tanggal); }
+            const fmt = function (n) { return "Rp " + Number(n || 0).toLocaleString('id-ID'); };
+            const body = document.getElementById("rekapKasBody");
+            const t = rekapKasTotals();
+            if (body) {
+                if (rekapKasData.error) body.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:var(--text-muted);">' + escHtml(rekapKasData.error) + '</td></tr>';
+                else if (rekapKasData.tanggal !== tanggal) body.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:var(--text-muted);">Memuat...</td></tr>';
+                else if (!rekapKasData.rows.length) body.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:var(--text-muted);">Tidak ada pengeluaran dari Laci Kasir pada tanggal ini</td></tr>';
+                else body.innerHTML = rekapKasData.rows.map(function (r) {
+                    return '<tr><td>' + escHtml(r.jam) + '</td><td>' + escHtml(r.jenis) + '</td><td>' + escHtml(r.ket) + '</td><td class="rp-num">' + fmt(r.amount) + '</td></tr>';
+                }).join('');
+            }
+            const set = function (id, v) { const el = document.getElementById(id); if (el) el.textContent = fmt(v); };
+            set("rekapKasCashPos", t.cashPos);
+            set("rekapKasOut", t.out + t.trf);
+            set("rekapKasBersih", t.bersih);
+        }
+
         function printRekapPenjualan() {
             const area = document.getElementById("rekapPrintArea");
             if (!area) return;
@@ -9475,7 +9559,7 @@
 
             area.innerHTML =
                 '<h2>Juwita One — Rekap Penjualan ' + esc(modeLabel) + '</h2>' +
-                '<div class="rp-period">Periode: ' + esc(period) + '</div>' +
+                '<div class="rp-period">Periode: ' + esc(period) + ' &middot; Channel: ' + esc(rekapChannelLabel()) + '</div>' +
                 '<div class="rp-summary">' +
                     '<div>Total Omzet: <span>' + txt("rekapOmzet") + '</span></div>' +
                     '<div>Total Transaksi: <span>' + txt("rekapTransaksi") + '</span></div>' +
@@ -9489,6 +9573,15 @@
                     ? '<h3>Breakdown Pembayaran POS</h3>' +
                       '<table><thead><tr><th>Metode</th><th>Nominal</th></tr></thead><tbody>' + payRows + '</tbody></table>' +
                       (otherText ? '<div class="rp-muted">' + esc(otherText) + '</div>' : '') +
+                      (document.getElementById("rekapKasSection") && document.getElementById("rekapKasSection").style.display !== "none"
+                        ? '<h3>Kas Tunai (Laci Kasir)</h3>' +
+                          '<table><thead><tr><th>Jam</th><th>Jenis</th><th>Keterangan</th><th>Nominal</th></tr></thead><tbody>' + rowsHtml("rekapKasBody") + '</tbody></table>' +
+                          '<table><tbody>' +
+                            '<tr><td>Cash POS</td><td class="rp-num">' + txt("rekapKasCashPos") + '</td></tr>' +
+                            '<tr><td>Pengeluaran dari laci</td><td class="rp-num">' + txt("rekapKasOut") + '</td></tr>' +
+                            '<tr><td><strong>Kas bersih (harus = uang di laci)</strong></td><td class="rp-num"><strong>' + txt("rekapKasBersih") + '</strong></td></tr>' +
+                          '</tbody></table>'
+                        : '') +
                       '<h3>Per Kasir (POS)</h3>' +
                       '<table><thead><tr><th>Kasir</th><th>Trx</th><th>Omzet</th><th>Cash</th><th>QRIS</th><th>EDC</th><th>Transfer</th><th>Piutang</th></tr></thead>' +
                       '<tbody>' + rowsHtml("rekapKasirBody") + '</tbody></table>' +
@@ -9620,7 +9713,27 @@
 
         // Order dalam periode terpilih. Bulanan = rentang bulan WIB (YYYY-MM);
         // Harian = satu tanggal WIB (dengan tutup buku 23:00 seperti sebelumnya).
+        // Filter channel Rekap Penjualan (permintaan Dika 1 Des): Semua / POS / Shopee 1 / Shopee 2.
+        function rekapChannelValue() {
+            const el = document.getElementById("rekapChannel");
+            return el ? el.value : "semua";
+        }
+        function rekapChannelLabel() {
+            return { semua: "Semua Channel", pos: "POS", s1: "Shopee 1", s2: "Shopee 2" }[rekapChannelValue()] || "Semua Channel";
+        }
+        function rekapChannelMatch(o) {
+            const v = rekapChannelValue();
+            if (v === "pos") return o.channel === "POS1" || o.channel === "POS2";
+            if (v === "s1") return o.channel === "Shopee" && String(o.shop_id || "") === "724153261";
+            if (v === "s2") return o.channel === "Shopee" && String(o.shop_id || "") === "1214362884";
+            return true;
+        }
+
         function rekapPenjualanPeriodOrders() {
+            return rekapPenjualanPeriodOrdersAll().filter(rekapChannelMatch);
+        }
+
+        function rekapPenjualanPeriodOrdersAll() {
             const now = rekapPenjualanNowYM();
             if (rekapPenjualanMode === "hari") {
                 const dateEl = document.getElementById("rekapTanggal");
@@ -9713,7 +9826,13 @@
 
             // Breakdown per channel (POS / Shopee 1 / Shopee 2) selalu ditampilkan,
             // termasuk channel yang 0 transaksi.
-            const rows = groupOrder.map(function (label) {
+            const chv = rekapChannelValue();
+            const rows = groupOrder.filter(function (label) {
+                if (chv === "pos") return label === "POS";
+                if (chv === "s1") return label.indexOf("Shopee 1") === 0;
+                if (chv === "s2") return label.indexOf("Shopee 2") === 0;
+                return true;
+            }).map(function (label) {
                 const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0 };
                 return { label: label, omzet: r.omzet, transaksi: r.transaksi, item: r.item };
             });
@@ -9774,6 +9893,10 @@
                 renderRekapPosBreakdown(posOrders);
                 renderRekapPosKasir(posOrders);
             }
+            // Bila pengguna kembali ke tanggal yang sama setelah mencatat Uang Keluar,
+            // muat ulang supaya angka kas terbaru.
+            if (showDetail) { rekapKasData.tanggal = ""; rekapKasData.error = ""; }
+            renderRekapKas();
 
             // Rincian detail transaksi hanya di mode Harian (paginasi 20/halaman),
             // urut waktu transaksi asli terbaru→terlama.
