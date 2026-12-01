@@ -123,7 +123,9 @@ function readRawBody(req, maxBytes) {
   });
 }
 
-const PUSH_IMPORT_STATUSES = new Set(["READY_TO_SHIP"]);
+// READY_TO_SHIP = siap diproses; PROCESSED = sudah diatur langsung di Seller Centre
+// (impor tetap memotong stok untuk pesanan setelah go-live, lihat worker impor).
+const PUSH_IMPORT_STATUSES = new Set(["READY_TO_SHIP", "PROCESSED"]);
 
 // Isi push TIDAK dipercaya: push hanya "petunjuk" nomor pesanan. Data pesanan
 // selalu diambil ulang dari API Shopee (pull --order-sn, bertanda tangan
