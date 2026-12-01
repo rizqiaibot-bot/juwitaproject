@@ -7076,7 +7076,7 @@
                     return `<tr>
                                 <td>${itemCell(p, { onclick: 'openStokRiwayat(' + Number(p.id) + ')', title: 'Lihat riwayat stok' })}</td>
                                 <td class="hide-m">${escHtml(p.category || '-')}</td>
-                                <td><strong style="font-size:1.1rem;${stokNum < 0 ? 'color:var(--danger);' : ''}">${stokNum.toLocaleString('id-ID', { maximumFractionDigits: 3 })}</strong></td>
+                                <td style="white-space:nowrap;"><strong style="font-size:1.1rem;${stokNum < 0 ? 'color:var(--danger);' : ''}">${stokNum.toLocaleString('id-ID', { maximumFractionDigits: 3 })}</strong> <button type="button" class="aksi-btn" style="margin-left:6px;" onclick="openStokEdit(${Number(p.id)})" title="Edit stok" aria-label="Edit stok"><i class="fas fa-pen"></i></button></td>
                                 <td><span class="badge-status ${st.badge}">${st.label}</span></td>
                             </tr>`;
                 }).join('');
@@ -7148,6 +7148,97 @@
             ov.innerHTML = shell(`<div class="table-wrapper" style="margin-bottom:0;"><table style="min-width:520px;"><thead><tr><th>WAKTU (WIB)</th><th>JENIS</th><th style="text-align:right;">JUMLAH</th><th style="text-align:right;">STOK</th><th>SUMBER</th></tr></thead><tbody>${body}</tbody></table></div>
                 <div style="font-size:0.7rem;color:var(--text-muted);margin-top:8px;">Menampilkan ${rows.length} mutasi terakhir.</div>`);
         }
+
+        // Edit stok cepat dari Monitor Stok: isi stok fisik baru, selisihnya
+        // dicatat lewat endpoint Penyesuaian Stok (mutasi + kirim ke Shopee).
+        function openStokEdit(productId) {
+            const p = productById(productId);
+            if (!p) { showToast("Produk tidak ditemukan", "error"); return; }
+            const old = document.getElementById("stokEditModal");
+            if (old) old.remove();
+            const ov = document.createElement("div");
+            ov.id = "stokEditModal";
+            ov.dataset.pid = String(Number(p.id));
+            ov.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:12px;";
+            ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+            const before = Number(p.stock) || 0;
+            ov.innerHTML = `<div style="background:var(--bg-card,#fff);width:100%;max-width:420px;border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,0.25);">
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;">
+                    ${itemCell(p, { size: 48 })}
+                    <button type="button" class="aksi-btn" onclick="document.getElementById('stokEditModal').remove()" aria-label="Tutup"><i class="fas fa-times"></i></button>
+                </div>
+                <div style="font-size:0.85rem;margin-bottom:10px;">Stok sekarang: <strong>${formatStockQty(before)}</strong></div>
+                <div class="form-group"><label>Stok baru (hasil hitung fisik)</label>
+                    <input type="number" id="stokEditQty" class="form-control" min="0" step="any" value="${before < 0 ? 0 : before}" oninput="stokEditPreview()" /></div>
+                <div class="form-group"><label>Alasan</label>
+                    <input type="text" id="stokEditReason" class="form-control" maxlength="500" value="Koreksi stok fisik" oninput="stokEditPreview()" /></div>
+                <div id="stokEditInfo" style="font-size:0.8rem;margin:8px 0 12px;"></div>
+                <button type="button" id="stokEditSubmit" class="checkout-btn" onclick="submitStokEdit()"><i class="fas fa-check"></i> Simpan</button>
+            </div>`;
+            document.body.appendChild(ov);
+            stokEditPreview();
+            const inp = document.getElementById("stokEditQty");
+            if (inp) { inp.focus(); inp.select(); }
+        }
+
+        // Hitung arah & jumlah penyesuaian dari stok baru. null = tidak valid.
+        function stokEditDelta() {
+            const p = productById(Number(document.getElementById("stokEditModal")?.dataset.pid));
+            const raw = (document.getElementById("stokEditQty")?.value || "").trim();
+            const reason = (document.getElementById("stokEditReason")?.value || "").trim();
+            if (!p) return { error: "Produk tidak ditemukan" };
+            if (!/^\d+(?:\.\d{1,6})?$/.test(raw)) return { error: "Stok baru harus angka 0 atau lebih (maks. 6 desimal)." };
+            if (!reason) return { error: "Alasan wajib diisi." };
+            const before = Number(p.stock) || 0;
+            const after = Number(raw);
+            const diff = Math.round((after - before) * 1e6) / 1e6;
+            if (diff === 0) return { error: "Stok baru sama dengan stok sekarang." };
+            return { p, before, after, reason, direction: diff > 0 ? "in" : "out", qty: String(Math.abs(diff)) };
+        }
+
+        function stokEditPreview() {
+            const info = document.getElementById("stokEditInfo");
+            const btn = document.getElementById("stokEditSubmit");
+            if (!info || !btn) return;
+            const d = stokEditDelta();
+            btn.disabled = !!d.error;
+            if (d.error) { info.textContent = d.error; info.style.color = "var(--danger)"; return; }
+            info.textContent = formatStockQty(d.before) + " → " + formatStockQty(d.after) + " (" + (d.direction === "in" ? "+" : "−") + formatStockQty(d.qty) + "). Stok Shopee ikut diperbarui.";
+            info.style.color = "var(--text-primary)";
+        }
+
+        async function submitStokEdit() {
+            const d = stokEditDelta();
+            if (d.error) { showToast(d.error, "error"); return; }
+            const btn = document.getElementById("stokEditSubmit");
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
+            try {
+                const res = await apiFetch("/api/persediaan/stock-adjustments", {
+                    method: "POST",
+                    body: { product_id: d.p.id, direction: d.direction, quantity: d.qty, reason: d.reason + " (Monitor Stok)" }
+                });
+                if (!res.ok) {
+                    const msg = (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status);
+                    showToast("Gagal mengubah stok: " + msg, "error");
+                    return;
+                }
+                const data = (res.data && res.data.data) || {};
+                d.p.stock = Number(data.stock_after);
+                const m = document.getElementById("stokEditModal");
+                if (m) m.remove();
+                renderMonitorStok();
+                if (typeof renderProducts === "function") renderProducts(currentSearch, posCategory);
+                if (typeof renderCatalogTable === "function") renderCatalogTable();
+                showToast("Stok " + (d.p.name || "#" + d.p.id) + " menjadi " + formatStockQty(d.p.stock));
+            } catch (err) {
+                showToast("Gagal mengubah stok: " + (err && err.message ? err.message : "gagal"), "error");
+            } finally {
+                if (btn && document.getElementById("stokEditModal")) { btn.innerHTML = '<i class="fas fa-check"></i> Simpan'; stokEditPreview(); }
+            }
+        }
+        window.openStokEdit = openStokEdit;
+        window.stokEditPreview = stokEditPreview;
+        window.submitStokEdit = submitStokEdit;
 
         // Status stok: Habis (<= 0), Menipis (< minimal), Aman.
         function stokStatusOf(p) {
