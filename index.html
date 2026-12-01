@@ -6709,8 +6709,10 @@
                 if (!el) return;
                 const row = rows.find(r => String(r.shop_id) === f.shopId);
                 shopeeItemIdsLoaded[f.shopId] = row && row.shopee_item_id != null ? String(row.shopee_item_id) : "";
-                // Produk lama tanpa baris mapping S1: tampilkan kolom lama; disimpan ke mapping saat Simpan.
-                el.value = shopeeItemIdsLoaded[f.shopId] || (f.shopId === "724153261" && legacyS1 ? String(legacyS1) : "");
+                if (!el.dataset.ph) el.dataset.ph = el.placeholder;
+                el.value = shopeeItemIdsLoaded[f.shopId] || "";
+                // Kolom lama bisa usang: hanya jadi petunjuk, tidak tersimpan otomatis sebagai tautan.
+                el.placeholder = (!el.value && f.shopId === "724153261" && legacyS1) ? ("ID lama: " + legacyS1 + " (ketik ulang bila benar)") : (el.dataset.ph || el.placeholder);
             });
         }
 
