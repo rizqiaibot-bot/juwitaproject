@@ -1126,7 +1126,7 @@ async function handleDataWrite(req, res, table, method) {
       return sendJson(res, 403, { error: "forbidden", message: "Role owner tidak dapat dibuat lewat API" });
     }
     const colList = cols.join(", ");
-    const valueList = rows.map((r) => `(${cols.map((c, i) => `$${i + 1}`).join(", ")})`).join(", ");
+    const valueList = rows.map((r, ri) => `(${cols.map((c, i) => `$${ri * cols.length + i + 1}`).join(", ")})`).join(", ");
     const flat = rows.flatMap((r) => cols.map((c) => {
       const v = r[c];
       return (typeof v === "object" && v !== null) ? JSON.stringify(v) : v;
