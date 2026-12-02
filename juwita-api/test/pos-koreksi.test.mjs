@@ -70,3 +70,13 @@ test("canKoreksi: owner/penjualan boleh; kasir hanya transaksinya sendiri hari i
   assert.equal(canKoreksi({ name: "Eva" }, { ...order, date: "2026-12-01 15:01" }, { hasMenu: menus(["pos"]), now }), false);
   assert.equal(canKoreksi({ name: "Eva" }, order, { hasMenu: menus([]), now }), false);
 });
+
+test("planKoreksi: diskon per barang ikut prorata saat qty dikurangi", () => {
+  const order = { total: 88000, diskon: 0, bayar: 100000, kembalian: 12000 };
+  const rows = [{ id: 1, product_id: 7, product_name: "Nugget", qty: 2, price: 49000, subtotal: 88000 }];
+  const p = planKoreksi(order, rows, [{ id: "1", qty: 1 }]);
+  assert.equal(p.lines[0].subtotal_baru, 44000);
+  assert.equal(p.total_baru, 44000);
+  assert.equal(p.selisih, 44000);
+  assert.equal(p.kembalian_baru, 56000);
+});
