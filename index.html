@@ -11054,7 +11054,8 @@
             document.querySelectorAll(".pos-koreksi-qty").forEach(function (inp) {
                 const q = Number(inp.value);
                 const lama = Number(inp.dataset.lama);
-                sub += (q === lama || !isFinite(q)) ? Number(inp.dataset.sub) : Math.round(Number(inp.dataset.price) * q);
+                // prorata subtotal lama agar diskon per barang ikut (sama dengan server planKoreksi)
+                sub += (q === lama || !isFinite(q) || !(lama > 0)) ? Number(inp.dataset.sub) : Math.round(Number(inp.dataset.sub) * q / lama);
             });
             const totalBaru = Math.max(0, sub - (Number(st.order.diskon) || 0));
             const selisih = (Number(st.order.total) || 0) - totalBaru;
@@ -11171,6 +11172,9 @@
                 const methodLabel = hasPayment ? String(o.payment_method).toUpperCase() : '-';
                 const subtotal = hasItems ? items.reduce((s, i) => s + (i.subtotal || 0), 0) : (o.subtotal != null ? o.subtotal : o.total);
                 const diskon = o.diskon != null ? o.diskon : 0;
+                // Diskon per barang tidak punya kolom sendiri: tersirat dari harga x qty - subtotal (jejak audit).
+                const itemDiskon = i => Math.max(0, Math.round((Number(i.price) || 0) * (Number(i.qty) || 0) - (Number(i.subtotal) || 0)));
+                const diskonBarang = hasItems ? items.reduce((s, i) => s + itemDiskon(i), 0) : 0;
 
                 let itemsHtml = '';
                 if (hasItems) {
@@ -11188,7 +11192,7 @@
                                         <td style="padding:6px 8px;">${itemCell(productById(i.product_id != null ? i.product_id : i.productid) || {}, { name: i.product_name || '-', size: 32, sub: '' })}</td>
                                         <td style="text-align:center;padding:6px 8px;white-space:nowrap;">${i.qty}</td>
                                         <td style="text-align:right;padding:6px 8px;white-space:nowrap;">${fmt(i.price)}</td>
-                                        <td style="text-align:right;padding:6px 8px;white-space:nowrap;">${fmt(i.subtotal)}</td>
+                                        <td style="text-align:right;padding:6px 8px;white-space:nowrap;">${fmt(i.subtotal)}${itemDiskon(i) > 0 ? `<br><small style="color:var(--danger);">diskon -${fmt(itemDiskon(i))}</small>` : ''}</td>
                                     </tr>`).join('')}
                                 </tbody>
                             </table>
@@ -11201,6 +11205,7 @@
                         <div style="display:flex;justify-content:space-between;"><span>Tanggal</span><strong>${fmtOrderDate(o)}</strong></div>
                         <div style="display:flex;justify-content:space-between;"><span>Pelanggan</span><strong>${o.customer || '-'}</strong></div>
                         <div style="display:flex;justify-content:space-between;"><span>Metode Bayar</span><strong>${methodLabel}</strong></div>
+                        ${o.kasir ? `<div style="display:flex;justify-content:space-between;"><span>Kasir</span><strong>${escHtml(o.kasir)}</strong></div>` : ''}
                         <div style="display:flex;justify-content:space-between;"><span>Status Gudang</span><strong>${wmsDisplay(o.wmsstatus)}</strong></div>
                         <hr style="border-color:var(--border-color);margin:4px 0;">
                         <div style="font-weight:700;font-size:0.8rem;color:var(--text-muted);">AKTIVITAS GUDANG</div>
@@ -11210,6 +11215,7 @@
                         ${itemsHtml}
                         <hr style="border-color:var(--border-color);margin:4px 0;">
                         <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${fmt(subtotal)}</span></div>
+                        ${diskonBarang > 0 ? `<div style="display:flex;justify-content:space-between;color:var(--danger);"><span>Diskon per barang (sudah di subtotal)</span><span>-${fmt(diskonBarang)}</span></div>` : ''}
                         ${diskon > 0 ? `<div style="display:flex;justify-content:space-between;color:var(--danger);"><span>Diskon</span><span>-${fmt(diskon)}</span></div>` : ''}
                         <div style="display:flex;justify-content:space-between;font-weight:800;font-size:0.95rem;"><span>Total</span><span>${fmt(o.total)}</span></div>
                         ${hasPayment ? `<div style="display:flex;justify-content:space-between;"><span>Bayar</span><span>${fmt(o.bayar)}</span></div>

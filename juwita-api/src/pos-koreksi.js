@@ -89,7 +89,9 @@ export function planKoreksi(order, rows, changes) {
     const baru = want.has(id) ? want.get(id) : lama;
     const price = Number(r.price) || 0;
     sebelum.push({ id: r.id, product_id: r.product_id, nama: r.product_name, qty: lama, harga: price, subtotal: Number(r.subtotal) || 0 });
-    const subtotalBaru = want.has(id) ? Math.round(price * baru) : Number(r.subtotal) || 0;
+    // Prorata dari subtotal lama agar diskon per barang ikut terbawa (bukan harga x qty).
+    const subLama = Number(r.subtotal) || 0;
+    const subtotalBaru = want.has(id) ? (lama > 0 ? Math.round(subLama * baru / lama) : 0) : subLama;
     if (baru > 0) sesudah.push({ id: r.id, product_id: r.product_id, nama: r.product_name, qty: baru, harga: price, subtotal: subtotalBaru });
     if (want.has(id)) {
       lines.push({
