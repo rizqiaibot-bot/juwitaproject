@@ -4207,7 +4207,7 @@
             <p>Pesanan Anda telah dicatat oleh sistem kasir.</p>
             <div class="modal-receipt-box" id="receiptContent"></div>
             <div style="display:flex;gap:10px;">
-                <button class="close-modal-btn" style="flex:1;" onclick="printReceipt()"><i class="fas fa-print"></i> Cetak Struk</button>
+                <button class="close-modal-btn" style="flex:1;" id="btnCetakStruk" onclick="printReceiptManual()"><i class="fas fa-print"></i> Cetak Struk</button>
                 <button class="close-modal-btn" style="flex:1;background:var(--text-muted);" onclick="closeCheckoutModal()">Selesai &amp; Tutup</button>
             </div>
             <label style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;font-size:0.75rem;color:var(--text-secondary);cursor:pointer;">
@@ -10963,7 +10963,14 @@
 
             document.getElementById("checkoutModal").classList.add("active");
             document.getElementById("autoStrukToggle").checked = isAutoStruk();
-            if (isAutoStruk()) printReceipt();
+            strukSudahCetak = false;
+            const btnStruk = document.getElementById("btnCetakStruk");
+            if (btnStruk) btnStruk.innerHTML = '<i class="fas fa-print"></i> Cetak Struk';
+            if (isAutoStruk()) {
+                printReceipt();
+                strukSudahCetak = true;
+                if (btnStruk) btnStruk.innerHTML = '<i class="fas fa-print"></i> Cetak Ulang';
+            }
             cart = [];
             document.getElementById("discountInput").value = "0";
             updateCartUI();
@@ -11267,6 +11274,14 @@
                 catch (e) { showToast("Gagal mencetak struk: " + e.message, "error"); }
             }, 250);
         }
+
+        // Struk dobel: kasir terbiasa menekan "Cetak Struk" padahal sudah tercetak otomatis.
+        let strukSudahCetak = false;
+        function printReceiptManual() {
+            if (strukSudahCetak && !confirm("Struk transaksi ini SUDAH dicetak otomatis.\n\nCetak 1 lembar lagi?")) return;
+            printReceipt();
+        }
+        window.printReceiptManual = printReceiptManual;
 
         // Cetak struk otomatis setelah Proses Transaksi (default aktif, disimpan per perangkat).
         function isAutoStruk() { return localStorage.getItem("juwita_auto_struk") !== "0"; }
