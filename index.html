@@ -4210,6 +4210,9 @@
                 <button class="close-modal-btn" style="flex:1;" onclick="printReceipt()"><i class="fas fa-print"></i> Cetak Struk</button>
                 <button class="close-modal-btn" style="flex:1;background:var(--text-muted);" onclick="closeCheckoutModal()">Selesai &amp; Tutup</button>
             </div>
+            <label style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;font-size:0.75rem;color:var(--text-secondary);cursor:pointer;">
+                <input type="checkbox" id="autoStrukToggle" onchange="setAutoStruk(this.checked)"> Cetak struk otomatis setiap transaksi
+            </label>
         </div>
     </div>
 
@@ -10959,6 +10962,8 @@
                     `;
 
             document.getElementById("checkoutModal").classList.add("active");
+            document.getElementById("autoStrukToggle").checked = isAutoStruk();
+            if (isAutoStruk()) printReceipt();
             cart = [];
             document.getElementById("discountInput").value = "0";
             updateCartUI();
@@ -11222,8 +11227,7 @@
 
         function printReceipt() {
             const content = document.getElementById("receiptContent").innerHTML;
-            const win = window.open("", "_blank", "width=300,height=600");
-            win.document.write(`<!DOCTYPE html><html><head><title>Struk Pembayaran</title>
+            const html = `<!DOCTYPE html><html><head><title>Struk Pembayaran</title>
                         <style>
                         body{font-family:'Courier New',Courier,monospace;margin:0;padding:10px;background:#fff;}
                         .receipt-print{max-width:280px;margin:0 auto;font-size:11.5px;line-height:1.4;color:#000;}
@@ -11241,9 +11245,28 @@
                         .receipt-print .item-math .s{white-space:nowrap;text-align:right;}
                         </style></head><body>
                         ${content}
-                        <script>window.onload=function(){window.print();window.close()}<\/script>
-                        </body></html>`);
-            win.document.close();
+                        </body></html>`;
+            // Iframe tersembunyi: tidak diblokir popup walau dipanggil otomatis setelah transaksi.
+            const old = document.getElementById("strukFrame");
+            if (old) old.remove();
+            const fr = document.createElement("iframe");
+            fr.id = "strukFrame";
+            fr.setAttribute("aria-hidden", "true");
+            fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+            document.body.appendChild(fr);
+            const d = fr.contentWindow.document;
+            d.open(); d.write(html); d.close();
+            setTimeout(function () {
+                try { fr.contentWindow.focus(); fr.contentWindow.print(); }
+                catch (e) { showToast("Gagal mencetak struk: " + e.message, "error"); }
+            }, 250);
+        }
+
+        // Cetak struk otomatis setelah Proses Transaksi (default aktif, disimpan per perangkat).
+        function isAutoStruk() { return localStorage.getItem("juwita_auto_struk") !== "0"; }
+        function setAutoStruk(on) {
+            localStorage.setItem("juwita_auto_struk", on ? "1" : "0");
+            showToast(on ? "Cetak struk otomatis: AKTIF" : "Cetak struk otomatis: MATI");
         }
 
         // ============================================================
@@ -13157,6 +13180,7 @@
         window.editPrice = editPrice;
         window.closeCheckoutModal = closeCheckoutModal;
         window.printReceipt = printReceipt;
+        window.setAutoStruk = setAutoStruk;
         window.restoreSavedOrder = restoreSavedOrder;
         window.toggleAksiMenu = toggleAksiMenu;
         window.printInvoice = printInvoice;
