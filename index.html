@@ -2784,7 +2784,7 @@
                         </div>
                         <div class="summary-row">
                             <span>Bayar</span>
-                            <input type="number" id="payAmount" value="0" min="0" class="discount-input" style="width:90px;" />
+                            <input type="text" inputmode="numeric" autocomplete="off" id="payAmount" value="0" class="discount-input" style="width:90px;" />
                         </div>
                         <div class="cash-quick-btns" id="cashQuickBtns">
                             <button class="cash-btn" data-amount="pas">Uang Pas</button>
@@ -12980,7 +12980,16 @@
 
             // --- DISCOUNT & PAYMENT ---
             document.getElementById("discountInput").addEventListener("input", updateCartUI);
-            document.getElementById("payAmount").addEventListener("input", updateCartUI);
+            // Bayar tampil dengan titik ribuan (3.500), sama seperti Total Akhir
+            const fmtPay = n => (parseInt(String(n).replace(/\D/g, ""), 10) || 0).toLocaleString('id-ID');
+            document.getElementById("payAmount").addEventListener("input", function () {
+                const digitsAfter = this.value.slice(this.selectionStart || 0).replace(/\D/g, "").length;
+                this.value = this.value.replace(/\D/g, "") === "" ? "" : fmtPay(this.value);
+                let pos = this.value.length, seen = 0;
+                while (pos > 0 && seen < digitsAfter) { pos--; if (/\d/.test(this.value[pos])) seen++; }
+                try { this.setSelectionRange(pos, pos); } catch (e) {}
+                updateCartUI();
+            });
 
             // --- CASH BUTTONS ---
             document.querySelectorAll(".cash-btn").forEach(btn => {
@@ -12988,9 +12997,9 @@
                     const total = parseInt(document.getElementById("total").innerText.replace(/\D/g, "")) ||
                         0;
                     if (this.dataset.amount === "pas") {
-                        document.getElementById("payAmount").value = total;
+                        document.getElementById("payAmount").value = fmtPay(total);
                     } else {
-                        document.getElementById("payAmount").value = parseInt(this.dataset.amount);
+                        document.getElementById("payAmount").value = fmtPay(this.dataset.amount);
                     }
                     updateCartUI();
                     document.querySelectorAll(".cash-btn").forEach(b => b.classList.remove("active"));
