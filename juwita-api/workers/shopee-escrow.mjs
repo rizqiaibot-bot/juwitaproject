@@ -7,7 +7,7 @@
 //   node --env-file=... workers/shopee-escrow.mjs --refresh-open          (perbarui yang belum final, 14 hari)
 // ============================================================
 import pg from "pg";
-import { getEscrowDetail } from "../src/shopee.js";
+import { getEscrowDetail, listOrderSns, listConnectedShopIds } from "../src/shopee.js";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -84,13 +84,42 @@ async function simpan(row, resp) {
     [row.mp_order_id, String(row.shop_id), row.order_status, final, f.escrow_amount, f.original_price,
       f.order_selling_price, f.seller_discount, f.voucher_from_seller, f.coins_cashback_seller, f.commission_fee,
       f.service_fee, f.seller_transaction_fee, f.buyer_paid_shipping_fee, f.actual_shipping_fee,
-      f.shopee_shipping_rebate, f.reverse_shipping_fee, JSON.stringify(items), JSON.stringify(resp), f.biaya_lain]);
+      f.shopee_shipping_rebate, f.reverse_shipping_fee, JSON.stringify(items), JSON.stringify(row.tanggal ? { ...resp, _tanggal: row.tanggal } : resp), f.biaya_lain]);
 }
 
 if (process.argv.includes("--ulang-raw")) {
   const r = await pool.query("SELECT order_sn AS mp_order_id, shop_id, order_status, raw FROM shopee_escrow WHERE raw IS NOT NULL");
   for (const x of r.rows) await simpan(x, x.raw);
   console.log(`ulang-raw: ${r.rows.length} pesanan dihitung ulang`);
+  await pool.end(); process.exit(0);
+}
+// Mode periode lama: ambil daftar pesanan langsung dari Shopee per hari (WIB), lalu rincian escrow.
+//   --shopee-dari 2026-11-01 --sampai 2026-11-30
+if (arg("--shopee-dari")) {
+  const dari = arg("--shopee-dari"), sampai = arg("--sampai") || dari;
+  const sudah = new Set((await pool.query("SELECT order_sn FROM shopee_escrow WHERE final_escrow")).rows.map((r) => r.order_sn));
+  const shops = await listConnectedShopIds();
+  let ok = 0, gagal = 0, lewat = 0;
+  for (let d = new Date(dari + "T00:00:00+07:00"); d <= new Date(sampai + "T00:00:00+07:00"); d = new Date(d.getTime() + 86400000)) {
+    const tgl = new Date(d.getTime() + 7 * 3600000).toISOString().slice(0, 10);
+    const t0 = Math.floor(d.getTime() / 1000), t1 = t0 + 86399;
+    let hari = 0;
+    for (const shop of shops) {
+      const res = await listOrderSns(shop, t0, t1);
+      if (!res.ok) { console.error("gagal daftar", shop, tgl, res.error, res.message || ""); gagal++; continue; }
+      for (const o of res.list) {
+        if (["UNPAID", "CANCELLED", "IN_CANCEL"].includes(o.order_status)) continue;
+        if (sudah.has(o.order_sn)) { lewat++; continue; }
+        const row = { mp_order_id: o.order_sn, shop_id: shop, order_status: o.order_status, tanggal: tgl };
+        const out = await getEscrowDetail(shop, o.order_sn);
+        if (out.ok) { await simpan(row, out.response); ok++; hari++; }
+        else { gagal++; console.error("gagal", o.order_sn, out.error, out.message || ""); }
+        await sleep(200);
+      }
+    }
+    console.log(`${tgl}: ${hari} pesanan disimpan`);
+  }
+  console.log(`shopee-dari: simpan ${ok}, sudah ada ${lewat}, gagal ${gagal}`);
   await pool.end(); process.exit(0);
 }
 const rows = await targets();

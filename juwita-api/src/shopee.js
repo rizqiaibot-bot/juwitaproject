@@ -1298,6 +1298,30 @@ function apiError(out, fallback) {
 
 // Rincian pendapatan & potongan satu pesanan (get_escrow_detail). HANYA BACA.
 // Dipakai workers/shopee-escrow.mjs untuk tabel shopee_escrow (laporan laba).
+// Daftar pesanan langsung dari Shopee (HANYA BACA) untuk laporan laba periode lama.
+export async function listConnectedShopIds() {
+  return (await loadAccounts()).map((a) => String(a.shop_id));
+}
+export async function listOrderSns(shopId, timeFrom, timeTo) {
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error, list: [] };
+  const list = [];
+  let cursor = "";
+  for (let i = 0; i < 200; i++) {
+    const out = await shopRequest(sc.acc, sc.ctx, "GET", "/api/v2/order/get_order_list", {
+      query: { time_range_field: "create_time", time_from: String(timeFrom), time_to: String(timeTo),
+               page_size: "100", cursor, response_optional_fields: "order_status" },
+    });
+    const err = apiError(out);
+    if (err) return { ok: false, ...err, list };
+    const r = out.json.response || {};
+    for (const o of r.order_list || []) list.push({ order_sn: o.order_sn, order_status: o.order_status });
+    if (!r.more) break;
+    cursor = r.next_cursor || "";
+  }
+  return { ok: true, list };
+}
+
 export async function getEscrowDetail(shopId, orderSn) {
   if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
   const sc = await shopContext(shopId);
