@@ -2592,6 +2592,7 @@
                     <div class="form-group" id="rekapTanggalWrap" style="min-width:180px;display:none;"><label>Tanggal</label><input type="date" id="rekapTanggal" class="form-control" onchange="renderRekapPenjualan()" /></div>
                     <div class="form-group" style="min-width:150px;"><label>Channel</label><select id="rekapChannel" class="form-control" onchange="renderRekapPenjualan()"><option value="semua">Semua</option><option value="pos">POS</option><option value="s1">Shopee 1</option><option value="s2">Shopee 2</option></select></div>
                     <button class="btn-secondary" onclick="printRekapPenjualan()" style="padding:10px 20px;margin-bottom:2px;"><i class="fas fa-print"></i> Print</button>
+                    <button class="btn-secondary" id="rekapPdfBtn" onclick="unduhRekapPdf()" style="padding:10px 20px;margin-bottom:2px;"><i class="fas fa-file-pdf"></i> Unduh PDF</button>
                 </div>
             </div>
             <div class="stats-row">
@@ -9888,6 +9889,75 @@
         function printRekapPenjualan() {
             const area = document.getElementById("rekapPrintArea");
             if (!area) return;
+            area.innerHTML = rekapPenjualanCetakHtml();
+            // window.print() — dialog browser: pilih printer atau "Save as PDF".
+            window.print();
+        }
+
+        // Unduh PDF langsung (tanpa dialog print). Isi sama dengan cetak.
+        // Pustaka html2pdf dimuat sekali saat tombol pertama kali ditekan.
+        let rekapHtml2Pdf = null;
+        function muatHtml2Pdf() {
+            if (window.html2pdf) return Promise.resolve(window.html2pdf);
+            if (rekapHtml2Pdf) return rekapHtml2Pdf;
+            rekapHtml2Pdf = new Promise(function (ok, gagal) {
+                const sc = document.createElement("script");
+                sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
+                sc.onload = function () { ok(window.html2pdf); };
+                sc.onerror = function () { rekapHtml2Pdf = null; gagal(new Error("pustaka PDF gagal dimuat")); };
+                document.head.appendChild(sc);
+            });
+            return rekapHtml2Pdf;
+        }
+
+        async function unduhRekapPdf() {
+            const btn = document.getElementById("rekapPdfBtn");
+            const label = btn ? btn.innerHTML : "";
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Membuat PDF...'; }
+            const wadah = document.createElement("div");
+            wadah.className = "rekap-pdf-doc";
+            wadah.style.cssText = "position:fixed;left:-10000px;top:0;width:760px;background:#fff;color:#000;padding:8px;font-family:Arial,sans-serif;";
+            const css = [
+                ".rekap-pdf-doc table{width:100%;border-collapse:collapse;font-size:11px;margin:6px 0 14px;}",
+                ".rekap-pdf-doc th,.rekap-pdf-doc td{border:1px solid #bbb;padding:5px 8px;text-align:left;vertical-align:top;}",
+                ".rekap-pdf-doc th{background:#4f46e5;color:#fff;}",
+                ".rekap-pdf-doc tr{page-break-inside:avoid;}",
+                ".rekap-pdf-doc .rp-muted{color:#334155;font-size:11px;}",
+                ".rekap-pdf-doc .rp-num{text-align:right;white-space:nowrap;}",
+                ".rekap-pdf-doc h2{text-align:center;margin:0 0 2px;font-size:16px;color:#4f46e5;}",
+                ".rekap-pdf-doc h3{font-size:13px;margin:14px 0 4px;border-bottom:1px solid #999;padding-bottom:2px;}",
+                ".rekap-pdf-doc .rp-period{text-align:center;font-size:11px;color:#334155;margin:0 0 10px;}",
+                ".rekap-pdf-doc .rp-summary{margin:4px 0 12px;font-size:12px;}",
+                ".rekap-pdf-doc .rp-summary span{font-weight:700;}",
+                ".rekap-pdf-doc .rp-detail{font-size:9px;}",
+                ".rekap-pdf-doc .rp-detail th,.rekap-pdf-doc .rp-detail td{padding:3px 6px;white-space:nowrap;}",
+                ".rekap-pdf-doc .rp-detail td span{font-size:inherit;padding:0;background:transparent;border-radius:0;font-weight:600;color:#000;}",
+                ".rekap-pdf-doc .badge-status::before{display:none;}"
+            ].join("");
+            wadah.innerHTML = '<style>' + css + '</style>' + rekapPenjualanCetakHtml();
+            document.body.appendChild(wadah);
+            try {
+                const lib = await muatHtml2Pdf();
+                const mode = rekapPenjualanMode === "hari" ? "Harian" : "Bulanan";
+                const nama = ("Rekap-Penjualan-" + mode + "-" + rekapPenjualanPeriodLabel() + "-" + rekapChannelLabel())
+                    .replace(/[^A-Za-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/-$/, "") + ".pdf";
+                await lib().set({
+                    margin: [10, 10, 10, 10],
+                    filename: nama,
+                    image: { type: "jpeg", quality: 0.95 },
+                    html2canvas: { scale: 2, backgroundColor: "#ffffff" },
+                    jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+                    pagebreak: { mode: ["css", "legacy"], avoid: "tr" }
+                }).from(wadah).save();
+            } catch (e) {
+                alert("Gagal membuat PDF: " + (e && e.message ? e.message : e) + ". Coba tombol Print lalu pilih \"Save as PDF\".");
+            } finally {
+                wadah.remove();
+                if (btn) { btn.disabled = false; btn.innerHTML = label; }
+            }
+        }
+
+        function rekapPenjualanCetakHtml() {
             const period = rekapPenjualanPeriodLabel();
             const showDetail = rekapPenjualanMode === "hari";
             const txt = function (id) { const el = document.getElementById(id); return el ? el.textContent : "-"; };
@@ -9931,8 +10001,7 @@
             // Judul cetak mengikuti mode: Bulanan / Harian (warna ungu via CSS print).
             const modeLabel = rekapPenjualanMode === "hari" ? "Harian" : "Bulanan";
 
-            area.innerHTML =
-                '<h2>Juwita One — Rekap Penjualan ' + esc(modeLabel) + '</h2>' +
+            return '<h2>Juwita One — Rekap Penjualan ' + esc(modeLabel) + '</h2>' +
                 '<div class="rp-period">Periode: ' + esc(period) + ' &middot; Channel: ' + esc(rekapChannelLabel()) + '</div>' +
                 '<div class="rp-summary">' +
                     '<div>Total Omzet: <span>' + txt("rekapOmzet") + '</span></div>' +
@@ -9963,9 +10032,6 @@
                       '<table class="rp-detail"><thead><tr><th>Order ID</th><th>Channel</th><th>Tanggal &amp; Jam</th><th>Total</th><th>Status</th></tr></thead>' +
                       '<tbody>' + detailRowsHtml() + '</tbody></table>'
                     : '');
-
-            // window.print() — dialog browser: pilih printer atau "Save as PDF".
-            window.print();
         }
 
         // ============================================================
@@ -10226,7 +10292,7 @@
             const fmt = n => Number(n || 0).toLocaleString('id-ID');
             document.getElementById("rekapOmzet").innerText = fmt(totalOmzet);
             document.getElementById("rekapTransaksi").innerText = totalTransaksi;
-            document.getElementById("rekapItem").innerText = totalItem;
+            document.getElementById("rekapItem").innerText = fmt(totalItem);
 
             const syncEl = document.getElementById("rekapSyncInfo");
             if (syncEl) {
@@ -10250,7 +10316,7 @@
             const tbody = document.getElementById("rekapTableBody");
             if (tbody) {
                 const colspan = showDetail ? 4 : 3;
-                const itemTd = function (n) { return showDetail ? '<td>' + n + '</td>' : ''; };
+                const itemTd = function (n) { return showDetail ? '<td>' + fmt(n) + '</td>' : ''; };
                 if (!periodOrders.length) {
                     tbody.innerHTML = '<tr><td colspan="' + colspan + '" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada transaksi pada periode ini</td></tr>';
                 } else {
