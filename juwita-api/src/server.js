@@ -1839,6 +1839,45 @@ async function handleShopeePickupCode(req, res, orderId) {
   }
 }
 
+// Info Shopee untuk daftar Penjualan (Dika 3 Des): No. Pesanan + kode pickup
+// (mis. 3WFV, sama dengan Seller Centre) per pesanan di halaman yang tampil.
+// Kode pickup yang sudah ada disimpan di memori (tidak berubah); yang kosong
+// dicoba lagi setelah 2 menit. Maks 30 pesanan per panggilan.
+const pickupCodeCache = new Map(); // order_sn -> { code, at }
+async function handleShopeeOrdersInfo(req, res, url) {
+  try {
+    const ids = String(url.searchParams.get("ids") || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 30);
+    if (!ids.length) return sendJson(res, 200, { data: {} });
+    const { rows } = await pool.query(
+      `SELECT o.orderid, o.shop_id, m.mp_order_id FROM orders o
+       LEFT JOIN marketplace_orders m ON m.platform = 'shopee' AND m.internal_order_id = o.orderid
+       WHERE o.orderid = ANY($1::text[]) AND lower(o.channel) = 'shopee'`,
+      [ids]
+    );
+    const out = {};
+    let i = 0;
+    const kerja = async () => {
+      while (i < rows.length) {
+        const r = rows[i++];
+        const sn = r.mp_order_id ? String(r.mp_order_id) : "";
+        out[r.orderid] = { order_sn: sn, pickup_code: "" };
+        if (!sn || !r.shop_id) continue;
+        const c = pickupCodeCache.get(sn);
+        if (c && (c.code || Date.now() - c.at < 120000)) { out[r.orderid].pickup_code = c.code; continue; }
+        const p = await getShopeePickupCode(String(r.shop_id), sn).catch(() => ({ ok: false }));
+        const code = p && p.ok ? String(p.pickup_code || "") : "";
+        pickupCodeCache.set(sn, { code, at: Date.now() });
+        out[r.orderid].pickup_code = code;
+      }
+    };
+    await Promise.all([kerja(), kerja(), kerja(), kerja()]);
+    return sendJson(res, 200, { data: out });
+  } catch (err) {
+    console.error("info Shopee penjualan gagal:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  }
+}
+
 async function handleShopeeLabel(req, res, orderId) {
   const u = new URL(req.url, "http://localhost");
   const wantArrange = u.searchParams.get("arrange") === "1";
@@ -2911,6 +2950,12 @@ const server = http.createServer(async (req, res) => {
     if (!user) return;
     if (!checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
     return handleShopeeResi(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/shopee-resi".length)));
+  }
+  if (req.method === "GET" && pathname === "/api/orders-shopee-info") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
+    return handleShopeeOrdersInfo(req, res, new URL(req.url, "http://localhost"));
   }
   if (req.method === "GET" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-pickup-code")) {
     const user = await requireAuth(req, res);

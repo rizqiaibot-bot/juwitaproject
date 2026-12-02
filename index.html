@@ -6591,7 +6591,7 @@
                         .wmsStatus === "Batal" ? "badge-batal" : "badge-belum";
                     const channelHtml = renderChannelBadge(o.channel);
                     return `<tr>
-                                <td><strong style="cursor:pointer;color:var(--primary);" onclick="openOrderDetail('${o.orderId}')">${o.orderId}</strong><br><small style="color:var(--text-muted);">${fmtOrderDate(o)}</small></td>
+                                <td><strong style="cursor:pointer;color:var(--primary);" onclick="openOrderDetail('${o.orderId}')">${o.orderId}</strong><br><small style="color:var(--text-muted);">${fmtOrderDate(o)}</small>${isShopeeOrder(o) ? `<div class="shopee-info" data-oid="${escHtml(o.orderId)}" style="font-size:0.72rem;line-height:1.35;margin-top:3px;">${shopeeInfoHtml(o)}</div>` : ''}</td>
                                 <td>${channelHtml}</td>
                                 <td>${o.customer}</td>
                                 <td><strong>${o.total.toLocaleString('id-ID')}</strong></td>
@@ -6614,6 +6614,8 @@
                 }).join('');
             }
 
+            muatShopeeInfo(page);
+
             const info = document.getElementById("penjualanInfo");
             if (info) {
                 info.textContent = total ? ("Menampilkan " + (start + 1) + "–" + end + " dari " + total + " transaksi") : "Menampilkan 0–0 dari 0 transaksi";
@@ -6622,6 +6624,50 @@
             if (pageLabel) {
                 pageLabel.textContent = "Halaman " + penjualanPage + " dari " + totalPages;
             }
+        }
+
+        // No. Pesanan + kode pickup Shopee di bawah Order ID (Dika 3 Des), sama dengan Seller Centre.
+        // Disimpan per Order ID (Map) agar tidak hilang saat daftar pesanan disegarkan otomatis.
+        const shopeeInfoCache = new Map(); // orderId -> { sn, code, at }
+        function shopeeInfoHtml(o) {
+            const c = shopeeInfoCache.get(o.orderId);
+            if (!c) return '<span style="color:var(--text-muted);">memuat info Shopee…</span>';
+            let h = c.sn ? `<span style="color:var(--text-muted);">No. Pesanan</span> <strong>${escHtml(c.sn)}</strong>` : '';
+            if (c.code) h += `<br><span style="color:var(--text-muted);">Kode pickup</span> <strong style="color:#ee4d2d;font-size:0.85rem;letter-spacing:1px;">${escHtml(c.code)}</strong>`;
+            return h;
+        }
+        let shopeeInfoInFlight = false;
+        async function muatShopeeInfo(page) {
+            // Kode pickup kosong dicoba lagi tiap 2 menit (bisa terbit belakangan).
+            const perlu = page.filter(o => {
+                if (!isShopeeOrder(o)) return false;
+                const c = shopeeInfoCache.get(o.orderId);
+                return !c || (!c.code && Date.now() - c.at > 120000);
+            });
+            if (!perlu.length || shopeeInfoInFlight) return;
+            shopeeInfoInFlight = true;
+            try {
+                const token = localStorage.getItem(JUWITA_TOKEN_KEY);
+                const res = await fetch(API_BASE_URL + "/api/orders-shopee-info?ids=" + encodeURIComponent(perlu.map(o => o.orderId).join(",")), {
+                    headers: token ? { Authorization: "Bearer " + token } : {}
+                });
+                const j = await res.json().catch(function () { return {}; });
+                const data = (j && j.data) || {};
+                perlu.forEach(function (o) {
+                    const d = data[o.orderId] || {};
+                    const old = shopeeInfoCache.get(o.orderId) || {};
+                    shopeeInfoCache.set(o.orderId, { sn: String(d.order_sn || old.sn || ""), code: String(d.pickup_code || old.code || ""), at: Date.now() });
+                });
+            } catch (e) {
+                perlu.forEach(function (o) { if (!shopeeInfoCache.has(o.orderId)) shopeeInfoCache.set(o.orderId, { sn: "", code: "", at: Date.now() }); });
+            } finally {
+                shopeeInfoInFlight = false;
+            }
+            perlu.forEach(function (o) {
+                const c = shopeeInfoCache.get(o.orderId);
+                if (c && c.code && !o.pickupCode) o.pickupCode = c.code; // dipakai ulang Label Isi
+                document.querySelectorAll('.shopee-info[data-oid="' + CSS.escape(o.orderId) + '"]').forEach(function (el) { el.innerHTML = shopeeInfoHtml(o); });
+            });
         }
 
         function penjualanPrev() {
@@ -6660,7 +6706,8 @@
                 filtered = filtered.filter(o =>
                     String(o.customer || "").toLowerCase().includes(qs) ||
                     String(o.orderId || "").toLowerCase().includes(qs) ||
-                    String(o.resi || "").toLowerCase().includes(qs)
+                    String(o.resi || "").toLowerCase().includes(qs) ||
+                    (shopeeInfoCache.has(o.orderId) && ((shopeeInfoCache.get(o.orderId).sn + " " + shopeeInfoCache.get(o.orderId).code).toLowerCase().includes(qs)))
                 );
             }
             // Filter periode (inklusif), berdasarkan tanggal yang TAMPAK (Asia/Jakarta)

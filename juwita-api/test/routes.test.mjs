@@ -1520,3 +1520,10 @@ test("Koreksi POS: menu HR/gudang ditolak; riwayat hanya owner/penjualan; alasan
   assert.equal(r.status, 400); // guard lolos, alasan terlalu pendek
   assert.equal(r.data.error, "invalid_reason");
 });
+
+test("orders-shopee-info: perlu login; tanpa ids -> data kosong (Shopee tidak dipanggil)", async () => {
+  assert.equal((await call("/api/orders-shopee-info?ids=ORD-1")).status, 401);
+  const r = await call("/api/orders-shopee-info", "GET", "gudang-id");
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data, { data: {} });
+});
