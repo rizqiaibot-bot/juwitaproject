@@ -37,10 +37,22 @@ async function simpan(row, resp) {
     qty: n(it.quantity_purchased),
     harga: n(it.discounted_price) || n(it.selling_price) || n(it.original_price),
   }));
+  // Barang yang di-refund/dikembalikan sebagian: Shopee tetap mencantumkannya di items.
+  // Cocokkan nilai seller_return_refund ke kombinasi barang, tandai refund:true (tidak dihitung modalnya).
+  const refundAmt = Math.abs(n(inc.seller_return_refund));
+  if (refundAmt > 0 && items.length > 1 && items.length <= 12) {
+    let pilih = null;
+    for (let mask = 1; mask < (1 << items.length) && !pilih; mask++) {
+      let s = 0; for (let k = 0; k < items.length; k++) if (mask & (1 << k)) s += items[k].harga; // harga = nilai baris (sudah x qty)
+      if (Math.abs(s - refundAmt) < 1) pilih = mask;
+    }
+    if (pilih) items.forEach((it, k) => { if (pilih & (1 << k)) it.refund = true; });
+    else items.forEach((it) => { it.refund_tak_cocok = true; });
+  }
   const f = {
     escrow_amount: n(inc.escrow_amount),
     original_price: n(inc.original_price),
-    order_selling_price: n(inc.order_selling_price) || items.reduce((s, i) => s + i.harga, 0),
+    order_selling_price: n(inc.order_selling_price) || items.filter((i) => !i.refund).reduce((s, i) => s + i.harga, 0),
     seller_discount: n(inc.seller_discount),
     voucher_from_seller: n(inc.voucher_from_seller),
     coins_cashback_seller: n(inc.coins_cashback_amount || inc.seller_coin_cash_back),
@@ -75,6 +87,12 @@ async function simpan(row, resp) {
       f.shopee_shipping_rebate, f.reverse_shipping_fee, JSON.stringify(items), JSON.stringify(resp), f.biaya_lain]);
 }
 
+if (process.argv.includes("--ulang-raw")) {
+  const r = await pool.query("SELECT order_sn AS mp_order_id, shop_id, order_status, raw FROM shopee_escrow WHERE raw IS NOT NULL");
+  for (const x of r.rows) await simpan(x, x.raw);
+  console.log(`ulang-raw: ${r.rows.length} pesanan dihitung ulang`);
+  await pool.end(); process.exit(0);
+}
 const rows = await targets();
 let ok = 0, gagal = 0;
 for (const r of rows) {
