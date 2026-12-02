@@ -11200,8 +11200,11 @@
             if (!isShopeeOrder(o)) { showToast("Label resi Shopee hanya untuk pesanan Shopee", "error"); return; }
             const adaResi = o.resi && o.resi !== "-";
             if (!adaResi && !confirm("Pesanan " + orderId + " belum punya resi.\n\nAtur pengiriman di Shopee sekarang lalu cetak label resi?\n(Sama seperti 'Atur Pengiriman' di Seller Centre.)")) return;
+            // HP: PDF di tab baru tidak bisa dicetak ke Xprinter Bluetooth -> tampilkan pilihan
+            // bagikan ke aplikasi printer (RawBT / Xprinter / Thermer) sebagai gambar atau PDF.
+            const hp = resiDiHp();
             // Jendela dibuka saat klik agar tidak diblokir; isinya diisi setelah PDF siap.
-            const win = window.open("", "_blank");
+            const win = hp ? null : window.open("", "_blank");
             if (win && win.document) {
                 win.document.write("<p style='font-family:sans-serif;padding:20px;'>Mengambil label resi dari Shopee...</p>");
             }
@@ -11221,7 +11224,12 @@
                 };
                 if (res.ok && ct.indexOf("pdf") !== -1) {
                     simpanResi(decodeURIComponent(res.headers.get("X-Resi") || ""), decodeURIComponent(res.headers.get("X-Kurir") || ""));
-                    const url = URL.createObjectURL(await res.blob());
+                    const blob = await res.blob();
+                    if (hp) {
+                        resiHpPilihan(orderId, o.resi && o.resi !== "-" ? o.resi : "", blob);
+                        return;
+                    }
+                    const url = URL.createObjectURL(blob);
                     if (win && !win.closed) {
                         win.location.href = url;
                     } else {
@@ -11241,6 +11249,108 @@
                 if (win && !win.closed) win.close();
                 showToast("Label resi gagal: " + e.message, "error");
             }
+        }
+
+        function resiDiHp() {
+            return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+        }
+
+        let resiPdfJs = null;
+        function muatPdfJs() {
+            if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+            if (resiPdfJs) return resiPdfJs;
+            const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+            resiPdfJs = new Promise(function (ok, gagal) {
+                const sc = document.createElement("script");
+                sc.src = base + "pdf.min.js";
+                sc.onload = function () {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
+                    ok(window.pdfjsLib);
+                };
+                sc.onerror = function () { resiPdfJs = null; gagal(new Error("pustaka PDF gagal dimuat")); };
+                document.head.appendChild(sc);
+            });
+            return resiPdfJs;
+        }
+
+        // PDF label -> PNG lebar ±800 titik (printer thermal 100 mm, 203 dpi). Satu gambar per halaman.
+        async function resiPdfKeGambar(blob, nama) {
+            const lib = await muatPdfJs();
+            const pdf = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+            const hasil = [];
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const v1 = page.getViewport({ scale: 1 });
+                const vp = page.getViewport({ scale: 800 / v1.width });
+                const cv = document.createElement("canvas");
+                cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+                const ctx = cv.getContext("2d");
+                ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+                await page.render({ canvasContext: ctx, viewport: vp }).promise;
+                const png = await new Promise(function (ok) { cv.toBlob(ok, "image/png"); });
+                hasil.push(new File([png], nama + (pdf.numPages > 1 ? "-" + i : "") + ".png", { type: "image/png" }));
+            }
+            return hasil;
+        }
+
+        function resiUnduh(file) {
+            const url = URL.createObjectURL(file);
+            const a = document.createElement("a");
+            a.href = url; a.download = file.name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+        }
+
+        async function resiBagikan(files) {
+            if (navigator.canShare && navigator.canShare({ files: files })) {
+                try { await navigator.share({ files: files, title: files[0].name }); return; }
+                catch (e) { if (e && e.name === "AbortError") return; }
+            }
+            files.forEach(resiUnduh);
+            showToast("Berkas diunduh. Buka dari Unduhan lalu bagikan ke aplikasi printer.");
+        }
+
+        function resiHpPilihan(orderId, resi, blob) {
+            const nama = "resi-" + (resi || orderId);
+            const pdfFile = new File([blob], nama + ".pdf", { type: "application/pdf" });
+            // Disiapkan sejak menu terbuka: navigator.share harus dipanggil segera setelah klik.
+            let gambar = null;
+            const siapkan = function () {
+                gambar = resiPdfKeGambar(blob, nama);
+                gambar.catch(function () { gambar = null; });
+                return gambar;
+            };
+            siapkan();
+            const ov = document.createElement("div");
+            ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:flex-end;justify-content:center;";
+            ov.innerHTML = `<div style="background:#fff;width:100%;max-width:420px;border-radius:14px 14px 0 0;padding:16px;font-family:inherit;">
+                <div style="font-weight:700;font-size:16px;margin-bottom:4px;">Cetak Resi ${escHtml(resi || orderId)}</div>
+                <div style="font-size:12px;color:#666;margin-bottom:12px;">Pilih aplikasi printer (RawBT / Xprinter / Thermer) di menu Bagikan. Kertas 100x150 mm.</div>
+                <button data-a="png" class="pq-btn pq-primary" style="width:100%;margin-bottom:8px;padding:12px;"><i class="fas fa-print"></i> Cetak ke Xprinter (gambar)</button>
+                <button data-a="pdf" class="pq-btn" style="width:100%;margin-bottom:8px;padding:12px;"><i class="fas fa-file-pdf"></i> Bagikan PDF</button>
+                <button data-a="tutup" class="pq-btn" style="width:100%;padding:10px;">Tutup</button>
+            </div>`;
+            document.body.appendChild(ov);
+            const tutup = function () { ov.remove(); };
+            ov.addEventListener("click", async function (ev) {
+                if (ev.target === ov) { tutup(); return; }
+                const b = ev.target.closest("button[data-a]");
+                if (!b) return;
+                const a = b.getAttribute("data-a");
+                if (a === "tutup") { tutup(); return; }
+                if (a === "pdf") { await resiBagikan([pdfFile]); return; }
+                const label = b.innerHTML;
+                try {
+                    b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyiapkan gambar...';
+                    const files = await (gambar || siapkan());
+                    b.disabled = false; b.innerHTML = label;
+                    await resiBagikan(files);
+                } catch (e) {
+                    b.disabled = false; b.innerHTML = label;
+                    showToast("Gambar resi gagal (" + e.message + "). Pakai Bagikan PDF.", "error");
+                }
+            });
+            showToast("Label resi " + (resi || "") + " siap dicetak");
         }
 
         function shopeeLabelBtn(o) {
