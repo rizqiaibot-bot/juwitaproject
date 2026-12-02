@@ -1511,3 +1511,12 @@ test("customers: nama dari label Shopee, order Batal dikecualikan di query", asy
     fakeState.customerRows = null;
   }
 });
+
+test("Koreksi POS: menu HR/gudang ditolak; riwayat hanya owner/penjualan; alasan wajib", async () => {
+  assert.equal((await call("/api/orders/ORD-20261202-544/koreksi", "POST", "hr-id", {})).status, 403);
+  assert.equal((await call("/api/orders/ORD-20261202-544/koreksi", "POST", "gudang-id", {})).status, 403);
+  assert.equal((await call("/api/pos-koreksi", "GET", "pos-id")).status, 403);
+  const r = await call("/api/orders/ORD-20261202-544/koreksi", "POST", "penjualan-id", { alasan: "x", items: [] });
+  assert.equal(r.status, 400); // guard lolos, alasan terlalu pendek
+  assert.equal(r.data.error, "invalid_reason");
+});

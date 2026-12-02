@@ -2601,6 +2601,7 @@
             </div>
             <div id="rekapSyncInfo" style="font-size:0.72rem;color:var(--text-muted);margin:-6px 0 4px;">Sinkron terakhir: -</div>
             <div id="rekapRangeInfo" style="font-size:0.72rem;color:var(--text-muted);margin:0 0 12px;">Transaksi pertama: - &middot; Terakhir: -</div>
+            <div style="margin:-6px 0 12px;"><button class="aksi-btn" onclick="openPosKoreksiRiwayat('')" title="Daftar koreksi transaksi POS: siapa, kapan, alasan"><i class="fas fa-clock-rotate-left"></i> Riwayat Koreksi POS</button></div>
             <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
             <!-- ===== PENGELUARAN KAS TUNAI (Laci Kasir) — mode Harian ===== -->
             <div id="rekapKasSection" style="margin-top:20px;display:none;">
@@ -9838,7 +9839,8 @@
                 const names = {};
                 (ac.data || []).forEach(function (a) { names[a.id] = a.name; });
                 const rows = (tx.data || []).filter(function (t) {
-                    return Number(t.akun_dari) === Number(cash.id) && (t.type === "OUT" || t.type === "TRANSFER") && rekapWibDate(t.trx_date) === tanggal;
+                    // Koreksi POS (ref_type pos_koreksi) sudah mengurangi total order (Cash POS) → jangan dihitung dua kali.
+                    return Number(t.akun_dari) === Number(cash.id) && (t.type === "OUT" || t.type === "TRANSFER") && t.ref_type !== "pos_koreksi" && rekapWibDate(t.trx_date) === tanggal;
                 }).map(function (t) {
                     return { jam: (fmtWIB(t.trx_date) || "").slice(11, 16), jenis: t.type === "OUT" ? "Pengeluaran" : ("Pindah ke " + (names[t.akun_ke] || "akun lain")), ket: t.keterangan || "", amount: Number(t.amount) || 0, type: t.type };
                 });
@@ -10899,6 +10901,149 @@
             document.getElementById("orderDetailModal").classList.remove("active");
         }
 
+        // ===== KOREKSI TRANSAKSI POS (arahan Abi 2 Des) =====
+        // Kurangi qty / hapus baris + alasan wajib. Server menghitung ulang total,
+        // mengembalikan stok, mencatat akuntansi & jejak audit (POS_KOREKSI).
+        let posKoreksiState = null;
+        function posKoreksiRiwayatBoleh() {
+            if (!currentUser) return false;
+            return String(currentUser.role || "").toLowerCase() === "owner" || (currentUser.menus || []).includes("penjualan");
+        }
+        function posKoreksiBoleh(o) {
+            if (!currentUser || !o || (o.channel !== "POS1" && o.channel !== "POS2")) return false;
+            if (o.paystatus === "Batal" || o.wmsstatus === "Batal") return false;
+            if (posKoreksiRiwayatBoleh()) return true;
+            const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());
+            return (currentUser.menus || []).includes("pos") &&
+                String(currentUser.name || "").trim().toLowerCase() === String(o.kasir || "").trim().toLowerCase() &&
+                String(o.date || "").slice(0, 10) === today;
+        }
+        function openPosKoreksi() {
+            const st = posKoreksiState;
+            if (!st) return;
+            const fmt = n => (Number(n) || 0).toLocaleString('id-ID');
+            const rows = st.items.map(i => `<tr style="border-bottom:1px solid var(--border-color);">
+                <td style="padding:6px 8px;">${escHtml(i.product_name || '-')}<br><small style="color:var(--text-muted);">@ ${fmt(i.price)}</small></td>
+                <td style="text-align:center;padding:6px 8px;">${i.qty}</td>
+                <td style="text-align:center;padding:6px 8px;"><input type="number" min="0" max="${Number(i.qty)}" step="any" value="${Number(i.qty)}" data-id="${i.id}" data-price="${Number(i.price) || 0}" data-lama="${Number(i.qty)}" data-sub="${Number(i.subtotal) || 0}" class="form-control pos-koreksi-qty" style="width:80px;text-align:center;" oninput="posKoreksiPreview()"></td>
+            </tr>`).join('');
+            document.getElementById("orderDetailContent").innerHTML = `
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                    <div><strong>Koreksi ${escHtml(st.order.orderid)}</strong> &middot; kasir ${escHtml(st.order.kasir || '-')} &middot; bayar ${escHtml(String(st.order.payment_method || '-').toUpperCase())} ${fmt(st.order.bayar)}</div>
+                    <div style="color:var(--text-muted);">Isi qty yang BENAR. Isi 0 untuk menghapus barang. Tidak bisa menambah barang (buat transaksi baru).</div>
+                    <table style="width:100%;border-collapse:collapse;"><thead><tr style="font-weight:700;border-bottom:1px solid var(--border-color);">
+                        <th style="text-align:left;padding:6px 8px;">Produk</th><th style="padding:6px 8px;">Qty lama</th><th style="padding:6px 8px;">Qty benar</th></tr></thead>
+                        <tbody>${rows}</tbody></table>
+                    <label style="font-weight:700;">Alasan koreksi (wajib)</label>
+                    <input type="text" id="posKoreksiAlasan" class="form-control" maxlength="300" placeholder="Contoh: kasir salah ketik qty, pembeli ambil 1">
+                    <div id="posKoreksiPreview" style="font-weight:700;"></div>
+                    <div style="display:flex;gap:8px;">
+                        <button class="close-modal-btn" style="flex:1;" onclick="loadOrderDetail('${escHtml(st.order.orderid)}')">Batal</button>
+                        <button class="btn-primary" id="posKoreksiSimpan" style="flex:1;" onclick="submitPosKoreksi()"><i class="fas fa-check"></i> Simpan Koreksi</button>
+                    </div>
+                </div>`;
+            posKoreksiPreview();
+        }
+        function posKoreksiPreview() {
+            const st = posKoreksiState;
+            const el = document.getElementById("posKoreksiPreview");
+            if (!st || !el) return;
+            let sub = 0;
+            document.querySelectorAll(".pos-koreksi-qty").forEach(function (inp) {
+                const q = Number(inp.value);
+                const lama = Number(inp.dataset.lama);
+                sub += (q === lama || !isFinite(q)) ? Number(inp.dataset.sub) : Math.round(Number(inp.dataset.price) * q);
+            });
+            const totalBaru = Math.max(0, sub - (Number(st.order.diskon) || 0));
+            const selisih = (Number(st.order.total) || 0) - totalBaru;
+            const fmt = n => "Rp" + (Number(n) || 0).toLocaleString('id-ID');
+            const metode = String(st.order.payment_method || "").toLowerCase();
+            const cara = selisih <= 0 ? "" : (metode === "cash" || metode.indexOf("cash") >= 0
+                ? ` &rarr; <span style="color:var(--danger);">Kembalikan ${fmt(selisih)} ke pembeli</span>`
+                : ` &rarr; <span style="color:var(--danger);">Refund manual ${fmt(selisih)} (${escHtml(metode.toUpperCase())})</span>`);
+            el.innerHTML = `Total ${fmt(st.order.total)} &rarr; <span style="color:var(--primary);">${fmt(totalBaru)}</span>${cara}`;
+        }
+        async function submitPosKoreksi() {
+            const st = posKoreksiState;
+            if (!st) return;
+            const alasan = (document.getElementById("posKoreksiAlasan").value || "").trim();
+            if (alasan.length < 5) { showToast("Alasan wajib diisi (minimal 5 huruf)", "error"); return; }
+            const items = [];
+            let salah = "";
+            document.querySelectorAll(".pos-koreksi-qty").forEach(function (inp) {
+                const q = Number(inp.value);
+                const lama = Number(inp.dataset.lama);
+                if (inp.value === "" || !isFinite(q) || q < 0) salah = "Qty harus 0 atau lebih";
+                else if (q > lama) salah = "Qty tidak boleh lebih dari qty lama";
+                else if (q !== lama) items.push({ id: inp.dataset.id, qty: String(q) });
+            });
+            if (salah) { showToast(salah, "error"); return; }
+            if (!items.length) { showToast("Tidak ada qty yang diubah", "error"); return; }
+            const btn = document.getElementById("posKoreksiSimpan");
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
+            const res = await apiFetch("/api/orders/" + encodeURIComponent(st.order.orderid) + "/koreksi", { method: "POST", body: { alasan: alasan, items: items } });
+            if (!res.ok) {
+                const msg = (res.data && (res.data.message || res.data.error)) || ("HTTP " + res.status);
+                showToast("Koreksi gagal: " + msg, "error");
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-check"></i> Simpan Koreksi'; }
+                return;
+            }
+            const d = (res.data && res.data.data) || {};
+            await loadOrderDetail(st.order.orderid);
+            try { await refreshOrdersLight(); } catch (e) { }
+            alert("Koreksi tersimpan.\nTotal baru Rp" + (Number(d.total_baru) || 0).toLocaleString('id-ID') + (d.pengembalian ? "\n\n" + d.pengembalian : ""));
+        }
+        function posKoreksiBaris(r) {
+            const ubah = [];
+            const ses = {};
+            (r.sesudah || []).forEach(function (x) { ses[x.id] = x; });
+            (r.sebelum || []).forEach(function (x) {
+                const b = ses[x.id];
+                if (!b) ubah.push(escHtml(x.nama) + " " + x.qty + "&rarr;0");
+                else if (Number(b.qty) !== Number(x.qty)) ubah.push(escHtml(x.nama) + " " + x.qty + "&rarr;" + b.qty);
+            });
+            return ubah.join("; ");
+        }
+        async function loadPosKoreksiOrderLog(orderId) {
+            const res = await apiFetch("/api/pos-koreksi");
+            const el = document.getElementById("posKoreksiOrderLog");
+            if (!el || !res.ok) return;
+            const rows = ((res.data && res.data.data) || []).filter(function (r) { return r.orderid === orderId; });
+            if (!rows.length) return;
+            el.innerHTML = '<hr style="border-color:var(--border-color);margin:4px 0;"><strong>RIWAYAT KOREKSI</strong><br>' + rows.map(function (r) {
+                return fmtWIB(r.created_at) + " &middot; " + escHtml(r.pelaku || "-") + " &middot; -Rp" + (Number(r.selisih) || 0).toLocaleString('id-ID') + " &middot; " + posKoreksiBaris(r) + " &middot; <em>" + escHtml(r.alasan || "") + "</em>";
+            }).join("<br>");
+        }
+        // Riwayat semua koreksi (owner / menu Penjualan), filter per pelaku.
+        async function openPosKoreksiRiwayat(pelaku) {
+            const box = document.getElementById("orderDetailContent");
+            document.getElementById("orderDetailModal").classList.add("active");
+            box.innerHTML = '<div style="text-align:center;padding:20px;"><i class="fas fa-spinner fa-spin"></i> Memuat...</div>';
+            const res = await apiFetch("/api/pos-koreksi" + (pelaku ? "?pelaku=" + encodeURIComponent(pelaku) : ""));
+            if (!res.ok) { box.innerHTML = '<div style="color:var(--danger);padding:20px;">Gagal memuat riwayat koreksi</div>'; return; }
+            const rows = (res.data && res.data.data) || [];
+            const pelakuList = {};
+            rows.forEach(function (r) { pelakuList[r.pelaku || "-"] = (pelakuList[r.pelaku || "-"] || 0) + 1; });
+            const chips = '<button class="aksi-btn" onclick="openPosKoreksiRiwayat(\'\')">Semua</button> ' + Object.keys(pelakuList).map(function (p) {
+                return '<button class="aksi-btn" onclick="openPosKoreksiRiwayat(this.dataset.p)" data-p="' + escHtml(p) + '">' + escHtml(p) + ' (' + pelakuList[p] + ')</button>';
+            }).join(' ');
+            box.innerHTML = '<div style="font-weight:800;margin-bottom:6px;">Riwayat Koreksi POS' + (pelaku ? ' &middot; ' + escHtml(pelaku) : '') + '</div>' +
+                '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">' + chips + '</div>' +
+                (rows.length ? '<table style="width:100%;border-collapse:collapse;min-width:560px;"><thead><tr style="font-weight:700;border-bottom:1px solid var(--border-color);"><th style="text-align:left;padding:4px;">Waktu</th><th style="text-align:left;padding:4px;">Order</th><th style="text-align:left;padding:4px;">Pelaku</th><th style="text-align:right;padding:4px;">Selisih</th><th style="text-align:left;padding:4px;">Perubahan &amp; alasan</th></tr></thead><tbody>' +
+                    rows.map(function (r) {
+                        return '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:4px;white-space:nowrap;">' + fmtWIB(r.created_at) + '</td>' +
+                            '<td style="padding:4px;"><a href="#" onclick="openOrderDetail(\'' + escHtml(r.orderid) + '\');return false;">' + escHtml(r.orderid) + '</a><br><small>kasir ' + escHtml(r.kasir || '-') + '</small></td>' +
+                            '<td style="padding:4px;">' + escHtml(r.pelaku || '-') + '</td>' +
+                            '<td style="padding:4px;text-align:right;color:var(--danger);">-Rp' + (Number(r.selisih) || 0).toLocaleString('id-ID') + '</td>' +
+                            '<td style="padding:4px;">' + posKoreksiBaris(r) + '<br><em>' + escHtml(r.alasan || '') + '</em></td></tr>';
+                    }).join('') + '</tbody></table>'
+                    : '<div style="color:var(--text-muted);padding:12px;">Belum ada koreksi.</div>');
+        }
+        window.openPosKoreksi = openPosKoreksi;
+        window.posKoreksiPreview = posKoreksiPreview;
+        window.submitPosKoreksi = submitPosKoreksi;
+        window.openPosKoreksiRiwayat = openPosKoreksiRiwayat;
+
         async function loadOrderDetail(orderId) {
             const box = document.getElementById("orderDetailContent");
             box.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;"><i class="fas fa-spinner fa-spin"></i> Memuat detail...</div>`;
@@ -10967,7 +11112,11 @@
                         <div style="display:flex;justify-content:space-between;font-weight:800;font-size:0.95rem;"><span>Total</span><span>${fmt(o.total)}</span></div>
                         ${hasPayment ? `<div style="display:flex;justify-content:space-between;"><span>Bayar</span><span>${fmt(o.bayar)}</span></div>
                         <div style="display:flex;justify-content:space-between;color:var(--success);"><span>Kembalian</span><span>${fmt(o.kembalian)}</span></div>` : ''}
+                        ${posKoreksiBoleh(o) && hasItems ? `<button class="btn-primary" style="margin-top:8px;background:var(--warning,#f59e0b);" onclick="openPosKoreksi()"><i class="fas fa-pen-to-square"></i> Koreksi (salah input qty)</button>` : ''}
+                        ${posKoreksiRiwayatBoleh() && (o.channel === 'POS1' || o.channel === 'POS2') ? `<div id="posKoreksiOrderLog" style="font-size:0.75rem;color:var(--text-muted);"></div>` : ''}
                     </div>`;
+                posKoreksiState = { order: o, items: items };
+                if (document.getElementById("posKoreksiOrderLog")) loadPosKoreksiOrderLog(o.orderid);
             } catch (err) {
                 console.error("loadOrderDetail failed:", err);
                 box.innerHTML = `<div style="text-align:center;color:var(--danger);padding:20px;">Gagal memuat detail: ${err.message}</div>`;
@@ -13165,7 +13314,7 @@
             const panel = document.getElementById("accFormPanel");
             if (!panel) return;
             if (!t) { showToast("Transaksi tidak ditemukan"); return; }
-            if (t.type === "POS_SALE") { showToast("Transaksi POS bersifat read-only"); return; }
+            if (t.type === "POS_SALE" || t.ref_type === "pos_koreksi") { showToast("Transaksi POS bersifat read-only"); return; }
             if (accAccounts.length === 0) { showToast("Data akun belum tersedia, coba lagi"); return; }
 
             const kind = t.type;
@@ -13274,7 +13423,7 @@
         async function accDeleteTransaction(id) {
             const t = accTxns.find(function (x) { return Number(x.id) === Number(id); });
             if (!t) return;
-            if (t.type === "POS_SALE") { showToast("Transaksi POS tidak dapat dihapus"); return; }
+            if (t.type === "POS_SALE" || t.ref_type === "pos_koreksi") { showToast("Transaksi POS tidak dapat dihapus"); return; }
             const desc = (t.keterangan || accTypeLabel(t.type)) + " (" + accFmtRp(t.amount) + ")";
             if (!confirm("Hapus transaksi " + desc + "?\nTindakan ini tidak dapat dibatalkan.")) return;
             try {
@@ -13336,7 +13485,7 @@
             else if (isMove) { masuk = accFmtRp(t.amount); keluar = accFmtRp(t.amount); akun = accAccountName(t.akun_dari) + " → " + accAccountName(t.akun_ke); }
             const label = accTypeLabel(t.type);
             let aksi = "";
-            if (t.type === "POS_SALE") {
+            if (t.type === "POS_SALE" || t.ref_type === "pos_koreksi") {
                 aksi = '<span style="color:var(--text-muted);font-size:0.72rem;white-space:nowrap;" title="Transaksi otomatis dari POS (read-only)"><i class="fas fa-lock"></i> Otomatis</span>';
             } else {
                 aksi = '<div class="aksi-group" style="justify-content:flex-end;">' +

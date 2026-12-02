@@ -20,6 +20,7 @@ import {
 import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel, getShopeeResi, getShopeePickupCode } from "./shopee.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
+import { canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
 import { externalizeProductPhoto } from "./product-photo.js";
 import { aggregateCustomers } from "./customer-name.js";
 import { createPushRunner, pushCallbackUrl, pushPartnerKeys, pushShopIds, verifyPushSignature, parseOrderPush } from "./shopee-push.js";
@@ -1215,8 +1216,8 @@ async function handleDataWrite(req, res, table, method) {
     // Transaksi akuntansi POS_SALE tidak boleh dihapus (read-only dari POS).
     if (table === "accounting_transactions") {
       try {
-        const { rows: targets } = await pool.query(`SELECT id, type FROM accounting_transactions${where}`, params);
-        if (targets.some((r) => r.type === "POS_SALE")) {
+        const { rows: targets } = await pool.query(`SELECT id, type, ref_type FROM accounting_transactions${where}`, params);
+        if (targets.some((r) => r.type === "POS_SALE" || r.ref_type === "pos_koreksi")) {
           return sendJson(res, 403, { error: "forbidden", message: "Transaksi POS tidak dapat dihapus" });
         }
       } catch (err) {
@@ -1606,6 +1607,159 @@ async function handleOrdersPatch(req, res, orderId) {
     return sendJson(res, 200, { data: { ...result, shopee_ship: shopeeShip } });
   } catch (err) {
     console.error("orders PATCH failed:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  }
+}
+
+// --- Koreksi transaksi POS (kurangi qty / hapus baris) — arahan Abi 2 Des ---
+// Satu transaksi DB: order_items + orders (subtotal/total/kembalian; bayar
+// tetap) + stok kembali (stock_mutations IN) + baris akuntansi koreksi
+// (OUT, ref_type 'pos_koreksi'; POS_SALE asli tidak ditimpa) + activity_log
+// 'POS_KOREKSI' berisi sebelum/sesudah. Stok Shopee dikirim setelah COMMIT.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function handlePosKoreksi(req, res, orderId) {
+  const { error, data } = await readJsonBody(req, 64 * 1024);
+  if (error) return sendJson(res, 400, { error: "invalid_request" });
+  const parsed = parseKoreksiBody(data);
+  if (parsed.error) return sendJson(res, 400, parsed);
+  const user = req.user || {};
+  const pelaku = normalizeAuditText(user.name) || "?";
+  let client = null;
+  try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+    const { rows: ordRows } = await client.query(
+      `SELECT orderid, channel, date, kasir, total, subtotal, diskon, bayar, kembalian,
+              payment_method, paystatus, wmsstatus
+         FROM orders WHERE orderid = $1 FOR UPDATE`,
+      [orderId]
+    );
+    const order = ordRows[0];
+    if (!order) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 404, { error: "order_not_found", message: "Transaksi tidak ditemukan" });
+    }
+    if (order.channel !== "POS1" && order.channel !== "POS2") {
+      await client.query("ROLLBACK");
+      return sendJson(res, 409, { error: "not_pos", message: "Hanya transaksi POS yang bisa dikoreksi" });
+    }
+    if (order.paystatus === "Batal" || order.wmsstatus === "Batal") {
+      await client.query("ROLLBACK");
+      return sendJson(res, 409, { error: "order_cancelled", message: "Transaksi sudah batal" });
+    }
+    if (!canKoreksi(user, order, { isOwner: isOwnerUser(user), hasMenu: (m) => checkMenuAccess(user, m) })) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 403, { error: "forbidden", message: "Hanya owner, menu Penjualan, atau kasir pembuat (hari yang sama)" });
+    }
+    const { rows: itemRows } = await client.query(
+      "SELECT id, product_id, product_name, qty, price, subtotal FROM order_items WHERE orderid = $1 ORDER BY id FOR UPDATE",
+      [orderId]
+    );
+    const plan = planKoreksi(order, itemRows, parsed.items);
+    if (plan.error) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, plan);
+    }
+
+    const source = `Koreksi POS: ${orderId} oleh ${pelaku} - ${parsed.alasan}`.slice(0, 500);
+    const touched = [];
+    for (const l of plan.lines) {
+      if (l.qty_baru > 0) {
+        await client.query("UPDATE order_items SET qty = $1, subtotal = $2 WHERE id = $3", [l.qty_baru, l.subtotal_baru, l.id]);
+      } else {
+        await client.query("DELETE FROM order_items WHERE id = $1", [l.id]);
+      }
+      if (l.product_id == null || !(l.kembali > 0)) continue;
+      const { rows: pr } = await client.query(
+        `SELECT id, name, stock::text AS stock, (stock + $2::numeric)::text AS stock_after
+           FROM products WHERE id = $1 FOR UPDATE`,
+        [l.product_id, String(l.kembali)]
+      );
+      if (!pr.length || pr[0].stock == null) continue;
+      await client.query("UPDATE products SET stock = $1::numeric WHERE id = $2", [pr[0].stock_after, pr[0].id]);
+      await client.query(
+        `INSERT INTO stock_mutations (product_id, product_name, type, quantity, qty_before, qty_after, source, sync_status, created_at)
+         VALUES ($1,$2,'IN',$3::numeric,$4::numeric,$5::numeric,$6,'synced',now())`,
+        [pr[0].id, pr[0].name || l.product_name, String(l.kembali), pr[0].stock, pr[0].stock_after, source]
+      );
+      touched.push(pr[0].id);
+    }
+    await client.query(
+      "UPDATE orders SET subtotal = $1, total = $2, kembalian = $3 WHERE orderid = $4",
+      [plan.subtotal_baru, plan.total_baru, plan.kembalian_baru, orderId]
+    );
+
+    // Akuntansi: hanya bila order sudah tercatat (POS_SALE). Belum tercatat →
+    // sinkron berikutnya memakai orders.total yang sudah benar.
+    const refund = refundInfo(order.payment_method, plan.selisih);
+    let akuntansi = null;
+    if (plan.selisih > 0 && refund.account) {
+      const { rows: sale } = await client.query(
+        "SELECT 1 FROM accounting_transactions WHERE ref_type = 'pos_order' AND ref_id = $1 LIMIT 1",
+        [orderId]
+      );
+      const { rows: acc } = await client.query("SELECT id FROM accounting_accounts WHERE code = $1", [refund.account]);
+      if (sale.length && acc.length) {
+        const { rows: ins } = await client.query(
+          `INSERT INTO accounting_transactions (trx_date, type, keterangan, amount, akun_dari, ref_type, ref_id, created_by)
+           VALUES (now(), 'OUT', $1, $2, $3, 'pos_koreksi', $4, $5) RETURNING id`,
+          [`Koreksi POS ${orderId} oleh ${pelaku}: ${parsed.alasan}`.slice(0, 500), plan.selisih, acc[0].id, orderId,
+            UUID_RE.test(String(user.id || "")) ? user.id : null]
+        );
+        akuntansi = { id: ins[0].id, akun: refund.account, amount: plan.selisih };
+      }
+    }
+
+    const metadata = {
+      sebelum: plan.sebelum, sesudah: plan.sesudah,
+      total_lama: plan.total_lama, total_baru: plan.total_baru, selisih: plan.selisih,
+      kembalian_lama: plan.kembalian_lama, kembalian_baru: plan.kembalian_baru,
+      metode_bayar: order.payment_method, kasir: order.kasir, alasan: parsed.alasan,
+      pelaku, pelaku_id: user.id || null, pengembalian: refund.pesan, akuntansi,
+    };
+    await client.query(
+      `INSERT INTO activity_log (event_type, direction, platform, status, triggered_by, action_source, reference_id, metadata)
+       VALUES ('POS_KOREKSI','INTERNAL','pos','success',$1,'manual',$2,$3)`,
+      [`${pelaku} (${user.id || "?"})`.slice(0, 200), orderId, JSON.stringify(metadata)]
+    );
+    await client.query("COMMIT");
+    if (touched.length) scheduleStockPush(touched);
+    return sendJson(res, 200, {
+      data: {
+        ok: true, orderid: orderId,
+        total_lama: plan.total_lama, total_baru: plan.total_baru, selisih: plan.selisih,
+        kembalian_baru: plan.kembalian_baru, pengembalian: refund.pesan,
+      },
+    });
+  } catch (err) {
+    if (client) await client.query("ROLLBACK").catch(() => {});
+    console.error("koreksi POS gagal:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  } finally {
+    if (client) client.release();
+  }
+}
+
+// Riwayat koreksi POS untuk owner / menu penjualan (filter pelaku opsional).
+async function handlePosKoreksiList(req, res, url) {
+  const pelaku = (url.searchParams.get("pelaku") || "").trim();
+  const params = [];
+  let filter = "";
+  if (pelaku) { params.push(pelaku); filter = " AND metadata->>'pelaku' = $1"; }
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, created_at, reference_id AS orderid, triggered_by, metadata->>'pelaku' AS pelaku,
+              (metadata->>'selisih')::numeric AS selisih, metadata->>'alasan' AS alasan,
+              metadata->>'metode_bayar' AS metode_bayar, metadata->>'kasir' AS kasir,
+              metadata->'sebelum' AS sebelum, metadata->'sesudah' AS sesudah
+         FROM activity_log WHERE event_type = 'POS_KOREKSI'${filter}
+        ORDER BY created_at DESC LIMIT 500`,
+      params
+    );
+    return sendJson(res, 200, { data: rows });
+  } catch (err) {
+    console.error("riwayat koreksi POS gagal:", err.message);
     return sendJson(res, 500, { error: "internal_error" });
   }
 }
@@ -2738,6 +2892,19 @@ const server = http.createServer(async (req, res) => {
       console.error("catatan pembeli gagal:", err.message);
       return sendJson(res, 500, { error: "internal_error" });
     }
+  }
+  // Koreksi transaksi POS: hak akses dicek di handler (butuh data order untuk kasir pembuat).
+  if (req.method === "POST" && pathname.startsWith("/api/orders/") && pathname.endsWith("/koreksi")) {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "penjualan") && !checkMenuAccess(user, "pos")) return sendJson(res, 403, { error: "forbidden" });
+    return handlePosKoreksi(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/koreksi".length)));
+  }
+  if (req.method === "GET" && pathname === "/api/pos-koreksi") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "penjualan")) return sendJson(res, 403, { error: "forbidden" });
+    return handlePosKoreksiList(req, res, new URL(req.url, "http://localhost"));
   }
   if (req.method === "POST" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-resi")) {
     const user = await requireAuth(req, res);
