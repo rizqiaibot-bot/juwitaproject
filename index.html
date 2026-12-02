@@ -2636,8 +2636,8 @@
             </div>
             <div class="table-wrapper" id="rekapDetailSection" style="margin-top:16px;">
                 <table>
-                    <thead><tr><th>ORDER ID</th><th>CHANNEL</th><th>TANGGAL &amp; JAM</th><th>TOTAL</th><th>STATUS</th></tr></thead>
-                    <tbody id="rekapDetailBody"><tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">-</td></tr></tbody>
+                    <thead><tr><th>ORDER ID</th><th>CHANNEL</th><th>TANGGAL &amp; JAM</th><th>PEMBAYARAN</th><th>TOTAL</th><th>STATUS</th></tr></thead>
+                    <tbody id="rekapDetailBody"><tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">-</td></tr></tbody>
                 </table>
             </div>
             <div id="rekapDetailPager" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;">
@@ -9990,14 +9990,15 @@
 
             if (body) {
                 if (!total) {
-                    body.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada transaksi</td></tr>';
+                    body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada transaksi</td></tr>';
                 } else {
                     body.innerHTML = page.map(o => {
                         const badge = o.payStatus === "Lunas" ? "badge-lunas" : o.payStatus === "Batal" ? "badge-batal" : "badge-belum";
                         return `<tr>
-                            <td><strong>${o.orderId}</strong></td>
+                            <td><strong style="cursor:pointer;color:var(--primary);" title="Lihat barang yang dibeli" onclick="openOrderDetail('${o.orderId}')">${o.orderId}</strong></td>
                             <td>${rekapChannelBadge(o)}</td>
                             <td>${fmtRekapWib(o)}</td>
+                            <td>${rekapPayLabel(o)}</td>
                             <td>${fmt(o.total)}</td>
                             <td><span class="badge-status ${badge}">${o.payStatus || '-'}</span></td>
                         </tr>`;
@@ -10010,6 +10011,13 @@
             if (pageLabel) {
                 pageLabel.textContent = "Halaman " + rekapDetailPage + " dari " + totalPages;
             }
+        }
+
+        // Label metode bayar per transaksi (POS saja): CASH / QRIS / EDC / TRANSFER BRI / PIUTANG,
+        // split digabung "CASH + QRIS". Channel lain (Shopee dll.) tampil "-".
+        function rekapPayLabel(o) {
+            if (!o || (o.channel !== "POS1" && o.channel !== "POS2")) return "-";
+            return rekapOrderLegs(o).map(function (l) { return l.method + (l.bank ? " " + l.bank : ""); }).join(" + ");
         }
 
         function rekapDetailPrev() {
