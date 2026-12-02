@@ -1296,6 +1296,20 @@ function apiError(out, fallback) {
   return null;
 }
 
+// Rincian pendapatan & potongan satu pesanan (get_escrow_detail). HANYA BACA.
+// Dipakai workers/shopee-escrow.mjs untuk tabel shopee_escrow (laporan laba).
+export async function getEscrowDetail(shopId, orderSn) {
+  if (!shopId || !orderSn) return { ok: false, error: "order_sn/toko tidak tersedia" };
+  const sc = await shopContext(shopId);
+  if (sc.error) return { ok: false, error: sc.error };
+  const out = await shopRequest(sc.acc, sc.ctx, "GET", "/api/v2/payment/get_escrow_detail", {
+    query: { order_sn: String(orderSn) },
+  });
+  const err = apiError(out);
+  if (err) return { ok: false, ...err };
+  return { ok: true, response: out.json.response || {} };
+}
+
 async function shopContext(shopId) {
   const accounts = await loadAccounts();
   const acc = accounts.find((a) => a.shop_id === String(shopId));
