@@ -10639,6 +10639,14 @@
             let subtotal = Math.round(cart.reduce((sum, i) => sum + (i.price * (i.isWeighed ? (i.weightKg || 0) : i.quantity)), 0));
             let disc = Math.min(parseInt(document.getElementById("discountInput").value.replace(/\D/g, "")) || 0, subtotal);
             let total = subtotal - disc;
+            // Pengaman: uang bayar pernah terketik di kolom Diskon (ORD-20261202-44 -> total 0).
+            if (disc > 0 && (total <= 0 || disc * 2 >= subtotal)) {
+                const rp = n => "Rp " + n.toLocaleString('id-ID');
+                if (!confirm("Diskon " + rp(disc) + " membuat total " + rp(total) + " (dari " + rp(subtotal) + ").\n\nYakin diskonnya benar?\nKalau tidak ada potongan harga, tekan Batal lalu kosongkan kolom Diskon.")) {
+                    document.getElementById("discountInput").focus();
+                    return;
+                }
+            }
             let customer = document.getElementById("customerName").value.trim() || "Walk-in Customer";
             let method = document.getElementById("paymentMethod").value;
             let isSplit = document.getElementById("splitToggle").checked;
