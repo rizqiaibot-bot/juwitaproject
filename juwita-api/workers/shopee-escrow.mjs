@@ -52,24 +52,27 @@ async function simpan(row, resp) {
     shopee_shipping_rebate: n(inc.shopee_shipping_rebate),
     reverse_shipping_fee: n(inc.reverse_shipping_fee),
   };
+  // biaya lain = biaya proses pesanan, PPh, dll: selisih yang tidak masuk kolom di atas
+  f.biaya_lain = Math.round(f.order_selling_price - f.voucher_from_seller - f.commission_fee - f.service_fee - f.seller_transaction_fee
+    - (f.actual_shipping_fee - f.buyer_paid_shipping_fee - f.shopee_shipping_rebate) - f.reverse_shipping_fee - f.escrow_amount);
   const final = row.order_status === "COMPLETED";
   await pool.query(`INSERT INTO shopee_escrow (order_sn, shop_id, order_status, final_escrow, escrow_amount, original_price,
       order_selling_price, seller_discount, voucher_from_seller, coins_cashback_seller, commission_fee, service_fee,
       seller_transaction_fee, buyer_paid_shipping_fee, actual_shipping_fee, shopee_shipping_rebate, reverse_shipping_fee,
-      items, raw, fetched_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,now())
+      biaya_lain, items, raw, fetched_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$20,$18,$19,now())
     ON CONFLICT (order_sn) DO UPDATE SET order_status=EXCLUDED.order_status, final_escrow=EXCLUDED.final_escrow,
       escrow_amount=EXCLUDED.escrow_amount, original_price=EXCLUDED.original_price, order_selling_price=EXCLUDED.order_selling_price,
       seller_discount=EXCLUDED.seller_discount, voucher_from_seller=EXCLUDED.voucher_from_seller,
       coins_cashback_seller=EXCLUDED.coins_cashback_seller, commission_fee=EXCLUDED.commission_fee,
       service_fee=EXCLUDED.service_fee, seller_transaction_fee=EXCLUDED.seller_transaction_fee,
       buyer_paid_shipping_fee=EXCLUDED.buyer_paid_shipping_fee, actual_shipping_fee=EXCLUDED.actual_shipping_fee,
-      shopee_shipping_rebate=EXCLUDED.shopee_shipping_rebate, reverse_shipping_fee=EXCLUDED.reverse_shipping_fee,
+      shopee_shipping_rebate=EXCLUDED.shopee_shipping_rebate, reverse_shipping_fee=EXCLUDED.reverse_shipping_fee, biaya_lain=EXCLUDED.biaya_lain,
       items=EXCLUDED.items, raw=EXCLUDED.raw, fetched_at=now()`,
     [row.mp_order_id, String(row.shop_id), row.order_status, final, f.escrow_amount, f.original_price,
       f.order_selling_price, f.seller_discount, f.voucher_from_seller, f.coins_cashback_seller, f.commission_fee,
       f.service_fee, f.seller_transaction_fee, f.buyer_paid_shipping_fee, f.actual_shipping_fee,
-      f.shopee_shipping_rebate, f.reverse_shipping_fee, JSON.stringify(items), JSON.stringify(resp)]);
+      f.shopee_shipping_rebate, f.reverse_shipping_fee, JSON.stringify(items), JSON.stringify(resp), f.biaya_lain]);
 }
 
 const rows = await targets();
