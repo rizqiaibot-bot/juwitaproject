@@ -4210,6 +4210,9 @@
                 <button class="close-modal-btn" style="flex:1;" onclick="printReceipt()"><i class="fas fa-print"></i> Cetak Struk</button>
                 <button class="close-modal-btn" style="flex:1;background:var(--text-muted);" onclick="closeCheckoutModal()">Selesai &amp; Tutup</button>
             </div>
+            <label style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;font-size:0.75rem;color:var(--text-secondary);cursor:pointer;">
+                <input type="checkbox" id="autoStrukToggle" onchange="setAutoStruk(this.checked)"> Cetak struk otomatis setiap transaksi
+            </label>
         </div>
     </div>
 
@@ -6056,9 +6059,17 @@
 
         // Subtotal satu baris keranjang: produk timbang = harga/kg × berat (kg),
         // produk biasa = harga × qty unit.
-        function cartLineTotal(i) {
+        function cartLineGross(i) {
             const qty = i.isWeighed ? (i.weightKg != null ? i.weightKg : i.quantity) : (i.quantity || 0);
             return Math.round((i.price || 0) * qty);
+        }
+        // Diskon per barang (Rp untuk satu baris, permintaan Dika 2 Des 17.17): dipotong dari
+        // subtotal baris, tidak melebihi harga baris. Harga satuan (price) tetap.
+        function cartLineDiscount(i) {
+            return Math.min(Math.max(0, Math.round(Number(i.discount) || 0)), cartLineGross(i));
+        }
+        function cartLineTotal(i) {
+            return cartLineGross(i) - cartLineDiscount(i);
         }
 
         // Format berat gram→kg dengan 3 desimal & koma (mis. 0,300)
@@ -6085,10 +6096,12 @@
             const price = i.price || 0;
             const qty = i.isWeighed ? (i.weightKg != null ? i.weightKg : (i.quantity || 0)) : (i.quantity || 0);
             const lineTotal = cartLineTotal(i);
+            const lineDisc = cartLineDiscount(i);
             const priceLbl = price.toLocaleString('id-ID') + (i.isWeighed ? '/kg' : '');
             const qtyLbl = i.isWeighed ? fmtKg(qty) + ' kg' : String(qty);
             return `<div class="item-name">${i.name}</div>
-                    <div class="item-math"><span class="m">${priceLbl} x ${qtyLbl}</span><span class="s">${lineTotal.toLocaleString('id-ID')}</span></div>`;
+                    <div class="item-math"><span class="m">${priceLbl} x ${qtyLbl}</span><span class="s">${cartLineGross(i).toLocaleString('id-ID')}</span></div>`
+                + (lineDisc > 0 ? `<div class="item-math"><span class="m">Diskon</span><span class="s">-${lineDisc.toLocaleString('id-ID')}</span></div>` : '');
         }
 
         function setCartSummary(itemCount, totalQty, total) {
@@ -6139,6 +6152,9 @@
                                     ${origLbl}${item.price.toLocaleString('id-ID')}${item.isWeighed ? '/kg' : ''}
                                     <button class="cart-qty-btn" onclick="editPrice(${idx})" title="Ubah Harga" style="width:18px;height:18px;font-size:0.55rem;"><i class="fas fa-pencil-alt"></i></button>
                                 </div>
+                                <div style="font-size:0.72rem;">${cartLineDiscount(item) > 0
+                                    ? `<span onclick="editItemDiscount(${idx})" style="cursor:pointer;color:var(--danger);font-weight:700;" title="Ubah diskon barang ini"><i class="fas fa-tag"></i> Diskon -${cartLineDiscount(item).toLocaleString('id-ID')} <i class="fas fa-pencil-alt" style="font-size:0.55rem;"></i></span>`
+                                    : `<span onclick="editItemDiscount(${idx})" style="cursor:pointer;color:var(--text-muted);text-decoration:underline dotted;" title="Beri diskon barang ini"><i class="fas fa-tag"></i> + Diskon</span>`}</div>
                             </div>
                             <div class="cart-item-actions">
                                 <div class="qty-controls">
@@ -6273,6 +6289,24 @@
             if (item.originalPrice === item.price) delete item.originalPrice;
             updateCartUI();
             showToast(`Harga ${item.name} diubah`);
+        }
+
+        async function editItemDiscount(idx) {
+            const item = cart[idx];
+            if (!item) return;
+            const gross = cartLineGross(item);
+            const v = await askNumber({
+                title: "Diskon Barang",
+                labelHtml: "<strong>" + escHtml(item.name) + "</strong><br>Harga baris: Rp " + gross.toLocaleString('id-ID') + "<br>Isi potongan (Rp) untuk barang ini. Isi 0 untuk menghapus.",
+                value: Number(item.discount) || 0, min: 0, integer: true
+            });
+            if (v == null || cart[idx] !== item) return;
+            if (v > gross) { showToast("Diskon melebihi harga barang (Rp " + gross.toLocaleString('id-ID') + ")", "error"); return; }
+            if (v > 0 && v * 2 >= gross &&
+                !confirm("Diskon Rp " + v.toLocaleString('id-ID') + " = setengah harga atau lebih (harga Rp " + gross.toLocaleString('id-ID') + ").\nYakin diskonnya benar?")) return;
+            if (v > 0) item.discount = v; else delete item.discount;
+            updateCartUI();
+            showToast(v > 0 ? `Diskon ${item.name} Rp ${v.toLocaleString('id-ID')}` : `Diskon ${item.name} dihapus`);
         }
 
         function saveCart() {
@@ -10712,7 +10746,7 @@
                 const prod = products.find(p => p.id === item.id);
                 if (!prod) { showToast(`Produk "${item.name}" tidak ditemukan`); return; }
             }
-            let subtotal = Math.round(cart.reduce((sum, i) => sum + (i.price * (i.isWeighed ? (i.weightKg || 0) : i.quantity)), 0));
+            let subtotal = cart.reduce((sum, i) => sum + cartLineTotal(i), 0);
             let disc = Math.min(parseInt(document.getElementById("discountInput").value.replace(/\D/g, "")) || 0, subtotal);
             let total = subtotal - disc;
             // Pengaman: uang bayar pernah terketik di kolom Diskon (ORD-20261202-44 -> total 0).
@@ -10809,7 +10843,7 @@
                     product_name: i.name,
                     qty: qty,
                     price: i.price,
-                    subtotal: Math.round(i.price * qty)
+                    subtotal: cartLineTotal(i)
                 };
             });
             const txnKey = crypto.randomUUID();
@@ -10928,6 +10962,8 @@
                     `;
 
             document.getElementById("checkoutModal").classList.add("active");
+            document.getElementById("autoStrukToggle").checked = isAutoStruk();
+            if (isAutoStruk()) printReceipt();
             cart = [];
             document.getElementById("discountInput").value = "0";
             updateCartUI();
@@ -11191,8 +11227,7 @@
 
         function printReceipt() {
             const content = document.getElementById("receiptContent").innerHTML;
-            const win = window.open("", "_blank", "width=300,height=600");
-            win.document.write(`<!DOCTYPE html><html><head><title>Struk Pembayaran</title>
+            const html = `<!DOCTYPE html><html><head><title>Struk Pembayaran</title>
                         <style>
                         body{font-family:'Courier New',Courier,monospace;margin:0;padding:10px;background:#fff;}
                         .receipt-print{max-width:280px;margin:0 auto;font-size:11.5px;line-height:1.4;color:#000;}
@@ -11210,9 +11245,28 @@
                         .receipt-print .item-math .s{white-space:nowrap;text-align:right;}
                         </style></head><body>
                         ${content}
-                        <script>window.onload=function(){window.print();window.close()}<\/script>
-                        </body></html>`);
-            win.document.close();
+                        </body></html>`;
+            // Iframe tersembunyi: tidak diblokir popup walau dipanggil otomatis setelah transaksi.
+            const old = document.getElementById("strukFrame");
+            if (old) old.remove();
+            const fr = document.createElement("iframe");
+            fr.id = "strukFrame";
+            fr.setAttribute("aria-hidden", "true");
+            fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+            document.body.appendChild(fr);
+            const d = fr.contentWindow.document;
+            d.open(); d.write(html); d.close();
+            setTimeout(function () {
+                try { fr.contentWindow.focus(); fr.contentWindow.print(); }
+                catch (e) { showToast("Gagal mencetak struk: " + e.message, "error"); }
+            }, 250);
+        }
+
+        // Cetak struk otomatis setelah Proses Transaksi (default aktif, disimpan per perangkat).
+        function isAutoStruk() { return localStorage.getItem("juwita_auto_struk") !== "0"; }
+        function setAutoStruk(on) {
+            localStorage.setItem("juwita_auto_struk", on ? "1" : "0");
+            showToast(on ? "Cetak struk otomatis: AKTIF" : "Cetak struk otomatis: MATI");
         }
 
         // ============================================================
@@ -13126,6 +13180,7 @@
         window.editPrice = editPrice;
         window.closeCheckoutModal = closeCheckoutModal;
         window.printReceipt = printReceipt;
+        window.setAutoStruk = setAutoStruk;
         window.restoreSavedOrder = restoreSavedOrder;
         window.toggleAksiMenu = toggleAksiMenu;
         window.printInvoice = printInvoice;
