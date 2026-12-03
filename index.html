@@ -4939,7 +4939,7 @@
                 // Muat edit absensi hanya untuk HR/owner.
                 if (canReadHrData()) {
                     try {
-                        const attRes = await sb.from('attendance_records').select('*');
+                        const attRes = await sb.from('attendance_records').select('*').range(0, 4999);
                         if (attRes.data && attRes.data.length > 0) {
                             attRes.data.forEach(r => {
                                 const p = String(r.tanggal || "").split("-");
@@ -13987,9 +13987,10 @@
             if (!sb || !sb.auth) return;
             try {
                 const [sRes, pRes, piRes] = await Promise.all([
-                    sb.from('suppliers').select('*').order('name'),
-                    sb.from('purchases').select('*').order('purchase_date', { ascending: false }),
-                    sb.from('purchase_items').select('*').order('id')
+                    // Tanpa .range server hanya kirim 50 baris -> item PO terbaru hilang (Dika 3 Des 14.48)
+                    sb.from('suppliers').select('*').order('name').range(0, 4999),
+                    sb.from('purchases').select('*').order('purchase_date', { ascending: false }).range(0, 4999),
+                    sb.from('purchase_items').select('*').order('id').range(0, 4999)
                 ]);
                 if (sRes.data) suppliersData = sRes.data;
                 if (pRes.data) purchasesData = pRes.data;
