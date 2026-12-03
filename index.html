@@ -10043,7 +10043,15 @@
                 ".rekap-pdf-doc .rp-detail td span{font-size:inherit;padding:0;background:transparent;border-radius:0;font-weight:600;color:#000;}",
                 ".rekap-pdf-doc .badge-status::before{display:none;}"
             ].join("");
-            wadah.innerHTML = '<style>' + css + '</style>' + rekapPenjualanCetakHtml();
+            // Wadah luar disembunyikan di luar layar; yang difoto html2pdf = isi
+            // (tanpa posisi). Kalau wadah luar langsung diberikan, klon html2pdf ikut
+            // left:-10000px -> PDF kosong (laporan Dika 3 Des 14.50).
+            const isi = document.createElement("div");
+            isi.className = "rekap-pdf-doc";
+            isi.style.cssText = "width:760px;background:#fff;color:#000;padding:8px;font-family:Arial,sans-serif;";
+            isi.innerHTML = '<style>' + css + '</style>' + rekapPenjualanCetakHtml();
+            wadah.className = "";
+            wadah.appendChild(isi);
             document.body.appendChild(wadah);
             try {
                 const lib = await muatHtml2Pdf();
@@ -10057,7 +10065,7 @@
                     html2canvas: { scale: 2, backgroundColor: "#ffffff" },
                     jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
                     pagebreak: { mode: ["css", "legacy"], avoid: "tr" }
-                }).from(wadah).save();
+                }).from(isi).save();
             } catch (e) {
                 alert("Gagal membuat PDF: " + (e && e.message ? e.message : e) + ". Coba tombol Print lalu pilih \"Save as PDF\".");
             } finally {
