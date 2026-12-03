@@ -2600,13 +2600,14 @@
                 <div class="stat-item"><div><div class="stat-number" id="rekapTransaksi">-</div><div class="stat-label">Total Transaksi</div></div><div class="stat-icon-wrapper"><i class="fas fa-receipt"></i></div></div>
                 <div class="stat-item" id="rekapItemCard"><div><div class="stat-number" id="rekapItem">-</div><div class="stat-label">Item Terjual</div></div><div class="stat-icon-wrapper"><i class="fas fa-box"></i></div></div>
                 <div class="stat-item" id="rekapModalCard"><div><div class="stat-number" id="rekapModal">-</div><div class="stat-label">Total Modal (HPP)</div></div><div class="stat-icon-wrapper"><i class="fas fa-tags"></i></div></div>
+                <div class="stat-item" id="rekapPotonganCard"><div><div class="stat-number" id="rekapPotongan">-</div><div class="stat-label">Potongan Shopee</div></div><div class="stat-icon-wrapper"><i class="fas fa-percent"></i></div></div>
                 <div class="stat-item" id="rekapLabaCard"><div><div class="stat-number" id="rekapLaba">-</div><div class="stat-label">Laba Kotor</div></div><div class="stat-icon-wrapper"><i class="fas fa-chart-line"></i></div></div>
             </div>
             <div id="rekapModalNote" style="display:none;font-size:0.72rem;color:var(--text-muted);margin:-6px 0 6px;"></div>
             <div id="rekapSyncInfo" style="font-size:0.72rem;color:var(--text-muted);margin:-6px 0 4px;">Sinkron terakhir: -</div>
             <div id="rekapRangeInfo" style="font-size:0.72rem;color:var(--text-muted);margin:0 0 12px;">Transaksi pertama: - &middot; Terakhir: -</div>
             <div style="margin:-6px 0 12px;"><button class="aksi-btn" onclick="openPosKoreksiRiwayat('')" title="Daftar koreksi transaksi POS: siapa, kapan, alasan"><i class="fas fa-clock-rotate-left"></i> Riwayat Koreksi POS</button></div>
-            <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th><th id="rekapThModal">MODAL</th><th id="rekapThLaba">LABA</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
+            <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th><th id="rekapThModal">MODAL</th><th id="rekapThPotongan">POTONGAN SHOPEE</th><th id="rekapThLaba">LABA</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
             <!-- ===== PENGELUARAN KAS TUNAI (Laci Kasir) — mode Harian ===== -->
             <div id="rekapKasSection" style="margin-top:20px;display:none;">
                 <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-cash-register" style="color:var(--primary);margin-right:6px;"></i>Kas Tunai (Laci Kasir) untuk Tutup Buku</div>
@@ -10147,11 +10148,12 @@
                     '<div>Total Transaksi: <span>' + txt("rekapTransaksi") + '</span></div>' +
                     (showDetail ? '<div>Item Terjual: <span>' + txt("rekapItem") + '</span></div>' +
                         '<div>Total Modal: <span>' + txt("rekapModal") + '</span></div>' +
+                        '<div>Potongan Shopee: <span>' + txt("rekapPotongan") + '</span></div>' +
                         '<div>Laba Kotor: <span>' + txt("rekapLaba") + '</span></div>' : '') +
                 '</div>' +
                 '<h3>Ringkasan Channel</h3>' +
                 '<table><thead><tr><th>Channel</th><th>Omzet</th><th>Transaksi</th>' +
-                    (showDetail ? '<th>Item</th><th>Modal</th><th>Laba</th>' : '') + '</tr></thead>' +
+                    (showDetail ? '<th>Item</th><th>Modal</th><th>Potongan Shopee</th><th>Laba</th>' : '') + '</tr></thead>' +
                 '<tbody>' + rowsHtml("rekapTableBody") + '</tbody></table>' +
                 (showDetail
                     ? '<h3>Breakdown Pembayaran POS</h3>' +
@@ -10373,7 +10375,7 @@
             if (itemCard) itemCard.style.display = showDetail ? "" : "none";
             const thItem = document.getElementById("rekapThItem");
             if (thItem) thItem.style.display = showDetail ? "" : "none";
-            ["rekapModalCard", "rekapLabaCard", "rekapThModal", "rekapThLaba"].forEach(function (id) {
+            ["rekapModalCard", "rekapPotonganCard", "rekapLabaCard", "rekapThModal", "rekapThPotongan", "rekapThLaba"].forEach(function (id) {
                 const el = document.getElementById(id);
                 if (el) el.style.display = showDetail ? "" : "none";
             });
@@ -10432,11 +10434,13 @@
             periodOrders.forEach(function (o) {
                 const label = channelKeyOf(o);
                 if (!label) return;
-                const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0, modal: 0 });
+                const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0, modal: 0, potongan: 0 });
                 r.omzet += Number(o.total) || 0;
                 r.transaksi += 1;
                 r.item += itemQtyByOrder[o.orderId] || 0;
                 r.modal += Math.round(modalByOrder[o.orderId] || 0);
+                // Potongan Shopee per pesanan (shopee_escrow) - Dika 3 Des 22.35.
+                if (o.channel === "Shopee") r.potongan += Math.round(Number(rekapPotonganShopee[o.orderId]) || 0);
             });
 
             // Breakdown per channel (POS / Shopee 1 / Shopee 2) selalu ditampilkan,
@@ -10448,8 +10452,8 @@
                 if (chv === "s2") return label.indexOf("Shopee 2") === 0;
                 return true;
             }).map(function (label) {
-                const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0, modal: 0 };
-                return { label: label, omzet: r.omzet, transaksi: r.transaksi, item: r.item, modal: r.modal };
+                const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0, modal: 0, potongan: 0 };
+                return { label: label, omzet: r.omzet, transaksi: r.transaksi, item: r.item, modal: r.modal, potongan: r.potongan };
             });
 
             const labelsAktif = new Set(rows.map(r => r.label));
@@ -10489,18 +10493,21 @@
             const totalTransaksi = rows.reduce((s, r) => s + r.transaksi, 0);
             const totalItem = rows.reduce((s, r) => s + r.item, 0);
             const totalModal = rows.reduce((s, r) => s + r.modal, 0);
+            const totalPotongan = rows.reduce((s, r) => s + r.potongan, 0);
 
             const fmt = n => Number(n || 0).toLocaleString('id-ID');
             document.getElementById("rekapOmzet").innerText = fmt(totalOmzet);
             document.getElementById("rekapTransaksi").innerText = totalTransaksi;
             document.getElementById("rekapItem").innerText = fmt(totalItem);
             document.getElementById("rekapModal").innerText = fmt(totalModal);
-            document.getElementById("rekapLaba").innerText = fmt(totalOmzet - totalModal);
+            const persenPot = function (pot, omzet) { return pot && omzet > 0 ? ' (' + (pot * 100 / omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)' : ''; };
+            document.getElementById("rekapPotongan").innerText = fmt(totalPotongan) + persenPot(totalPotongan, totalOmzet);
+            document.getElementById("rekapLaba").innerText = fmt(totalOmzet - totalModal - totalPotongan);
             const modalNote = document.getElementById("rekapModalNote");
             if (modalNote) {
                 const kosong = Object.keys(tanpaModal);
                 modalNote.style.display = showDetail ? "" : "none";
-                modalNote.textContent = "Modal = harga modal produk saat ini x qty. Laba kotor = omzet - modal." +
+                modalNote.textContent = "Modal = harga modal produk saat ini x qty. Laba kotor = omzet - modal - potongan Shopee." +
                     (kosong.length ? " " + kosong.length + " barang belum ada harga modal (dihitung 0, laba jadi lebih besar): " +
                         kosong.slice(0, 5).join(", ") + (kosong.length > 5 ? ", ..." : "") : "");
             }
@@ -10526,9 +10533,9 @@
 
             const tbody = document.getElementById("rekapTableBody");
             if (tbody) {
-                const colspan = showDetail ? 6 : 3;
+                const colspan = showDetail ? 7 : 3;
                 const itemTd = function (n) { return showDetail ? '<td>' + fmt(n) + '</td>' : ''; };
-                const labaTd = function (r) { return showDetail ? '<td>' + fmt(r.modal) + '</td><td>' + fmt(r.omzet - r.modal) + '</td>' : ''; };
+                const labaTd = function (r) { return showDetail ? '<td>' + fmt(r.modal) + '</td><td>' + fmt(r.potongan) + persenPot(r.potongan, r.omzet) + '</td><td>' + fmt(r.omzet - r.modal - r.potongan) + '</td>' : ''; };
                 if (!periodOrders.length) {
                     tbody.innerHTML = '<tr><td colspan="' + colspan + '" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada transaksi pada periode ini</td></tr>';
                 } else {
@@ -10543,7 +10550,7 @@
                         <td>${fmt(totalOmzet)}</td>
                         <td>${totalTransaksi}</td>
                         ${itemTd(totalItem)}
-                        ${labaTd({ omzet: totalOmzet, modal: totalModal })}
+                        ${labaTd({ omzet: totalOmzet, modal: totalModal, potongan: totalPotongan })}
                     </tr>`;
                 }
             }
