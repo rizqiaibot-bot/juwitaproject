@@ -21,7 +21,7 @@ import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncS
 import { rincianPotongan } from "./shopee-potongan.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
-import { canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
+import { adaUbahHarga, canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
 import { externalizeProductPhoto } from "./product-photo.js";
 import { aggregateCustomers } from "./customer-name.js";
 import { createPushRunner, pushCallbackUrl, pushPartnerKeys, pushShopIds, verifyPushSignature, parseOrderPush } from "./shopee-push.js";
@@ -1707,6 +1707,10 @@ async function handlePosKoreksi(req, res, orderId) {
       "SELECT id, product_id, product_name, qty, price, subtotal FROM order_items WHERE orderid = $1 ORDER BY id FOR UPDATE",
       [orderId]
     );
+    if (adaUbahHarga(parsed, itemRows) && !isOwnerUser(user) && !checkMenuAccess(user, "penjualan")) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 403, { error: "forbidden_price", message: "Ubah harga hanya untuk owner / menu Penjualan" });
+    }
     const tambah = [];
     if (parsed.tambah) {
       const { rows: prods } = await client.query(
@@ -1720,7 +1724,7 @@ async function handlePosKoreksi(req, res, orderId) {
           await client.query("ROLLBACK");
           return sendJson(res, 400, { error: "product_not_found", message: "Barang tambahan tidak ditemukan" });
         }
-        tambah.push({ product_id: p.id, name: p.name, price: p.price, qty: t.qty });
+        tambah.push({ product_id: p.id, name: p.name, price: t.harga !== undefined ? t.harga : p.price, qty: t.qty });
       }
     }
     const plan = planKoreksi(order, itemRows, parsed.items, tambah);
@@ -1751,7 +1755,7 @@ async function handlePosKoreksi(req, res, orderId) {
     };
     for (const l of plan.lines) {
       if (l.qty_baru > 0) {
-        await client.query("UPDATE order_items SET qty = $1, subtotal = $2 WHERE id = $3", [l.qty_baru, l.subtotal_baru, l.id]);
+        await client.query("UPDATE order_items SET qty = $1, price = $2, subtotal = $3 WHERE id = $4", [l.qty_baru, l.harga_baru, l.subtotal_baru, l.id]);
       } else {
         await client.query("DELETE FROM order_items WHERE id = $1", [l.id]);
       }
