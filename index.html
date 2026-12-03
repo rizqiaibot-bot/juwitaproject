@@ -9899,9 +9899,9 @@
             return rekapProdukRows.map(r => '<tr>' +
                 '<td>' + escHtml(r.nama) + '</td><td>' + fmt(r.qty) + '</td><td>' + fmt(r.omzet) + '</td>' +
                 '<td>' + (r.modalPcs > 0 ? fmt(r.modalPcs) : '<span style="color:var(--danger);">belum diisi</span>') + '</td>' +
-                '<td>' + fmt(r.modal) + '</td><td>' + (r.potongan ? fmt(r.potongan) : '-') + '</td><td>' + fmt(r.omzet - r.modal - r.potongan) + '</td></tr>').join('') +
+                '<td>' + fmt(r.modal) + '</td><td>' + (r.potongan ? fmt(r.potongan) + (r.omzet > 0 ? ' <small style="color:var(--text-muted);">(' + (r.potongan * 100 / r.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)</small>' : '') : '-') + '</td><td>' + fmt(r.omzet - r.modal - r.potongan) + '</td></tr>').join('') +
                 '<tr style="font-weight:800;background:var(--bg-primary);"><td>TOTAL</td><td>' + fmt(t.qty) + '</td><td>' + fmt(t.omzet) +
-                '</td><td></td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.potongan) + '</td><td>' + fmt(t.omzet - t.modal - t.potongan) + '</td></tr>';
+                '</td><td></td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.potongan) + (t.omzet > 0 && t.potongan ? ' (' + (t.potongan * 100 / t.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)' : '') + '</td><td>' + fmt(t.omzet - t.modal - t.potongan) + '</td></tr>';
         }
         function renderRekapProduk() {
             const body = document.getElementById("rekapProdukBody");
@@ -11406,9 +11406,11 @@
             const d = res.ok && res.data && res.data.data;
             if (!d) { el.innerHTML = '<div style="color:var(--text-muted);font-size:0.75rem;">Potongan Shopee belum tersedia (coba buka lagi nanti).</div>'; return; }
             const fmt = n => (Number(n) || 0).toLocaleString('id-ID');
+            // Persen dari Subtotal Pesanan Shopee (Dika 3 Des 19.47).
+            const pct = v => d.subtotal > 0 ? ' <small style="opacity:0.8;">(' + (Math.abs(v) * 100 / d.subtotal).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)</small>' : '';
             el.innerHTML = '<div style="font-weight:700;font-size:0.8rem;color:var(--text-muted);">POTONGAN SHOPEE' + (d.final ? '' : ' (estimasi)') + '</div>' +
-                d.potongan.map(p => '<div style="display:flex;justify-content:space-between;color:var(--danger);"><span>' + escHtml(p.label) + '</span><span>' + (p.nilai < 0 ? '+' : '-') + fmt(Math.abs(p.nilai)) + '</span></div>').join('') +
-                '<div style="display:flex;justify-content:space-between;color:var(--danger);font-weight:700;"><span>Total Potongan</span><span>-' + fmt(d.total_potongan) + '</span></div>' +
+                d.potongan.map(p => '<div style="display:flex;justify-content:space-between;color:var(--danger);"><span>' + escHtml(p.label) + pct(p.nilai) + '</span><span>' + (p.nilai < 0 ? '+' : '-') + fmt(Math.abs(p.nilai)) + '</span></div>').join('') +
+                '<div style="display:flex;justify-content:space-between;color:var(--danger);font-weight:700;"><span>Total Potongan' + pct(d.total_potongan) + '</span><span>-' + fmt(d.total_potongan) + '</span></div>' +
                 '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:0.95rem;color:var(--success);"><span>' + (d.final ? 'Penghasilan Bersih' : 'Estimasi Penghasilan') + '</span><span>' + fmt(d.penghasilan) + '</span></div>';
         }
 
