@@ -2641,10 +2641,11 @@
             </div>
             <!-- ===== RINCIAN PER PRODUK (Modal & Laba) — mode Harian ===== -->
             <div id="rekapProdukSection" style="margin-top:18px;display:none;">
-                <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-boxes-stacked" style="color:var(--primary);margin-right:6px;"></i>Rincian per Produk (Laba = Omzet - Modal)</div>
+                <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-boxes-stacked" style="color:var(--primary);margin-right:6px;"></i>Rincian per Produk (Laba = Omzet - Modal - Potongan Shopee)</div>
+                <div id="rekapPotonganNote" style="font-size:0.72rem;color:var(--text-muted);margin:-4px 0 8px;"></div>
                 <div class="table-wrapper" style="max-height:420px;overflow:auto;"><table>
-                    <thead><tr><th>PRODUK</th><th>QTY</th><th>OMZET</th><th>MODAL/PCS</th><th>MODAL</th><th>LABA</th></tr></thead>
-                    <tbody id="rekapProdukBody"><tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">-</td></tr></tbody>
+                    <thead><tr><th>PRODUK</th><th>QTY</th><th>OMZET</th><th>MODAL/PCS</th><th>MODAL</th><th>POTONGAN SHOPEE</th><th>LABA</th></tr></thead>
+                    <tbody id="rekapProdukBody"><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted);">-</td></tr></tbody>
                 </table></div>
             </div>
             <div class="table-wrapper" id="rekapDetailSection" style="margin-top:16px;">
@@ -9870,16 +9871,37 @@
         }
 
         let rekapProdukRows = [];
+        // Potongan Shopee per pesanan (dari shopee_escrow, diperbarui tiap jam), dibagi ke barang
+        // prorata nilai barang dalam pesanan (Dika 3 Des 19.45). Cache per order id.
+        let rekapPotonganShopee = {};
+        let rekapPotonganDiminta = {};
+        let rekapPotonganInfo = { pesanan: 0, ada: 0 };
+        async function loadRekapPotonganShopee(ids) {
+            const minta = ids.filter(function (id) { return !rekapPotonganDiminta[id]; });
+            if (!minta.length) return;
+            minta.forEach(function (id) { rekapPotonganDiminta[id] = Date.now(); });
+            const res = await apiFetch("/api/shopee-potongan/ringkas", { method: "POST", body: { order_ids: minta } });
+            if (!res.ok || !res.data || !res.data.data) { minta.forEach(function (id) { delete rekapPotonganDiminta[id]; }); return; }
+            Object.assign(rekapPotonganShopee, res.data.data);
+            // Pesanan yang belum ada datanya boleh ditanya lagi 10 menit kemudian.
+            minta.forEach(function (id) { if (!(id in rekapPotonganShopee)) rekapPotonganDiminta[id] = Date.now() - 50 * 60000; });
+            const page = document.getElementById("page-rekap-penjualan");
+            if (page && page.classList.contains("active-page")) renderRekapPenjualan();
+        }
+        function rekapPotonganKedaluwarsa() {
+            const batas = Date.now() - 60 * 60000;
+            Object.keys(rekapPotonganDiminta).forEach(function (id) { if (rekapPotonganDiminta[id] < batas) delete rekapPotonganDiminta[id]; });
+        }
         function rekapProdukRowsHtml() {
             const fmt = n => Number(Math.round(n || 0)).toLocaleString('id-ID');
-            if (!rekapProdukRows.length) return '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada barang terjual pada periode ini</td></tr>';
-            const t = rekapProdukRows.reduce((s, r) => { s.qty += r.qty; s.omzet += r.omzet; s.modal += r.modal; return s; }, { qty: 0, omzet: 0, modal: 0 });
+            if (!rekapProdukRows.length) return '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada barang terjual pada periode ini</td></tr>';
+            const t = rekapProdukRows.reduce((s, r) => { s.qty += r.qty; s.omzet += r.omzet; s.modal += r.modal; s.potongan += r.potongan; return s; }, { qty: 0, omzet: 0, modal: 0, potongan: 0 });
             return rekapProdukRows.map(r => '<tr>' +
                 '<td>' + escHtml(r.nama) + '</td><td>' + fmt(r.qty) + '</td><td>' + fmt(r.omzet) + '</td>' +
                 '<td>' + (r.modalPcs > 0 ? fmt(r.modalPcs) : '<span style="color:var(--danger);">belum diisi</span>') + '</td>' +
-                '<td>' + fmt(r.modal) + '</td><td>' + fmt(r.omzet - r.modal) + '</td></tr>').join('') +
+                '<td>' + fmt(r.modal) + '</td><td>' + (r.potongan ? fmt(r.potongan) : '-') + '</td><td>' + fmt(r.omzet - r.modal - r.potongan) + '</td></tr>').join('') +
                 '<tr style="font-weight:800;background:var(--bg-primary);"><td>TOTAL</td><td>' + fmt(t.qty) + '</td><td>' + fmt(t.omzet) +
-                '</td><td></td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.omzet - t.modal) + '</td></tr>';
+                '</td><td></td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.potongan) + '</td><td>' + fmt(t.omzet - t.modal - t.potongan) + '</td></tr>';
         }
         function renderRekapProduk() {
             const body = document.getElementById("rekapProdukBody");
@@ -10147,8 +10169,8 @@
                       '<h3>Per Kasir (POS)</h3>' +
                       '<table><thead><tr><th>Kasir</th><th>Trx</th><th>Omzet</th><th>Cash</th><th>QRIS</th><th>EDC</th><th>Transfer</th><th>Piutang</th></tr></thead>' +
                       '<tbody>' + rowsHtml("rekapKasirBody") + '</tbody></table>' +
-                      '<h3>Rincian per Produk (Laba = Omzet - Modal)</h3>' +
-                      '<table><thead><tr><th>Produk</th><th>Qty</th><th>Omzet</th><th>Modal/pcs</th><th>Modal</th><th>Laba</th></tr></thead>' +
+                      '<h3>Rincian per Produk (Laba = Omzet - Modal - Potongan Shopee)</h3>' +
+                      '<table><thead><tr><th>Produk</th><th>Qty</th><th>Omzet</th><th>Modal/pcs</th><th>Modal</th><th>Potongan Shopee</th><th>Laba</th></tr></thead>' +
                       '<tbody>' + rekapProdukRowsHtml() + '</tbody></table>' +
                       '<h3>Detail Transaksi</h3>' +
                       '<table class="rp-detail"><thead><tr><th>Order ID</th><th>Channel</th><th>Tanggal &amp; Jam</th><th>Total</th><th>Status</th></tr></thead>' +
@@ -10432,18 +10454,35 @@
 
             const labelsAktif = new Set(rows.map(r => r.label));
             const produkAgg = {};
+            const shopeeIds = [];
             periodOrders.forEach(function (o) {
                 const label = channelKeyOf(o);
                 if (!label || !labelsAktif.has(label)) return;
-                (produkByOrder[o.orderId] || []).forEach(function (i) {
+                const items = produkByOrder[o.orderId] || [];
+                const subOf = function (i) { return i.subtotal != null ? Number(i.subtotal) || 0 : (Number(i.qty) || 0) * (Number(i.price) || 0); };
+                // Potongan Shopee pesanan dibagi ke barang prorata nilai barang.
+                let potOrder = 0;
+                if (o.channel === "Shopee") {
+                    shopeeIds.push(o.orderId);
+                    potOrder = Number(rekapPotonganShopee[o.orderId]) || 0;
+                }
+                const nilaiOrder = items.reduce(function (s, i) { return s + subOf(i); }, 0);
+                items.forEach(function (i) {
                     const key = String(i.product_id || i.product_name || "-");
                     const q = Number(i.qty) || 0;
-                    const sub = i.subtotal != null ? Number(i.subtotal) || 0 : q * (Number(i.price) || 0);
+                    const sub = subOf(i);
                     const m = modalById[String(i.product_id)] || 0;
-                    const a = produkAgg[key] || (produkAgg[key] = { nama: i.product_name || ("#" + key), qty: 0, omzet: 0, modalPcs: m, modal: 0 });
+                    const a = produkAgg[key] || (produkAgg[key] = { nama: i.product_name || ("#" + key), qty: 0, omzet: 0, modalPcs: m, modal: 0, potongan: 0 });
                     a.qty += q; a.omzet += sub; a.modal += q * m;
+                    if (potOrder) a.potongan += nilaiOrder > 0 ? potOrder * sub / nilaiOrder : potOrder / items.length;
                 });
             });
+            rekapPotonganInfo = { pesanan: shopeeIds.length, ada: shopeeIds.filter(function (id) { return id in rekapPotonganShopee; }).length };
+            if (showDetail && shopeeIds.length) { rekapPotonganKedaluwarsa(); loadRekapPotonganShopee(shopeeIds); }
+            const potNote = document.getElementById("rekapPotonganNote");
+            if (potNote) potNote.textContent = rekapPotonganInfo.pesanan
+                ? "Potongan Shopee (biaya platform, layanan, pajak, dll) dibagi ke barang sesuai nilai barang. Data " + rekapPotonganInfo.ada + " dari " + rekapPotonganInfo.pesanan + " pesanan Shopee" + (rekapPotonganInfo.ada < rekapPotonganInfo.pesanan ? " (sisanya menyusul, diperbarui tiap jam)." : ".")
+                : "";
             rekapProdukRows = Object.values(produkAgg).sort((a, b) => b.omzet - a.omzet);
 
             const totalOmzet = rows.reduce((s, r) => s + r.omzet, 0);

@@ -435,6 +435,29 @@ async function handleShopeePotongan(req, res, orderId) {
   }
 }
 
+// Potongan Shopee banyak pesanan sekaligus untuk kolom POTONGAN SHOPEE di Rincian per Produk (Dika 3 Des 19.45).
+// Dari tabel shopee_escrow (diperbarui tiap jam); pesanan yang belum ada datanya tidak dikembalikan.
+async function handleShopeePotonganRingkas(req, res) {
+  const { error, data } = await readJsonBody(req, 256 * 1024);
+  const ids = data && Array.isArray(data.order_ids) ? data.order_ids.filter((x) => typeof x === "string").slice(0, 5000) : null;
+  if (error || !ids) return sendJson(res, 400, { error: "invalid_request" });
+  try {
+    const { rows } = await pool.query(
+      `SELECT m.internal_order_id, e.final_escrow, e.raw->'order_income' AS inc
+         FROM marketplace_orders m JOIN shopee_escrow e ON e.order_sn = m.mp_order_id
+        WHERE m.platform = 'shopee' AND m.internal_order_id = ANY($1::text[])`, [ids]);
+    const out = {};
+    for (const r of rows) {
+      const d = rincianPotongan(r.inc, { final: !!r.final_escrow });
+      if (d) out[r.internal_order_id] = d.total_potongan;
+    }
+    return sendJson(res, 200, { data: out });
+  } catch (err) {
+    console.error("shopee potongan ringkas failed:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  }
+}
+
 // Daftar Pelanggan (menu Penjualan): diringkas dari orders (Batal dibuang).
 // Order Shopee memakai nama penerima di label (raw_payload.recipient_address.name).
 async function handleCustomersList(req, res) {
@@ -3193,6 +3216,12 @@ const server = http.createServer(async (req, res) => {
     if (!user) return;
     if (!checkMenuAccess(user, "penjualan") && !checkMenuAccess(user, "pos")) return sendJson(res, 403, { error: "forbidden" });
     return handlePosKoreksi(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/koreksi".length)));
+  }
+  if (req.method === "POST" && pathname === "/api/shopee-potongan/ringkas") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "penjualan") && !checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
+    return handleShopeePotonganRingkas(req, res);
   }
   if (req.method === "GET" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-potongan")) {
     const user = await requireAuth(req, res);
