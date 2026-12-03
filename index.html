@@ -2599,11 +2599,14 @@
                 <div class="stat-item active"><div><div class="stat-number" id="rekapOmzet">-</div><div class="stat-label">Total Omzet</div></div><div class="stat-icon-wrapper"><i class="fas fa-coins"></i></div></div>
                 <div class="stat-item"><div><div class="stat-number" id="rekapTransaksi">-</div><div class="stat-label">Total Transaksi</div></div><div class="stat-icon-wrapper"><i class="fas fa-receipt"></i></div></div>
                 <div class="stat-item" id="rekapItemCard"><div><div class="stat-number" id="rekapItem">-</div><div class="stat-label">Item Terjual</div></div><div class="stat-icon-wrapper"><i class="fas fa-box"></i></div></div>
+                <div class="stat-item" id="rekapModalCard"><div><div class="stat-number" id="rekapModal">-</div><div class="stat-label">Total Modal (HPP)</div></div><div class="stat-icon-wrapper"><i class="fas fa-tags"></i></div></div>
+                <div class="stat-item" id="rekapLabaCard"><div><div class="stat-number" id="rekapLaba">-</div><div class="stat-label">Laba Kotor</div></div><div class="stat-icon-wrapper"><i class="fas fa-chart-line"></i></div></div>
             </div>
+            <div id="rekapModalNote" style="display:none;font-size:0.72rem;color:var(--text-muted);margin:-6px 0 6px;"></div>
             <div id="rekapSyncInfo" style="font-size:0.72rem;color:var(--text-muted);margin:-6px 0 4px;">Sinkron terakhir: -</div>
             <div id="rekapRangeInfo" style="font-size:0.72rem;color:var(--text-muted);margin:0 0 12px;">Transaksi pertama: - &middot; Terakhir: -</div>
             <div style="margin:-6px 0 12px;"><button class="aksi-btn" onclick="openPosKoreksiRiwayat('')" title="Daftar koreksi transaksi POS: siapa, kapan, alasan"><i class="fas fa-clock-rotate-left"></i> Riwayat Koreksi POS</button></div>
-            <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
+            <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th><th id="rekapThModal">MODAL</th><th id="rekapThLaba">LABA</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
             <!-- ===== PENGELUARAN KAS TUNAI (Laci Kasir) — mode Harian ===== -->
             <div id="rekapKasSection" style="margin-top:20px;display:none;">
                 <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-cash-register" style="color:var(--primary);margin-right:6px;"></i>Kas Tunai (Laci Kasir) untuk Tutup Buku</div>
@@ -10087,11 +10090,13 @@
                 '<div class="rp-summary">' +
                     '<div>Total Omzet: <span>' + txt("rekapOmzet") + '</span></div>' +
                     '<div>Total Transaksi: <span>' + txt("rekapTransaksi") + '</span></div>' +
-                    (showDetail ? '<div>Item Terjual: <span>' + txt("rekapItem") + '</span></div>' : '') +
+                    (showDetail ? '<div>Item Terjual: <span>' + txt("rekapItem") + '</span></div>' +
+                        '<div>Total Modal: <span>' + txt("rekapModal") + '</span></div>' +
+                        '<div>Laba Kotor: <span>' + txt("rekapLaba") + '</span></div>' : '') +
                 '</div>' +
                 '<h3>Ringkasan Channel</h3>' +
                 '<table><thead><tr><th>Channel</th><th>Omzet</th><th>Transaksi</th>' +
-                    (showDetail ? '<th>Item</th>' : '') + '</tr></thead>' +
+                    (showDetail ? '<th>Item</th><th>Modal</th><th>Laba</th>' : '') + '</tr></thead>' +
                 '<tbody>' + rowsHtml("rekapTableBody") + '</tbody></table>' +
                 (showDetail
                     ? '<h3>Breakdown Pembayaran POS</h3>' +
@@ -10310,6 +10315,10 @@
             if (itemCard) itemCard.style.display = showDetail ? "" : "none";
             const thItem = document.getElementById("rekapThItem");
             if (thItem) thItem.style.display = showDetail ? "" : "none";
+            ["rekapModalCard", "rekapLabaCard", "rekapThModal", "rekapThLaba"].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.style.display = showDetail ? "" : "none";
+            });
             const detailSection = document.getElementById("rekapDetailSection");
             if (detailSection) detailSection.style.display = showDetail ? "" : "none";
             const detailPager = document.getElementById("rekapDetailPager");
@@ -10338,8 +10347,19 @@
             // Item Terjual = SUM qty dari order_items (bukan jumlah order).
             const orderIds = new Set(periodOrders.map(o => o.orderId));
             const itemQtyByOrder = {};
+            // Modal (HPP) per order = SUM qty x products.modal (modal produk SAAT INI;
+            // order_items tidak menyimpan modal saat transaksi). Laba kotor = omzet - modal.
+            const modalById = {};
+            (products || []).forEach(p => { modalById[String(p.id)] = Number(p.modal) || 0; });
+            const modalByOrder = {};
+            const tanpaModal = {};
             orderItemsData.forEach(i => {
-                if (orderIds.has(i.orderid)) itemQtyByOrder[i.orderid] = (itemQtyByOrder[i.orderid] || 0) + (Number(i.qty) || 0);
+                if (!orderIds.has(i.orderid)) return;
+                const q = Number(i.qty) || 0;
+                itemQtyByOrder[i.orderid] = (itemQtyByOrder[i.orderid] || 0) + q;
+                const m = modalById[String(i.product_id)] || 0;
+                if (m > 0) modalByOrder[i.orderid] = (modalByOrder[i.orderid] || 0) + q * m;
+                else tanpaModal[i.product_name || i.product_id] = true;
             });
 
             const groupOrder = ["POS", "Shopee 1 — Juwita Fresh and Frozen", "Shopee 2 — Juwita Frozen Food"];
@@ -10347,10 +10367,11 @@
             periodOrders.forEach(function (o) {
                 const label = channelKeyOf(o);
                 if (!label) return;
-                const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0 });
+                const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0, modal: 0 });
                 r.omzet += Number(o.total) || 0;
                 r.transaksi += 1;
                 r.item += itemQtyByOrder[o.orderId] || 0;
+                r.modal += Math.round(modalByOrder[o.orderId] || 0);
             });
 
             // Breakdown per channel (POS / Shopee 1 / Shopee 2) selalu ditampilkan,
@@ -10362,18 +10383,29 @@
                 if (chv === "s2") return label.indexOf("Shopee 2") === 0;
                 return true;
             }).map(function (label) {
-                const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0 };
-                return { label: label, omzet: r.omzet, transaksi: r.transaksi, item: r.item };
+                const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0, modal: 0 };
+                return { label: label, omzet: r.omzet, transaksi: r.transaksi, item: r.item, modal: r.modal };
             });
 
             const totalOmzet = rows.reduce((s, r) => s + r.omzet, 0);
             const totalTransaksi = rows.reduce((s, r) => s + r.transaksi, 0);
             const totalItem = rows.reduce((s, r) => s + r.item, 0);
+            const totalModal = rows.reduce((s, r) => s + r.modal, 0);
 
             const fmt = n => Number(n || 0).toLocaleString('id-ID');
             document.getElementById("rekapOmzet").innerText = fmt(totalOmzet);
             document.getElementById("rekapTransaksi").innerText = totalTransaksi;
             document.getElementById("rekapItem").innerText = fmt(totalItem);
+            document.getElementById("rekapModal").innerText = fmt(totalModal);
+            document.getElementById("rekapLaba").innerText = fmt(totalOmzet - totalModal);
+            const modalNote = document.getElementById("rekapModalNote");
+            if (modalNote) {
+                const kosong = Object.keys(tanpaModal);
+                modalNote.style.display = showDetail ? "" : "none";
+                modalNote.textContent = "Modal = harga modal produk saat ini x qty. Laba kotor = omzet - modal." +
+                    (kosong.length ? " " + kosong.length + " barang belum ada harga modal (dihitung 0, laba jadi lebih besar): " +
+                        kosong.slice(0, 5).join(", ") + (kosong.length > 5 ? ", ..." : "") : "");
+            }
 
             const syncEl = document.getElementById("rekapSyncInfo");
             if (syncEl) {
@@ -10396,8 +10428,9 @@
 
             const tbody = document.getElementById("rekapTableBody");
             if (tbody) {
-                const colspan = showDetail ? 4 : 3;
+                const colspan = showDetail ? 6 : 3;
                 const itemTd = function (n) { return showDetail ? '<td>' + fmt(n) + '</td>' : ''; };
+                const labaTd = function (r) { return showDetail ? '<td>' + fmt(r.modal) + '</td><td>' + fmt(r.omzet - r.modal) + '</td>' : ''; };
                 if (!periodOrders.length) {
                     tbody.innerHTML = '<tr><td colspan="' + colspan + '" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada transaksi pada periode ini</td></tr>';
                 } else {
@@ -10406,11 +10439,13 @@
                         <td>${fmt(r.omzet)}</td>
                         <td>${r.transaksi}</td>
                         ${itemTd(r.item)}
+                        ${labaTd(r)}
                     </tr>`).join('') + `<tr style="font-weight:800;background:var(--bg-primary);">
                         <td>TOTAL</td>
                         <td>${fmt(totalOmzet)}</td>
                         <td>${totalTransaksi}</td>
                         ${itemTd(totalItem)}
+                        ${labaTd({ omzet: totalOmzet, modal: totalModal })}
                     </tr>`;
                 }
             }
