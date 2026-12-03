@@ -11559,16 +11559,18 @@
             const content = document.getElementById("receiptContent").innerHTML;
             const html = `<!DOCTYPE html><html><head><title>Struk Pembayaran</title>
                         <style>
-                        body{font-family:'Courier New',Courier,monospace;margin:0;padding:10px;background:#fff;}
-                        .receipt-print{max-width:280px;margin:0 auto;font-size:11.5px;line-height:1.4;color:#000;}
+                        /* Struk thermal: huruf tebal & hitam pekat agar jelas dibaca pelanggan (Dika 4 Des). */
+                        body{font-family:Consolas,'Lucida Console','Courier New',monospace;margin:0;padding:10px;background:#fff;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+                        .receipt-print{max-width:280px;margin:0 auto;font-size:12.5px;line-height:1.35;color:#000;font-weight:700;}
+                        .receipt-print *{color:#000 !important;}
                         .receipt-print .rc{text-align:center;}
-                        .receipt-print .rc-bold{font-weight:700;}
-                        .receipt-print .addr{font-size:10.5px;}
-                        .receipt-print .sep{border-top:1px dashed #999;margin:4px 0;}
+                        .receipt-print .rc-bold{font-weight:800;font-size:13.5px;}
+                        .receipt-print .addr{font-size:11.5px;}
+                        .receipt-print .sep{border-top:1.5px dashed #000;margin:4px 0;}
                         .receipt-print .info{display:flex;justify-content:space-between;gap:10px;text-align:left;}
                         .receipt-print .info .k{white-space:nowrap;flex-shrink:0;}
                         .receipt-print .info .v{text-align:right;white-space:nowrap;}
-                        .receipt-print .info.total{font-weight:800;}
+                        .receipt-print .info.total{font-weight:800;font-size:13.5px;}
                         .receipt-print .item-name{text-align:left;word-break:break-word;}
                         .receipt-print .item-math{display:flex;justify-content:space-between;gap:10px;text-align:left;}
                         .receipt-print .item-math .m{white-space:nowrap;}
