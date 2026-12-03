@@ -1611,10 +1611,10 @@ async function handleOrdersPatch(req, res, orderId) {
   }
 }
 
-// --- Koreksi transaksi POS (kurangi qty / hapus baris) — arahan Abi 2 Des ---
+// --- Koreksi transaksi POS (ubah qty / hapus / tambah-ganti barang) — arahan Abi 2 Des, Dika 3 Des ---
 // Satu transaksi DB: order_items + orders (subtotal/total/kembalian; bayar
-// tetap) + stok kembali (stock_mutations IN) + baris akuntansi koreksi
-// (OUT, ref_type 'pos_koreksi'; POS_SALE asli tidak ditimpa) + activity_log
+// naik bila total > bayar) + stok IN/OUT + baris akuntansi koreksi
+// (OUT/IN, ref_type 'pos_koreksi'; POS_SALE asli tidak ditimpa) + activity_log
 // 'POS_KOREKSI' berisi sebelum/sesudah. Stok Shopee dikirim setelah COMMIT.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1656,7 +1656,23 @@ async function handlePosKoreksi(req, res, orderId) {
       "SELECT id, product_id, product_name, qty, price, subtotal FROM order_items WHERE orderid = $1 ORDER BY id FOR UPDATE",
       [orderId]
     );
-    const plan = planKoreksi(order, itemRows, parsed.items);
+    const tambah = [];
+    if (parsed.tambah) {
+      const { rows: prods } = await client.query(
+        "SELECT id, name, price FROM products WHERE id = ANY($1::bigint[])",
+        [parsed.tambah.map((t) => t.product_id)]
+      );
+      const byPid = new Map(prods.map((p) => [String(p.id), p]));
+      for (const t of parsed.tambah) {
+        const p = byPid.get(t.product_id);
+        if (!p) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: "product_not_found", message: "Barang tambahan tidak ditemukan" });
+        }
+        tambah.push({ product_id: p.id, name: p.name, price: p.price, qty: t.qty });
+      }
+    }
+    const plan = planKoreksi(order, itemRows, parsed.items, tambah);
     if (plan.error) {
       await client.query("ROLLBACK");
       return sendJson(res, 400, plan);
@@ -1664,37 +1680,49 @@ async function handlePosKoreksi(req, res, orderId) {
 
     const source = `Koreksi POS: ${orderId} oleh ${pelaku} - ${parsed.alasan}`.slice(0, 500);
     const touched = [];
+    // delta > 0 = stok kembali (IN), < 0 = stok keluar (OUT, tanpa clamp seperti POS).
+    const gerakStok = async (productId, fallbackName, delta) => {
+      if (productId == null || !delta) return;
+      const { rows: pr } = await client.query(
+        `SELECT id, name, stock::text AS stock, (stock + $2::numeric)::text AS stock_after
+           FROM products WHERE id = $1 FOR UPDATE`,
+        [productId, String(delta)]
+      );
+      if (!pr.length || pr[0].stock == null) return;
+      await client.query("UPDATE products SET stock = $1::numeric WHERE id = $2", [pr[0].stock_after, pr[0].id]);
+      await client.query(
+        `INSERT INTO stock_mutations (product_id, product_name, type, quantity, qty_before, qty_after, source, sync_status, created_at)
+         VALUES ($1,$2,$3,$4::numeric,$5::numeric,$6::numeric,$7,'synced',now())`,
+        [pr[0].id, pr[0].name || fallbackName, delta > 0 ? "IN" : "OUT", String(Math.abs(delta)),
+          pr[0].stock, pr[0].stock_after, source]
+      );
+      touched.push(pr[0].id);
+    };
     for (const l of plan.lines) {
       if (l.qty_baru > 0) {
         await client.query("UPDATE order_items SET qty = $1, subtotal = $2 WHERE id = $3", [l.qty_baru, l.subtotal_baru, l.id]);
       } else {
         await client.query("DELETE FROM order_items WHERE id = $1", [l.id]);
       }
-      if (l.product_id == null || !(l.kembali > 0)) continue;
-      const { rows: pr } = await client.query(
-        `SELECT id, name, stock::text AS stock, (stock + $2::numeric)::text AS stock_after
-           FROM products WHERE id = $1 FOR UPDATE`,
-        [l.product_id, String(l.kembali)]
-      );
-      if (!pr.length || pr[0].stock == null) continue;
-      await client.query("UPDATE products SET stock = $1::numeric WHERE id = $2", [pr[0].stock_after, pr[0].id]);
+      await gerakStok(l.product_id, l.product_name, l.kembali);
+    }
+    for (const b of plan.baru) {
       await client.query(
-        `INSERT INTO stock_mutations (product_id, product_name, type, quantity, qty_before, qty_after, source, sync_status, created_at)
-         VALUES ($1,$2,'IN',$3::numeric,$4::numeric,$5::numeric,$6,'synced',now())`,
-        [pr[0].id, pr[0].name || l.product_name, String(l.kembali), pr[0].stock, pr[0].stock_after, source]
+        "INSERT INTO order_items (orderid, product_id, product_name, qty, price, subtotal) VALUES ($1,$2,$3,$4,$5,$6)",
+        [orderId, b.product_id, b.product_name, b.qty, b.price, b.subtotal]
       );
-      touched.push(pr[0].id);
+      await gerakStok(b.product_id, b.product_name, b.kembali);
     }
     await client.query(
-      "UPDATE orders SET subtotal = $1, total = $2, kembalian = $3 WHERE orderid = $4",
-      [plan.subtotal_baru, plan.total_baru, plan.kembalian_baru, orderId]
+      "UPDATE orders SET subtotal = $1, total = $2, kembalian = $3, bayar = $4 WHERE orderid = $5",
+      [plan.subtotal_baru, plan.total_baru, plan.kembalian_baru, plan.bayar_baru, orderId]
     );
 
     // Akuntansi: hanya bila order sudah tercatat (POS_SALE). Belum tercatat →
     // sinkron berikutnya memakai orders.total yang sudah benar.
     const refund = refundInfo(order.payment_method, plan.selisih);
     let akuntansi = null;
-    if (plan.selisih > 0 && refund.account) {
+    if (plan.selisih !== 0 && refund.account) {
       const { rows: sale } = await client.query(
         "SELECT 1 FROM accounting_transactions WHERE ref_type = 'pos_order' AND ref_id = $1 LIMIT 1",
         [orderId]
@@ -1702,19 +1730,19 @@ async function handlePosKoreksi(req, res, orderId) {
       const { rows: acc } = await client.query("SELECT id FROM accounting_accounts WHERE code = $1", [refund.account]);
       if (sale.length && acc.length) {
         const { rows: ins } = await client.query(
-          `INSERT INTO accounting_transactions (trx_date, type, keterangan, amount, akun_dari, ref_type, ref_id, created_by)
-           VALUES (now(), 'OUT', $1, $2, $3, 'pos_koreksi', $4, $5) RETURNING id`,
-          [`Koreksi POS ${orderId} oleh ${pelaku}: ${parsed.alasan}`.slice(0, 500), plan.selisih, acc[0].id, orderId,
+          `INSERT INTO accounting_transactions (trx_date, type, keterangan, amount, ${plan.selisih > 0 ? "akun_dari" : "akun_ke"}, ref_type, ref_id, created_by)
+           VALUES (now(), '${plan.selisih > 0 ? "OUT" : "IN"}', $1, $2, $3, 'pos_koreksi', $4, $5) RETURNING id`,
+          [`Koreksi POS ${orderId} oleh ${pelaku}: ${parsed.alasan}`.slice(0, 500), Math.abs(plan.selisih), acc[0].id, orderId,
             UUID_RE.test(String(user.id || "")) ? user.id : null]
         );
-        akuntansi = { id: ins[0].id, akun: refund.account, amount: plan.selisih };
+        akuntansi = { id: ins[0].id, akun: refund.account, amount: plan.selisih, arah: plan.selisih > 0 ? "OUT" : "IN" };
       }
     }
 
     const metadata = {
       sebelum: plan.sebelum, sesudah: plan.sesudah,
       total_lama: plan.total_lama, total_baru: plan.total_baru, selisih: plan.selisih,
-      kembalian_lama: plan.kembalian_lama, kembalian_baru: plan.kembalian_baru,
+      kembalian_lama: plan.kembalian_lama, kembalian_baru: plan.kembalian_baru, bayar_lama: Number(order.bayar) || 0, bayar_baru: plan.bayar_baru,
       metode_bayar: order.payment_method, kasir: order.kasir, alasan: parsed.alasan,
       pelaku, pelaku_id: user.id || null, pengembalian: refund.pesan, akuntansi,
     };
