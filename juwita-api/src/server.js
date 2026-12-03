@@ -2094,6 +2094,205 @@ async function handleGudangReceive(req, res, purchaseId) {
   }
 }
 
+// --- Revisi PO (Pembelian): ubah kepala + item PO yang sudah tersimpan ---
+// Permintaan Dika 3 Des: PO yang keliru bisa diralat. Selisih qty diterima
+// langsung dikoreksi ke stok (mutasi IN/OUT "Revisi PO ...") dalam satu transaksi,
+// lalu stok produk terdampak dikirim ke Shopee.
+const PO_PAY_STATUS = ["Belum", "Sebagian", "Lunas"];
+
+function parsePoRevision(data) {
+  if (!data || typeof data !== "object" || !Array.isArray(data.items)) return null;
+  const head = {};
+  if (data.po_number != null) {
+    const s = String(data.po_number).trim();
+    if (!s || s.length > 60) return null;
+    head.po_number = s;
+  }
+  if (data.supplier_id != null) {
+    if (!/^[1-9]\d*$/.test(String(data.supplier_id))) return null;
+    head.supplier_id = Number(data.supplier_id);
+  }
+  if (data.purchase_date != null) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data.purchase_date))) return null;
+    head.purchase_date = String(data.purchase_date);
+  }
+  if (data.payment_status != null) {
+    if (!PO_PAY_STATUS.includes(data.payment_status)) return null;
+    head.payment_status = data.payment_status;
+  }
+  const items = [];
+  const seenIds = new Set();
+  for (const it of data.items) {
+    if (!it || typeof it !== "object") return null;
+    const id = it.purchase_item_id == null || it.purchase_item_id === "" ? null : String(it.purchase_item_id);
+    if (id !== null && (!/^[1-9]\d*$/.test(id) || seenIds.has(id))) return null;
+    if (id !== null) seenIds.add(id);
+    const productId = String(it.product_id || "");
+    const qty = Number(it.qty);
+    const harga = Number(it.harga_beli);
+    const qtyReceived = it.qty_received == null ? null : Number(it.qty_received);
+    if (!/^[1-9]\d*$/.test(productId)) return null;
+    if (!Number.isInteger(qty) || qty <= 0) return null;
+    if (!Number.isInteger(harga) || harga < 0) return null;
+    if (qtyReceived !== null && (!Number.isInteger(qtyReceived) || qtyReceived < 0 || qtyReceived > qty)) return null;
+    items.push({ id, product_id: Number(productId), qty, harga_beli: harga, qty_received: qtyReceived });
+  }
+  if (!items.length) return null;
+  return { head, items };
+}
+
+async function handlePurchaseRevise(req, res, purchaseId, user) {
+  if (!/^[1-9]\d*$/.test(String(purchaseId || ""))) {
+    return sendJson(res, 400, { error: "invalid_purchase_id" });
+  }
+  const { error, data } = await readJsonBody(req, 256 * 1024);
+  const rev = error ? null : parsePoRevision(data);
+  if (!rev) return sendJson(res, 400, { error: "invalid_request" });
+
+  let client = null;
+  try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+    const purchaseRes = await client.query(
+      `SELECT id, po_number, receiving_status FROM purchases WHERE id = $1 FOR UPDATE`,
+      [purchaseId]
+    );
+    if (!purchaseRes.rows.length) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 404, { error: "purchase_not_found" });
+    }
+    const purchase = purchaseRes.rows[0];
+    const itemsRes = await client.query(
+      `SELECT id, product_id, product_name, qty, qty_received, harga_beli
+         FROM purchase_items WHERE purchase_id = $1 ORDER BY id FOR UPDATE`,
+      [purchaseId]
+    );
+    const oldById = new Map(itemsRes.rows.map((row) => [String(row.id), row]));
+    for (const it of rev.items) {
+      if (it.id === null) continue;
+      const old = oldById.get(it.id);
+      if (!old) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "purchase_item_mismatch", purchase_item_id: it.id });
+      }
+      // Ganti produk pada baris yang sudah ada tidak boleh: hapus baris & tambah baru.
+      if (Number(old.product_id) !== it.product_id) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "product_change_not_allowed", purchase_item_id: it.id });
+      }
+    }
+
+    const poLabel = rev.head.po_number || purchase.po_number || String(purchaseId);
+    const source = "Revisi PO " + poLabel + (user && user.name ? " oleh " + String(user.name) : "");
+    const changes = [];
+    // Koreksi stok satu produk sebesar delta (+ masuk, - keluar).
+    async function adjustStock(productId, fallbackName, delta) {
+      if (!delta) return;
+      const productRes = await client.query(
+        `SELECT id, name, stock FROM products WHERE id = $1 FOR UPDATE`,
+        [productId]
+      );
+      if (!productRes.rows.length) {
+        const e = new Error("product_not_found");
+        e.code = "PRODUCT_NOT_FOUND";
+        e.productId = productId;
+        throw e;
+      }
+      const product = productRes.rows[0];
+      const qtyBefore = Number(product.stock) || 0;
+      const qtyAfter = qtyBefore + delta;
+      await client.query(`UPDATE products SET stock = $1 WHERE id = $2`, [qtyAfter, product.id]);
+      await client.query(
+        `INSERT INTO stock_mutations (
+           product_id, product_name, type, quantity,
+           qty_before, qty_after, source, sync_status, created_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,'synced',now())`,
+        [product.id, product.name || fallbackName || null, delta > 0 ? "IN" : "OUT",
+          Math.abs(delta), qtyBefore, qtyAfter, source]
+      );
+      changes.push({ product_id: product.id, delta, qty_before: qtyBefore, qty_after: qtyAfter });
+    }
+
+    // 1) Baris lama yang dihapus: stok yang sudah diterima ditarik kembali.
+    const keptIds = new Set(rev.items.filter((it) => it.id !== null).map((it) => it.id));
+    for (const old of itemsRes.rows) {
+      if (keptIds.has(String(old.id))) continue;
+      await adjustStock(old.product_id, old.product_name, -(Number(old.qty_received) || 0));
+      await client.query(`DELETE FROM purchase_items WHERE id = $1`, [old.id]);
+    }
+    // 2) Baris diubah / baru.
+    const finalItems = [];
+    for (const it of rev.items) {
+      const old = it.id === null ? null : oldById.get(it.id);
+      const oldReceived = old ? Number(old.qty_received) || 0 : 0;
+      const newReceived = it.qty_received === null ? Math.min(oldReceived, it.qty) : it.qty_received;
+      const subtotal = it.qty * it.harga_beli;
+      if (old) {
+        await client.query(
+          `UPDATE purchase_items SET qty = $1, qty_received = $2, harga_beli = $3, subtotal = $4 WHERE id = $5`,
+          [it.qty, newReceived, it.harga_beli, subtotal, old.id]
+        );
+        await adjustStock(old.product_id, old.product_name, newReceived - oldReceived);
+      } else {
+        const nameRes = await client.query(`SELECT name FROM products WHERE id = $1`, [it.product_id]);
+        if (!nameRes.rows.length) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 404, { error: "product_not_found", product_id: it.product_id });
+        }
+        await client.query(
+          `INSERT INTO purchase_items (purchase_id, product_id, product_name, qty, qty_received, harga_beli, subtotal)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [purchaseId, it.product_id, nameRes.rows[0].name, it.qty, newReceived, it.harga_beli, subtotal]
+        );
+        await adjustStock(it.product_id, nameRes.rows[0].name, newReceived);
+      }
+      // Harga beli diralat pada barang yang sudah diterima -> modal ikut diralat,
+      // asal tidak ada PO lebih baru yang sudah diterima untuk produk ini.
+      const priceChanged = !old || Number(old.harga_beli) !== it.harga_beli;
+      if (priceChanged && it.harga_beli > 0 && newReceived > 0) {
+        await client.query(
+          `UPDATE products SET modal = $1 WHERE id = $2 AND NOT EXISTS (
+             SELECT 1 FROM purchase_items pi WHERE pi.product_id = $2
+                AND pi.purchase_id > $3 AND pi.qty_received > 0)`,
+          [it.harga_beli, it.product_id, purchaseId]
+        );
+      }
+      finalItems.push({ qty: it.qty, qty_received: newReceived });
+    }
+
+    const allReceived = finalItems.every((i) => i.qty_received >= i.qty);
+    const someReceived = finalItems.some((i) => i.qty_received > 0);
+    const receivingStatus = allReceived ? "Diterima" : someReceived ? "Sebagian" : "Belum";
+    const sets = ["receiving_status = $1"];
+    const params = [receivingStatus];
+    for (const key of ["po_number", "supplier_id", "purchase_date", "payment_status"]) {
+      if (rev.head[key] === undefined) continue;
+      params.push(rev.head[key]);
+      sets.push(`${key} = $${params.length}`);
+    }
+    params.push(purchaseId);
+    await client.query(`UPDATE purchases SET ${sets.join(", ")} WHERE id = $${params.length}`, params);
+    await client.query("COMMIT");
+    const pushIds = [...new Set(changes.map((c) => c.product_id))];
+    if (pushIds.length) scheduleStockPush(pushIds);
+    return sendJson(res, 200, {
+      data: { ok: true, purchase_id: Number(purchaseId), receiving_status: receivingStatus, stock_changes: changes },
+    });
+  } catch (err) {
+    if (client) {
+      try { await client.query("ROLLBACK"); } catch {}
+    }
+    if (err && err.code === "PRODUCT_NOT_FOUND") {
+      return sendJson(res, 404, { error: "product_not_found", product_id: err.productId });
+    }
+    if (err && err.code === "23505") return sendJson(res, 409, { error: "po_number_taken" });
+    console.error("purchase revise failed:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  } finally {
+    if (client) client.release();
+  }
+}
+
 // --- Mulai opname (Gudang): endpoint tervalidasi ---
 async function handleGudangOpnameStart(req, res) {
   const { error, data } = await readJsonBody(req, 16 * 1024);
@@ -2981,6 +3180,12 @@ const server = http.createServer(async (req, res) => {
     if (!checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
     const purchaseId = pathname.slice("/api/gudang/purchases/".length, -"/receive".length);
     return handleGudangReceive(req, res, decodeURIComponent(purchaseId));
+  }
+  if (req.method === "PUT" && /^\/api\/pembelian\/purchases\/[^/]+$/.test(pathname)) {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "pembelian")) return sendJson(res, 403, { error: "forbidden" });
+    return handlePurchaseRevise(req, res, decodeURIComponent(pathname.slice("/api/pembelian/purchases/".length)), user);
   }
   if (req.method === "POST" && pathname === "/api/gudang/opname") {
     const user = await requireAuth(req, res);

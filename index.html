@@ -13921,7 +13921,7 @@
                 tbody.innerHTML = page.map(p => {
                     const dateStr = beliDateOnly(p.purchase_date);
                     return `<tr>
-                        <td><strong>${escHtml(p.po_number)}</strong></td>
+                        <td><a href="javascript:void(0)" onclick="openBeliDetail(${p.id})" title="Lihat / revisi PO"><strong>${escHtml(p.po_number)}</strong></a></td>
                         <td>${escHtml(beliSupplierName(p.supplier_id))}</td>
                         <td>${dateStr || '-'}</td>
                         <td><strong>${beliTotalOf(p).toLocaleString('id-ID')}</strong></td>
@@ -13946,6 +13946,8 @@
         // gambar produk; klik atau Enter untuk memilih. Dulu <select> berisi semua produk.
         let beliDraftItems = [];
         let beliSaving = false;
+        // Mode revisi: id PO yang sedang diedit (null = buat PO baru).
+        let beliEditId = null;
         let beliSearchTimer = null;
         const BELI_SEARCH_MAX = 12;
 
@@ -14005,8 +14007,19 @@
             return products.find(p => Number(p.id) === Number(id)) || null;
         }
 
+        function beliSetFormMode(editPo) {
+            beliEditId = editPo ? editPo.id : null;
+            const t = document.getElementById("beliFormTitle");
+            if (t) t.textContent = editPo ? ("Revisi PO " + editPo.po_number) : "Buat Purchase Order";
+            const note = document.getElementById("beliFormEditNote");
+            if (note) note.style.display = editPo ? "block" : "none";
+            const btn = document.getElementById("beliSaveBtn");
+            if (btn) btn.innerHTML = editPo ? '<i class="fas fa-save"></i> Simpan Revisi' : '<i class="fas fa-save"></i> Simpan PO';
+        }
+
         function openBeliForm() {
             if (suppliersData.length === 0) { loadPembelian(); }
+            beliSetFormMode(null);
             const supSel = document.getElementById("beliFormSupplier");
             if (supSel) supSel.innerHTML = suppliersData.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
             const dateEl = document.getElementById("beliFormDate");
@@ -14017,6 +14030,41 @@
             renderBeliItemRows();
             document.getElementById("beliFormModal").classList.add("active");
             setTimeout(function () { beliFocusSearch(0); }, 60);
+        }
+
+        // Revisi PO yang sudah tersimpan (permintaan Dika 3 Des): semua isian bisa diralat,
+        // termasuk jumlah DITERIMA. Selisih diterima dikoreksi ke stok oleh server.
+        function openBeliEdit(id) {
+            const p = purchasesData.find(x => Number(x.id) === Number(id));
+            if (!p) return;
+            closeBeliDetail();
+            const supSel = document.getElementById("beliFormSupplier");
+            if (supSel) {
+                supSel.innerHTML = suppliersData.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
+                supSel.value = String(p.supplier_id);
+            }
+            const dateEl = document.getElementById("beliFormDate");
+            if (dateEl) dateEl.value = beliDateOnly(p.purchase_date) || wibDate();
+            const poEl = document.getElementById("beliPoNumber");
+            if (poEl) { poEl.value = p.po_number || ""; poEl.placeholder = ""; }
+            const payEl = document.getElementById("beliFormPayStatus");
+            if (payEl) payEl.value = p.payment_status || "Belum";
+            beliDraftItems = purchaseItemsData.filter(i => Number(i.purchase_id) === Number(id)).map(i => ({
+                purchase_item_id: i.id, product_id: i.product_id, product_name: i.product_name,
+                qty: Number(i.qty) || 0, harga_beli: Number(i.harga_beli) || 0,
+                qty_received: Number(i.qty_received) || 0, qty_received_old: Number(i.qty_received) || 0
+            }));
+            beliDraftItems.push(beliEmptyItem());
+            beliSetFormMode(p);
+            renderBeliItemRows();
+            document.getElementById("beliFormModal").classList.add("active");
+        }
+
+        function beliItemRecvChange(idx, val) {
+            const it = beliDraftItems[idx];
+            if (!it) return;
+            it.qty_received = Math.max(0, parseInt(val) || 0);
+            it.recvFollow = false;
         }
 
         function beliAddItemRow() {
@@ -14130,6 +14178,14 @@
             beliDraftItems[idx].product_id = prod.id;
             beliDraftItems[idx].product_name = prod.name;
             beliDraftItems[idx].harga_beli = beliDefaultPrice(prod);
+            if (beliEditId) {
+                // Barang tambahan di PO yang sudah diterima: default ikut diterima penuh.
+                const po = purchasesData.find(x => Number(x.id) === Number(beliEditId));
+                const follow = !!po && po.receiving_status === "Diterima";
+                beliDraftItems[idx].recvFollow = follow;
+                beliDraftItems[idx].qty_received = follow ? (Number(beliDraftItems[idx].qty) || 0) : 0;
+                beliDraftItems[idx].qty_received_old = 0;
+            }
             // Selalu sisakan satu baris pencarian kosong untuk produk berikutnya.
             if (!beliDraftItems.some(it => !it.product_id)) beliDraftItems.push(beliEmptyItem());
             renderBeliItemRows();
@@ -14144,7 +14200,17 @@
             beliFocusSearch(idx);
         }
 
-        function beliItemQtyChange(idx, val) { if (beliDraftItems[idx]) { beliDraftItems[idx].qty = parseInt(val) || 0; beliUpdateTotals(); } }
+        function beliItemQtyChange(idx, val) {
+            const it = beliDraftItems[idx];
+            if (!it) return;
+            it.qty = parseInt(val) || 0;
+            if (beliEditId && it.recvFollow) {
+                it.qty_received = it.qty;
+                const r = document.getElementById("beliRecv_" + idx);
+                if (r) r.value = it.qty;
+            }
+            beliUpdateTotals();
+        }
         function beliItemPriceChange(idx, val) { if (beliDraftItems[idx]) { beliDraftItems[idx].harga_beli = parseInt(val) || 0; beliUpdateTotals(); } }
 
         // Enter di Qty -> ke Harga; Enter di Harga -> ke pencarian produk berikutnya.
@@ -14206,6 +14272,9 @@
                         oninput="beliItemQtyChange(${idx}, this.value)" onkeydown="beliQtyKey(${idx}, event)" />
                     <input type="number" id="beliPrice_${idx}" class="form-control" style="flex:0 0 116px;" placeholder="Harga beli" min="0" value="${it.harga_beli}" title="Harga beli per unit"
                         oninput="beliItemPriceChange(${idx}, this.value)" onkeydown="beliPriceKey(${idx}, event)" />
+                    ${beliEditId ? `<label style="flex:0 0 84px;font-size:0.62rem;color:var(--text-muted);margin:0;">Diterima
+                        <input type="number" id="beliRecv_${idx}" class="form-control" min="0" value="${Number(it.qty_received) || 0}" title="Jumlah yang sudah diterima (masuk stok)"
+                            oninput="beliItemRecvChange(${idx}, this.value)" /></label>` : ''}
                     <span style="font-size:0.72rem;color:var(--text-muted);min-width:88px;text-align:right;">Rp <b id="beliSub_${idx}">${sub.toLocaleString('id-ID')}</b></span>
                     <button class="aksi-btn" style="color:var(--danger);" title="Hapus item" onclick="beliRemoveItemRow(${idx})"><i class="fas fa-trash"></i></button>
                 </div>`;
@@ -14217,8 +14286,74 @@
             document.getElementById("beliFormModal").classList.remove("active");
         }
 
+        async function saveBeliRevisi() {
+            const id = beliEditId;
+            const p = purchasesData.find(x => Number(x.id) === Number(id));
+            if (!p) return;
+            const supplierId = parseInt(document.getElementById("beliFormSupplier")?.value);
+            const date = document.getElementById("beliFormDate")?.value || beliDateOnly(p.purchase_date);
+            const payStatus = document.getElementById("beliFormPayStatus")?.value || p.payment_status;
+            const poNumber = (document.getElementById("beliPoNumber")?.value || "").trim() || p.po_number;
+            if (!supplierId) { showToast("Pilih supplier"); return; }
+            const items = beliDraftItems.filter(it => it.product_id && it.qty > 0);
+            if (!items.length) { showToast("PO minimal 1 item. Untuk membatalkan PO pakai tombol Batalkan PO."); return; }
+            const over = items.find(it => (Number(it.qty_received) || 0) > it.qty);
+            if (over) { showToast("Diterima melebihi qty: " + over.product_name); return; }
+
+            // Ringkas koreksi stok supaya pengguna sadar sebelum menyimpan.
+            const keptIds = new Set(items.filter(it => it.purchase_item_id).map(it => Number(it.purchase_item_id)));
+            const lines = [];
+            for (const old of purchaseItemsData.filter(i => Number(i.purchase_id) === Number(id))) {
+                if (!keptIds.has(Number(old.id)) && Number(old.qty_received) > 0) lines.push("- " + old.product_name + ": -" + old.qty_received + " (item dihapus)");
+            }
+            for (const it of items) {
+                const d = (Number(it.qty_received) || 0) - (Number(it.qty_received_old) || 0);
+                if (d) lines.push("- " + it.product_name + ": " + (d > 0 ? "+" : "") + d);
+            }
+            const msg = "Simpan revisi PO " + poNumber + "?\n\n" + (lines.length
+                ? "Stok akan dikoreksi:\n" + lines.slice(0, 12).join("\n") + (lines.length > 12 ? "\n... (+" + (lines.length - 12) + " lagi)" : "")
+                : "Stok tidak berubah (hanya data PO/harga).");
+            if (!confirm(msg)) return;
+
+            beliSaving = true;
+            const btn = document.getElementById("beliSaveBtn");
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
+            try {
+                const res = await apiFetch("/api/pembelian/purchases/" + encodeURIComponent(id), {
+                    method: "PUT",
+                    body: {
+                        po_number: poNumber, supplier_id: supplierId, purchase_date: date, payment_status: payStatus,
+                        items: items.map(it => ({
+                            purchase_item_id: it.purchase_item_id || null, product_id: it.product_id,
+                            qty: it.qty, harga_beli: Math.round(Number(it.harga_beli) || 0), qty_received: Number(it.qty_received) || 0
+                        }))
+                    }
+                });
+                if (!res.ok) {
+                    const code = res.data && res.data.error;
+                    throw new Error(code === "po_number_taken" ? ("No PO " + poNumber + " sudah dipakai") : (code || ("HTTP " + res.status)));
+                }
+                const changes = (res.data && res.data.data && res.data.data.stock_changes) || [];
+                for (const c of changes) {
+                    const prod = products.find(pr => Number(pr.id) === Number(c.product_id));
+                    if (prod) prod.stock = Number(c.qty_after);
+                }
+                closeBeliForm();
+                beliSetFormMode(null);
+                showToast("Revisi PO " + poNumber + " tersimpan" + (changes.length ? " · stok " + changes.length + " produk dikoreksi" : ""));
+                if (changes.length) { renderMonitorStok(); renderCatalogTable(); }
+                await loadPembelian();
+            } catch (e) {
+                showToast("Gagal simpan revisi: " + (e && e.message ? e.message : "gagal"));
+            } finally {
+                beliSaving = false;
+                if (btn) { btn.disabled = false; btn.innerHTML = beliEditId ? '<i class="fas fa-save"></i> Simpan Revisi' : '<i class="fas fa-save"></i> Simpan PO'; }
+            }
+        }
+
         async function saveBeliPo() {
             if (beliSaving) return;
+            if (beliEditId) return saveBeliRevisi();
             const supplierId = parseInt(document.getElementById("beliFormSupplier")?.value);
             const date = document.getElementById("beliFormDate")?.value || wibDate();
             const payStatus = document.getElementById("beliFormPayStatus")?.value || "Belum";
@@ -14296,6 +14431,7 @@
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY</th><th>DITERIMA</th><th>HARGA BELI</th><th>SUBTOTAL</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 ${getMenuPermissions('pembelian') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                    <button class="aksi-btn" onclick="openBeliEdit(${p.id})"><i class="fas fa-pen"></i> Edit / Revisi PO</button>
                     <button class="aksi-btn" onclick="beliSetPayStatus(${p.id}, '${p.payment_status === 'Lunas' ? 'Belum' : 'Lunas'}')"><i class="fas fa-money-bill-wave"></i> ${p.payment_status === 'Lunas' ? 'Tandai Belum Lunas' : 'Tandai Lunas'}</button>
                     ${receivedTotal === 0 ? `<button class="aksi-btn" style="color:var(--danger);" onclick="beliCancelPo(${p.id})"><i class="fas fa-ban"></i> Batalkan PO</button>` : ''}
                 </div>` : ''}
@@ -14699,7 +14835,7 @@
     <div class="modal-overlay" id="beliFormModal" onclick="if(event.target===this)closeBeliForm()">
         <div class="modal-card" style="max-width:640px;width:min(94vw,640px);text-align:left;max-height:90vh;overflow-y:auto;">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
-                <h3 style="margin:0;font-size:1.1rem;display:flex;align-items:center;gap:8px;"><i class="fas fa-file-invoice" style="color:var(--primary);"></i> Buat Purchase Order</h3>
+                <h3 style="margin:0;font-size:1.1rem;display:flex;align-items:center;gap:8px;"><i class="fas fa-file-invoice" style="color:var(--primary);"></i> <span id="beliFormTitle">Buat Purchase Order</span></h3>
             </div>
             <div class="form-group" style="margin-bottom:10px;">
                 <label>No PO</label>
@@ -14718,6 +14854,9 @@
                 <select id="beliFormPayStatus" class="form-control">
                     <option value="Belum">Belum</option><option value="Sebagian">Sebagian</option><option value="Lunas">Lunas</option>
                 </select>
+            </div>
+            <div id="beliFormEditNote" style="display:none;font-size:0.74rem;background:var(--bg-primary);border-left:3px solid var(--warning, #f59e0b);padding:8px 10px;border-radius:6px;margin-bottom:8px;">
+                <i class="fas fa-info-circle"></i> Kolom <b>Diterima</b> = jumlah yang sudah masuk stok. Bila diubah, stok produk ikut dikoreksi (tercatat di mutasi stok "Revisi PO"). Item yang dihapus: stok yang sudah diterima ditarik kembali.
             </div>
             <div style="font-size:0.8rem;font-weight:800;margin:12px 0 6px;color:var(--text-primary);">Item Pembelian</div>
             <div id="beliItemRows"></div>
