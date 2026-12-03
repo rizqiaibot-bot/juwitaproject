@@ -28,12 +28,11 @@ test("planKoreksi: ORD-544 qty 2->1, total & kembalian dihitung ulang, bayar tet
   assert.equal(p.sesudah.length, 2);
 });
 
-test("planKoreksi: hapus baris, tolak tambah qty, tolak hapus semua, tolak tanpa perubahan", () => {
+test("planKoreksi: hapus baris, tolak hapus semua, tolak tanpa perubahan", () => {
   const p = planKoreksi(ORDER, ROWS, [{ id: "6745", qty: 0 }]);
   assert.equal(p.total_baru, 66000);
   assert.equal(p.sesudah.length, 1);
   assert.equal(p.lines[0].kembali, 1);
-  assert.equal(planKoreksi(ORDER, ROWS, [{ id: "6744", qty: 3 }]).error, "qty_increase");
   assert.equal(planKoreksi(ORDER, ROWS, [{ id: "6744", qty: 0 }, { id: "6745", qty: 0 }]).error, "all_removed");
   assert.equal(planKoreksi(ORDER, ROWS, [{ id: "6744", qty: 2 }]).error, "no_change");
   assert.equal(planKoreksi(ORDER, ROWS, [{ id: "999", qty: 0 }]).error, "item_not_found");
@@ -79,4 +78,36 @@ test("planKoreksi: diskon per barang ikut prorata saat qty dikurangi", () => {
   assert.equal(p.total_baru, 44000);
   assert.equal(p.selisih, 44000);
   assert.equal(p.kembalian_baru, 56000);
+});
+
+// Permintaan Dika 3 Des 08.03: salah input barang -> ganti barang lewat koreksi.
+test("parseKoreksiBody: tambah barang (boleh tanpa items), validasi qty & dobel", () => {
+  const ok = parseKoreksiBody({ alasan: "salah barang", tambah: [{ product_id: 12, qty: "2" }] });
+  assert.deepEqual(ok, { alasan: "salah barang", items: [], tambah: [{ product_id: "12", qty: 2 }] });
+  assert.equal(parseKoreksiBody({ alasan: "salah barang", tambah: [{ product_id: 12, qty: 0 }] }).error, "invalid_qty");
+  assert.equal(parseKoreksiBody({ alasan: "salah barang", tambah: [{ product_id: 1, qty: 1 }, { product_id: 1, qty: 1 }] }).error, "invalid_items");
+  assert.equal(parseKoreksiBody({ alasan: "salah barang", items: [], tambah: [] }).error, "invalid_items");
+});
+
+test("planKoreksi: ganti barang (lama 0 + tambah baru), total naik -> tagih kurang, bayar ikut naik", () => {
+  const p = planKoreksi(ORDER, ROWS, [{ id: "6745", qty: 0 }], [{ product_id: 900, name: "Bakso Panglima", price: 30000, qty: 3 }]);
+  assert.equal(p.total_baru, 66000 + 90000);
+  assert.equal(p.selisih, 140000 - 156000);
+  assert.equal(p.kembalian_baru, 0);
+  assert.equal(p.bayar_baru, 156000);
+  assert.deepEqual(p.baru, [{ product_id: 900, product_name: "Bakso Panglima", qty: 3, price: 30000, subtotal: 90000, kembali: -3 }]);
+  assert.equal(p.sesudah.filter((x) => x.tambah).length, 1);
+  assert.equal(planKoreksi(ORDER, ROWS, [], [{ product_id: 1, name: "X", price: 0, qty: 1 }]).error, "no_price");
+});
+
+test("planKoreksi: naikkan qty -> stok keluar (kembali negatif)", () => {
+  const p = planKoreksi(ORDER, ROWS, [{ id: "6744", qty: 3 }]);
+  assert.equal(p.lines[0].kembali, -1);
+  assert.equal(p.total_baru, 173000);
+  assert.equal(p.bayar_baru, 173000);
+});
+
+test("refundInfo: total naik -> tagih kekurangan", () => {
+  assert.deepEqual(refundInfo("cash", -16000), { account: "CASH", pesan: "Tagih kekurangan Rp16.000 ke pembeli (tunai masuk laci)" });
+  assert.match(refundInfo("qris", -5000).pesan, /^Tagih kekurangan Rp5\.000/);
 });

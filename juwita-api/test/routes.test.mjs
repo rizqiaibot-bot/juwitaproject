@@ -410,6 +410,7 @@ class FakePool {
         }
         if (sql.includes("UPDATE products SET stock = $1 WHERE id = $2") && !sql.includes("RETURNING")) {
           captured.stockUpdate = params;
+          (captured.stockUpdates = captured.stockUpdates || []).push(params);
           return { rows: [] };
         }
         if (sql.startsWith("UPDATE products SET") && sql.includes("RETURNING *")) {
@@ -426,9 +427,22 @@ class FakePool {
         if (sql.includes("INSERT INTO stock_mutations")) {
           if (fakeState.failStockMutation) throw new Error("forced stock mutation failure");
           captured.mutation = params;
+          (captured.mutations = captured.mutations || []).push(params);
           captured.mutationSql = sql;
           captured.mutationCount = (captured.mutationCount || 0) + 1;
           return { rows: [{ id: 99 }] };
+        }
+        if (sql.startsWith("UPDATE purchase_items SET qty = $1, qty_received = $2")) {
+          (captured.reviseItemUpdates = captured.reviseItemUpdates || []).push(params);
+          return { rows: [] };
+        }
+        if (sql.startsWith("UPDATE products SET modal = $1 WHERE id = $2 AND NOT EXISTS")) {
+          captured.reviseModal = params;
+          return { rows: [] };
+        }
+        if (sql.startsWith("UPDATE purchases SET receiving_status = $1,")) {
+          captured.revisePurchase = { sql, params };
+          return { rows: [] };
         }
         if (sql.includes("UPDATE purchases SET receiving_status = $1 WHERE id = $2")) {
           captured.purchaseUpdate = params;
@@ -1519,4 +1533,52 @@ test("Koreksi POS: menu HR/gudang ditolak; riwayat hanya owner/penjualan; alasan
   const r = await call("/api/orders/ORD-20261202-544/koreksi", "POST", "penjualan-id", { alasan: "x", items: [] });
   assert.equal(r.status, 400); // guard lolos, alasan terlalu pendek
   assert.equal(r.data.error, "invalid_reason");
+});
+
+test("orders-shopee-info: perlu login; tanpa ids -> data kosong (Shopee tidak dipanggil)", async () => {
+  assert.equal((await call("/api/orders-shopee-info?ids=ORD-1")).status, 401);
+  const r = await call("/api/orders-shopee-info", "GET", "gudang-id");
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data, { data: {} });
+});
+
+test("Revisi PO: qty diterima diralat -> stok dikoreksi + mutasi, harga diralat -> modal", async () => {
+  Object.keys(captured).forEach((k) => delete captured[k]);
+  // Tanpa menu pembelian ditolak.
+  const denied = await call("/api/pembelian/purchases/5", "PUT", "gudang-id", {
+    items: [{ purchase_item_id: 11, product_id: 1, qty: 10, qty_received: 8, harga_beli: 600 }],
+  });
+  assert.equal(denied.status, 403);
+  // Data tiruan: item 11 qty 10, diterima 0, harga 500, stok produk 7.
+  const r = await call("/api/pembelian/purchases/5", "PUT", "pembelian-id", {
+    supplier_id: 3, purchase_date: "2026-12-03", payment_status: "Lunas",
+    items: [{ purchase_item_id: 11, product_id: 1, qty: 10, qty_received: 8, harga_beli: 600 }],
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.data.receiving_status, "Sebagian");
+  assert.deepEqual(captured.reviseItemUpdates[0], [10, 8, 600, 6000, 11]);
+  assert.deepEqual(captured.stockUpdates[0], [15, 1]);
+  assert.equal(captured.mutations[0][2], "IN");
+  assert.equal(captured.mutations[0][3], 8);
+  assert.match(captured.mutations[0][6], /^Revisi PO PO-5/);
+  assert.deepEqual(captured.reviseModal, [600, 1, "5"]);
+  assert.deepEqual(captured.revisePurchase.params, ["Sebagian", 3, "2026-12-03", "Lunas", "5"]);
+  assert.deepEqual(captured.tx, ["BEGIN", "COMMIT"]);
+});
+
+test("Revisi PO menolak data tidak sah (qty diterima > qty, ganti produk, harga pecahan)", async () => {
+  const bad = [
+    [{ purchase_item_id: 11, product_id: 1, qty: 5, qty_received: 6, harga_beli: 500 }],
+    [{ purchase_item_id: 11, product_id: 1, qty: 5, harga_beli: 500.5 }],
+    [],
+  ];
+  for (const items of bad) {
+    const r = await call("/api/pembelian/purchases/5", "PUT", "pembelian-id", { items });
+    assert.equal(r.status, 400);
+  }
+  const swap = await call("/api/pembelian/purchases/5", "PUT", "pembelian-id", {
+    items: [{ purchase_item_id: 11, product_id: 2, qty: 5, harga_beli: 500 }],
+  });
+  assert.equal(swap.status, 400);
+  assert.equal(swap.data.error, "product_change_not_allowed");
 });

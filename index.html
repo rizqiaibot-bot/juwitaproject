@@ -2599,11 +2599,14 @@
                 <div class="stat-item active"><div><div class="stat-number" id="rekapOmzet">-</div><div class="stat-label">Total Omzet</div></div><div class="stat-icon-wrapper"><i class="fas fa-coins"></i></div></div>
                 <div class="stat-item"><div><div class="stat-number" id="rekapTransaksi">-</div><div class="stat-label">Total Transaksi</div></div><div class="stat-icon-wrapper"><i class="fas fa-receipt"></i></div></div>
                 <div class="stat-item" id="rekapItemCard"><div><div class="stat-number" id="rekapItem">-</div><div class="stat-label">Item Terjual</div></div><div class="stat-icon-wrapper"><i class="fas fa-box"></i></div></div>
+                <div class="stat-item" id="rekapModalCard"><div><div class="stat-number" id="rekapModal">-</div><div class="stat-label">Total Modal (HPP)</div></div><div class="stat-icon-wrapper"><i class="fas fa-tags"></i></div></div>
+                <div class="stat-item" id="rekapLabaCard"><div><div class="stat-number" id="rekapLaba">-</div><div class="stat-label">Laba Kotor</div></div><div class="stat-icon-wrapper"><i class="fas fa-chart-line"></i></div></div>
             </div>
+            <div id="rekapModalNote" style="display:none;font-size:0.72rem;color:var(--text-muted);margin:-6px 0 6px;"></div>
             <div id="rekapSyncInfo" style="font-size:0.72rem;color:var(--text-muted);margin:-6px 0 4px;">Sinkron terakhir: -</div>
             <div id="rekapRangeInfo" style="font-size:0.72rem;color:var(--text-muted);margin:0 0 12px;">Transaksi pertama: - &middot; Terakhir: -</div>
             <div style="margin:-6px 0 12px;"><button class="aksi-btn" onclick="openPosKoreksiRiwayat('')" title="Daftar koreksi transaksi POS: siapa, kapan, alasan"><i class="fas fa-clock-rotate-left"></i> Riwayat Koreksi POS</button></div>
-            <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
+            <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th><th id="rekapThModal">MODAL</th><th id="rekapThLaba">LABA</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
             <!-- ===== PENGELUARAN KAS TUNAI (Laci Kasir) — mode Harian ===== -->
             <div id="rekapKasSection" style="margin-top:20px;display:none;">
                 <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-cash-register" style="color:var(--primary);margin-right:6px;"></i>Kas Tunai (Laci Kasir) untuk Tutup Buku</div>
@@ -2634,6 +2637,14 @@
                 <div class="table-wrapper"><table>
                     <thead><tr><th>KASIR</th><th>TRX</th><th>OMZET</th><th>CASH</th><th>QRIS</th><th>EDC</th><th>TRANSFER</th><th>PIUTANG</th></tr></thead>
                     <tbody id="rekapKasirBody"><tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody>
+                </table></div>
+            </div>
+            <!-- ===== RINCIAN PER PRODUK (Modal & Laba) — mode Harian ===== -->
+            <div id="rekapProdukSection" style="margin-top:18px;display:none;">
+                <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-boxes-stacked" style="color:var(--primary);margin-right:6px;"></i>Rincian per Produk (Laba = Omzet - Modal)</div>
+                <div class="table-wrapper" style="max-height:420px;overflow:auto;"><table>
+                    <thead><tr><th>PRODUK</th><th>QTY</th><th>OMZET</th><th>MODAL/PCS</th><th>MODAL</th><th>LABA</th></tr></thead>
+                    <tbody id="rekapProdukBody"><tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">-</td></tr></tbody>
                 </table></div>
             </div>
             <div class="table-wrapper" id="rekapDetailSection" style="margin-top:16px;">
@@ -6591,7 +6602,7 @@
                         .wmsStatus === "Batal" ? "badge-batal" : "badge-belum";
                     const channelHtml = renderChannelBadge(o.channel);
                     return `<tr>
-                                <td><strong style="cursor:pointer;color:var(--primary);" onclick="openOrderDetail('${o.orderId}')">${o.orderId}</strong><br><small style="color:var(--text-muted);">${fmtOrderDate(o)}</small></td>
+                                <td><strong style="cursor:pointer;color:var(--primary);" onclick="openOrderDetail('${o.orderId}')">${o.orderId}</strong><br><small style="color:var(--text-muted);">${fmtOrderDate(o)}</small>${isShopeeOrder(o) ? `<div class="shopee-info" data-oid="${escHtml(o.orderId)}" style="font-size:0.72rem;line-height:1.35;margin-top:3px;">${shopeeInfoHtml(o)}</div>` : ''}</td>
                                 <td>${channelHtml}</td>
                                 <td>${o.customer}</td>
                                 <td><strong>${o.total.toLocaleString('id-ID')}</strong></td>
@@ -6614,6 +6625,8 @@
                 }).join('');
             }
 
+            muatShopeeInfo(page);
+
             const info = document.getElementById("penjualanInfo");
             if (info) {
                 info.textContent = total ? ("Menampilkan " + (start + 1) + "–" + end + " dari " + total + " transaksi") : "Menampilkan 0–0 dari 0 transaksi";
@@ -6622,6 +6635,50 @@
             if (pageLabel) {
                 pageLabel.textContent = "Halaman " + penjualanPage + " dari " + totalPages;
             }
+        }
+
+        // No. Pesanan + kode pickup Shopee di bawah Order ID (Dika 3 Des), sama dengan Seller Centre.
+        // Disimpan per Order ID (Map) agar tidak hilang saat daftar pesanan disegarkan otomatis.
+        const shopeeInfoCache = new Map(); // orderId -> { sn, code, at }
+        function shopeeInfoHtml(o) {
+            const c = shopeeInfoCache.get(o.orderId);
+            if (!c) return '<span style="color:var(--text-muted);">memuat info Shopee…</span>';
+            let h = c.sn ? `<span style="color:var(--text-muted);">No. Pesanan</span> <strong>${escHtml(c.sn)}</strong>` : '';
+            if (c.code) h += `<br><span style="color:var(--text-muted);">Kode pickup</span> <strong style="color:#ee4d2d;font-size:0.85rem;letter-spacing:1px;">${escHtml(c.code)}</strong>`;
+            return h;
+        }
+        let shopeeInfoInFlight = false;
+        async function muatShopeeInfo(page) {
+            // Kode pickup kosong dicoba lagi tiap 2 menit (bisa terbit belakangan).
+            const perlu = page.filter(o => {
+                if (!isShopeeOrder(o)) return false;
+                const c = shopeeInfoCache.get(o.orderId);
+                return !c || (!c.code && Date.now() - c.at > 120000);
+            });
+            if (!perlu.length || shopeeInfoInFlight) return;
+            shopeeInfoInFlight = true;
+            try {
+                const token = localStorage.getItem(JUWITA_TOKEN_KEY);
+                const res = await fetch(API_BASE_URL + "/api/orders-shopee-info?ids=" + encodeURIComponent(perlu.map(o => o.orderId).join(",")), {
+                    headers: token ? { Authorization: "Bearer " + token } : {}
+                });
+                const j = await res.json().catch(function () { return {}; });
+                const data = (j && j.data) || {};
+                perlu.forEach(function (o) {
+                    const d = data[o.orderId] || {};
+                    const old = shopeeInfoCache.get(o.orderId) || {};
+                    shopeeInfoCache.set(o.orderId, { sn: String(d.order_sn || old.sn || ""), code: String(d.pickup_code || old.code || ""), at: Date.now() });
+                });
+            } catch (e) {
+                perlu.forEach(function (o) { if (!shopeeInfoCache.has(o.orderId)) shopeeInfoCache.set(o.orderId, { sn: "", code: "", at: Date.now() }); });
+            } finally {
+                shopeeInfoInFlight = false;
+            }
+            perlu.forEach(function (o) {
+                const c = shopeeInfoCache.get(o.orderId);
+                if (c && c.code && !o.pickupCode) o.pickupCode = c.code; // dipakai ulang Label Isi
+                document.querySelectorAll('.shopee-info[data-oid="' + CSS.escape(o.orderId) + '"]').forEach(function (el) { el.innerHTML = shopeeInfoHtml(o); });
+            });
         }
 
         function penjualanPrev() {
@@ -6660,7 +6717,8 @@
                 filtered = filtered.filter(o =>
                     String(o.customer || "").toLowerCase().includes(qs) ||
                     String(o.orderId || "").toLowerCase().includes(qs) ||
-                    String(o.resi || "").toLowerCase().includes(qs)
+                    String(o.resi || "").toLowerCase().includes(qs) ||
+                    (shopeeInfoCache.has(o.orderId) && ((shopeeInfoCache.get(o.orderId).sn + " " + shopeeInfoCache.get(o.orderId).code).toLowerCase().includes(qs)))
                 );
             }
             // Filter periode (inklusif), berdasarkan tanggal yang TAMPAK (Asia/Jakarta)
@@ -9811,6 +9869,23 @@
             }
         }
 
+        let rekapProdukRows = [];
+        function rekapProdukRowsHtml() {
+            const fmt = n => Number(Math.round(n || 0)).toLocaleString('id-ID');
+            if (!rekapProdukRows.length) return '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada barang terjual pada periode ini</td></tr>';
+            const t = rekapProdukRows.reduce((s, r) => { s.qty += r.qty; s.omzet += r.omzet; s.modal += r.modal; return s; }, { qty: 0, omzet: 0, modal: 0 });
+            return rekapProdukRows.map(r => '<tr>' +
+                '<td>' + escHtml(r.nama) + '</td><td>' + fmt(r.qty) + '</td><td>' + fmt(r.omzet) + '</td>' +
+                '<td>' + (r.modalPcs > 0 ? fmt(r.modalPcs) : '<span style="color:var(--danger);">belum diisi</span>') + '</td>' +
+                '<td>' + fmt(r.modal) + '</td><td>' + fmt(r.omzet - r.modal) + '</td></tr>').join('') +
+                '<tr style="font-weight:800;background:var(--bg-primary);"><td>TOTAL</td><td>' + fmt(t.qty) + '</td><td>' + fmt(t.omzet) +
+                '</td><td></td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.omzet - t.modal) + '</td></tr>';
+        }
+        function renderRekapProduk() {
+            const body = document.getElementById("rekapProdukBody");
+            if (body) body.innerHTML = rekapProdukRowsHtml();
+        }
+
         function renderRekapPosKasir(posOrders) {
             const body = document.getElementById("rekapKasirBody");
             if (!body) return;
@@ -10040,11 +10115,13 @@
                 '<div class="rp-summary">' +
                     '<div>Total Omzet: <span>' + txt("rekapOmzet") + '</span></div>' +
                     '<div>Total Transaksi: <span>' + txt("rekapTransaksi") + '</span></div>' +
-                    (showDetail ? '<div>Item Terjual: <span>' + txt("rekapItem") + '</span></div>' : '') +
+                    (showDetail ? '<div>Item Terjual: <span>' + txt("rekapItem") + '</span></div>' +
+                        '<div>Total Modal: <span>' + txt("rekapModal") + '</span></div>' +
+                        '<div>Laba Kotor: <span>' + txt("rekapLaba") + '</span></div>' : '') +
                 '</div>' +
                 '<h3>Ringkasan Channel</h3>' +
                 '<table><thead><tr><th>Channel</th><th>Omzet</th><th>Transaksi</th>' +
-                    (showDetail ? '<th>Item</th>' : '') + '</tr></thead>' +
+                    (showDetail ? '<th>Item</th><th>Modal</th><th>Laba</th>' : '') + '</tr></thead>' +
                 '<tbody>' + rowsHtml("rekapTableBody") + '</tbody></table>' +
                 (showDetail
                     ? '<h3>Breakdown Pembayaran POS</h3>' +
@@ -10062,6 +10139,9 @@
                       '<h3>Per Kasir (POS)</h3>' +
                       '<table><thead><tr><th>Kasir</th><th>Trx</th><th>Omzet</th><th>Cash</th><th>QRIS</th><th>EDC</th><th>Transfer</th><th>Piutang</th></tr></thead>' +
                       '<tbody>' + rowsHtml("rekapKasirBody") + '</tbody></table>' +
+                      '<h3>Rincian per Produk (Laba = Omzet - Modal)</h3>' +
+                      '<table><thead><tr><th>Produk</th><th>Qty</th><th>Omzet</th><th>Modal/pcs</th><th>Modal</th><th>Laba</th></tr></thead>' +
+                      '<tbody>' + rekapProdukRowsHtml() + '</tbody></table>' +
                       '<h3>Detail Transaksi</h3>' +
                       '<table class="rp-detail"><thead><tr><th>Order ID</th><th>Channel</th><th>Tanggal &amp; Jam</th><th>Total</th><th>Status</th></tr></thead>' +
                       '<tbody>' + detailRowsHtml() + '</tbody></table>'
@@ -10263,6 +10343,10 @@
             if (itemCard) itemCard.style.display = showDetail ? "" : "none";
             const thItem = document.getElementById("rekapThItem");
             if (thItem) thItem.style.display = showDetail ? "" : "none";
+            ["rekapModalCard", "rekapLabaCard", "rekapThModal", "rekapThLaba"].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.style.display = showDetail ? "" : "none";
+            });
             const detailSection = document.getElementById("rekapDetailSection");
             if (detailSection) detailSection.style.display = showDetail ? "" : "none";
             const detailPager = document.getElementById("rekapDetailPager");
@@ -10291,8 +10375,26 @@
             // Item Terjual = SUM qty dari order_items (bukan jumlah order).
             const orderIds = new Set(periodOrders.map(o => o.orderId));
             const itemQtyByOrder = {};
+            // Modal (HPP) per order = SUM qty x products.modal (modal produk SAAT INI;
+            // order_items tidak menyimpan modal saat transaksi). Laba kotor = omzet - modal.
+            const modalById = {};
+            (products || []).forEach(p => { modalById[String(p.id)] = Number(p.modal) || 0; });
+            const modalByOrder = {};
+            const tanpaModal = {};
             orderItemsData.forEach(i => {
-                if (orderIds.has(i.orderid)) itemQtyByOrder[i.orderid] = (itemQtyByOrder[i.orderid] || 0) + (Number(i.qty) || 0);
+                if (!orderIds.has(i.orderid)) return;
+                const q = Number(i.qty) || 0;
+                itemQtyByOrder[i.orderid] = (itemQtyByOrder[i.orderid] || 0) + q;
+                const m = modalById[String(i.product_id)] || 0;
+                if (m > 0) modalByOrder[i.orderid] = (modalByOrder[i.orderid] || 0) + q * m;
+                else tanpaModal[i.product_name || i.product_id] = true;
+            });
+            // Rincian per produk (per order_item): omzet = subtotal item (sebelum diskon
+            // nota/ongkir), modal = qty x modal produk saat ini.
+            const produkByOrder = {};
+            orderItemsData.forEach(i => {
+                if (!orderIds.has(i.orderid)) return;
+                (produkByOrder[i.orderid] || (produkByOrder[i.orderid] = [])).push(i);
             });
 
             const groupOrder = ["POS", "Shopee 1 — Juwita Fresh and Frozen", "Shopee 2 — Juwita Frozen Food"];
@@ -10300,10 +10402,11 @@
             periodOrders.forEach(function (o) {
                 const label = channelKeyOf(o);
                 if (!label) return;
-                const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0 });
+                const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0, modal: 0 });
                 r.omzet += Number(o.total) || 0;
                 r.transaksi += 1;
                 r.item += itemQtyByOrder[o.orderId] || 0;
+                r.modal += Math.round(modalByOrder[o.orderId] || 0);
             });
 
             // Breakdown per channel (POS / Shopee 1 / Shopee 2) selalu ditampilkan,
@@ -10315,18 +10418,45 @@
                 if (chv === "s2") return label.indexOf("Shopee 2") === 0;
                 return true;
             }).map(function (label) {
-                const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0 };
-                return { label: label, omzet: r.omzet, transaksi: r.transaksi, item: r.item };
+                const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0, modal: 0 };
+                return { label: label, omzet: r.omzet, transaksi: r.transaksi, item: r.item, modal: r.modal };
             });
+
+            const labelsAktif = new Set(rows.map(r => r.label));
+            const produkAgg = {};
+            periodOrders.forEach(function (o) {
+                const label = channelKeyOf(o);
+                if (!label || !labelsAktif.has(label)) return;
+                (produkByOrder[o.orderId] || []).forEach(function (i) {
+                    const key = String(i.product_id || i.product_name || "-");
+                    const q = Number(i.qty) || 0;
+                    const sub = i.subtotal != null ? Number(i.subtotal) || 0 : q * (Number(i.price) || 0);
+                    const m = modalById[String(i.product_id)] || 0;
+                    const a = produkAgg[key] || (produkAgg[key] = { nama: i.product_name || ("#" + key), qty: 0, omzet: 0, modalPcs: m, modal: 0 });
+                    a.qty += q; a.omzet += sub; a.modal += q * m;
+                });
+            });
+            rekapProdukRows = Object.values(produkAgg).sort((a, b) => b.omzet - a.omzet);
 
             const totalOmzet = rows.reduce((s, r) => s + r.omzet, 0);
             const totalTransaksi = rows.reduce((s, r) => s + r.transaksi, 0);
             const totalItem = rows.reduce((s, r) => s + r.item, 0);
+            const totalModal = rows.reduce((s, r) => s + r.modal, 0);
 
             const fmt = n => Number(n || 0).toLocaleString('id-ID');
             document.getElementById("rekapOmzet").innerText = fmt(totalOmzet);
             document.getElementById("rekapTransaksi").innerText = totalTransaksi;
             document.getElementById("rekapItem").innerText = fmt(totalItem);
+            document.getElementById("rekapModal").innerText = fmt(totalModal);
+            document.getElementById("rekapLaba").innerText = fmt(totalOmzet - totalModal);
+            const modalNote = document.getElementById("rekapModalNote");
+            if (modalNote) {
+                const kosong = Object.keys(tanpaModal);
+                modalNote.style.display = showDetail ? "" : "none";
+                modalNote.textContent = "Modal = harga modal produk saat ini x qty. Laba kotor = omzet - modal." +
+                    (kosong.length ? " " + kosong.length + " barang belum ada harga modal (dihitung 0, laba jadi lebih besar): " +
+                        kosong.slice(0, 5).join(", ") + (kosong.length > 5 ? ", ..." : "") : "");
+            }
 
             const syncEl = document.getElementById("rekapSyncInfo");
             if (syncEl) {
@@ -10349,8 +10479,9 @@
 
             const tbody = document.getElementById("rekapTableBody");
             if (tbody) {
-                const colspan = showDetail ? 4 : 3;
+                const colspan = showDetail ? 6 : 3;
                 const itemTd = function (n) { return showDetail ? '<td>' + fmt(n) + '</td>' : ''; };
+                const labaTd = function (r) { return showDetail ? '<td>' + fmt(r.modal) + '</td><td>' + fmt(r.omzet - r.modal) + '</td>' : ''; };
                 if (!periodOrders.length) {
                     tbody.innerHTML = '<tr><td colspan="' + colspan + '" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada transaksi pada periode ini</td></tr>';
                 } else {
@@ -10359,11 +10490,13 @@
                         <td>${fmt(r.omzet)}</td>
                         <td>${r.transaksi}</td>
                         ${itemTd(r.item)}
+                        ${labaTd(r)}
                     </tr>`).join('') + `<tr style="font-weight:800;background:var(--bg-primary);">
                         <td>TOTAL</td>
                         <td>${fmt(totalOmzet)}</td>
                         <td>${totalTransaksi}</td>
                         ${itemTd(totalItem)}
+                        ${labaTd({ omzet: totalOmzet, modal: totalModal })}
                     </tr>`;
                 }
             }
@@ -10375,6 +10508,9 @@
                 renderRekapPosBreakdown(posOrders);
                 renderRekapPosKasir(posOrders);
             }
+            const produkSection = document.getElementById("rekapProdukSection");
+            if (produkSection) produkSection.style.display = showDetail ? "" : "none";
+            if (showDetail) renderRekapProduk();
             // Bila pengguna kembali ke tanggal yang sama setelah mencatat Uang Keluar,
             // muat ulang supaya angka kas terbaru.
             if (showDetail) { rekapKasData.tanggal = ""; rekapKasData.error = ""; }
@@ -11011,8 +11147,9 @@
         }
 
         // ===== KOREKSI TRANSAKSI POS (arahan Abi 2 Des) =====
-        // Kurangi qty / hapus baris + alasan wajib. Server menghitung ulang total,
-        // mengembalikan stok, mencatat akuntansi & jejak audit (POS_KOREKSI).
+        // Ubah qty / hapus baris / tambah barang (ganti barang salah input: qty 0 +
+        // tambah barang benar; Dika 3 Des) + alasan wajib. Server menghitung ulang
+        // total, menggerakkan stok, mencatat akuntansi & jejak audit (POS_KOREKSI).
         let posKoreksiState = null;
         function posKoreksiRiwayatBoleh() {
             if (!currentUser) return false;
@@ -11030,19 +11167,23 @@
         function openPosKoreksi() {
             const st = posKoreksiState;
             if (!st) return;
+            st.tambah = [];
             const fmt = n => (Number(n) || 0).toLocaleString('id-ID');
             const rows = st.items.map(i => `<tr style="border-bottom:1px solid var(--border-color);">
                 <td style="padding:6px 8px;">${escHtml(i.product_name || '-')}<br><small style="color:var(--text-muted);">@ ${fmt(i.price)}</small></td>
                 <td style="text-align:center;padding:6px 8px;">${i.qty}</td>
-                <td style="text-align:center;padding:6px 8px;"><input type="number" min="0" max="${Number(i.qty)}" step="any" value="${Number(i.qty)}" data-id="${i.id}" data-price="${Number(i.price) || 0}" data-lama="${Number(i.qty)}" data-sub="${Number(i.subtotal) || 0}" class="form-control pos-koreksi-qty" style="width:80px;text-align:center;" oninput="posKoreksiPreview()"></td>
+                <td style="text-align:center;padding:6px 8px;"><input type="number" min="0" step="any" value="${Number(i.qty)}" data-id="${i.id}" data-price="${Number(i.price) || 0}" data-lama="${Number(i.qty)}" data-sub="${Number(i.subtotal) || 0}" class="form-control pos-koreksi-qty" style="width:80px;text-align:center;" oninput="posKoreksiPreview()"></td>
             </tr>`).join('');
             document.getElementById("orderDetailContent").innerHTML = `
                 <div style="display:flex;flex-direction:column;gap:8px;">
                     <div><strong>Koreksi ${escHtml(st.order.orderid)}</strong> &middot; kasir ${escHtml(st.order.kasir || '-')} &middot; bayar ${escHtml(String(st.order.payment_method || '-').toUpperCase())} ${fmt(st.order.bayar)}</div>
-                    <div style="color:var(--text-muted);">Isi qty yang BENAR. Isi 0 untuk menghapus barang. Tidak bisa menambah barang (buat transaksi baru).</div>
+                    <div style="color:var(--text-muted);">Isi qty yang BENAR. Isi 0 untuk menghapus barang. Salah barang? Isi 0 di barang yang salah, lalu tambahkan barang yang benar di bawah.</div>
                     <table style="width:100%;border-collapse:collapse;"><thead><tr style="font-weight:700;border-bottom:1px solid var(--border-color);">
                         <th style="text-align:left;padding:6px 8px;">Produk</th><th style="padding:6px 8px;">Qty lama</th><th style="padding:6px 8px;">Qty benar</th></tr></thead>
-                        <tbody>${rows}</tbody></table>
+                        <tbody>${rows}</tbody><tbody id="posKoreksiTambahRows"></tbody></table>
+                    <label style="font-weight:700;">Tambah / ganti barang</label>
+                    <input type="text" id="posKoreksiCari" class="form-control" placeholder="Cari nama / barcode / PLU barang yang benar" oninput="posKoreksiCari()" autocomplete="off">
+                    <div id="posKoreksiHasil"></div>
                     <label style="font-weight:700;">Alasan koreksi (wajib)</label>
                     <input type="text" id="posKoreksiAlasan" class="form-control" maxlength="300" placeholder="Contoh: kasir salah ketik qty, pembeli ambil 1">
                     <div id="posKoreksiPreview" style="font-weight:700;"></div>
@@ -11053,11 +11194,59 @@
                 </div>`;
             posKoreksiPreview();
         }
+        function posKoreksiCari() {
+            const el = document.getElementById("posKoreksiHasil");
+            const q = String(document.getElementById("posKoreksiCari").value || "").trim().toLowerCase();
+            if (!el) return;
+            if (q.length < 2) { el.innerHTML = ""; return; }
+            const hasil = (products || []).filter(function (p) {
+                return p && p.id != null && (String(p.name || "").toLowerCase().indexOf(q) >= 0 ||
+                    String(p.barcode || "").toLowerCase() === q || String(p.plu || "").toLowerCase() === q);
+            }).slice(0, 8);
+            el.innerHTML = hasil.length ? hasil.map(p => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-bottom:1px solid var(--border-color);cursor:pointer;" onclick="posKoreksiTambah(${Number(p.id)})">
+                <span>${escHtml(p.name || '-')}</span><span style="white-space:nowrap;">Rp${(Number(p.price) || 0).toLocaleString('id-ID')} <i class="fas fa-plus-circle" style="color:var(--primary);"></i></span></div>`).join('')
+                : '<div style="color:var(--text-muted);padding:6px 8px;">Barang tidak ditemukan</div>';
+        }
+        function posKoreksiTambah(pid) {
+            const st = posKoreksiState;
+            if (!st) return;
+            const p = (products || []).find(x => Number(x.id) === Number(pid));
+            if (!p) return;
+            if (!(Number(p.price) > 0)) { showToast("Harga jual " + (p.name || "") + " belum diisi", "error"); return; }
+            if (!st.tambah.some(t => Number(t.product_id) === Number(pid))) st.tambah.push({ product_id: Number(pid), name: p.name, price: Number(p.price), qty: 1 });
+            document.getElementById("posKoreksiCari").value = "";
+            document.getElementById("posKoreksiHasil").innerHTML = "";
+            posKoreksiRenderTambah();
+        }
+        function posKoreksiHapusTambah(pid) {
+            const st = posKoreksiState;
+            if (!st) return;
+            st.tambah = st.tambah.filter(t => Number(t.product_id) !== Number(pid));
+            posKoreksiRenderTambah();
+        }
+        function posKoreksiRenderTambah() {
+            const st = posKoreksiState;
+            const el = document.getElementById("posKoreksiTambahRows");
+            if (!st || !el) return;
+            el.innerHTML = st.tambah.map(t => `<tr style="border-bottom:1px solid var(--border-color);background:rgba(16,185,129,0.08);">
+                <td style="padding:6px 8px;"><span style="color:var(--success);font-weight:700;">+ BARU</span> ${escHtml(t.name || '-')}<br><small style="color:var(--text-muted);">@ ${(Number(t.price) || 0).toLocaleString('id-ID')}</small></td>
+                <td style="text-align:center;padding:6px 8px;"><button class="close-modal-btn" style="padding:2px 8px;" onclick="posKoreksiHapusTambah(${Number(t.product_id)})">Hapus</button></td>
+                <td style="text-align:center;padding:6px 8px;"><input type="number" min="0" step="any" value="${t.qty}" class="form-control" style="width:80px;text-align:center;" oninput="posKoreksiQtyTambah(${Number(t.product_id)}, this.value)"></td>
+            </tr>`).join('');
+            posKoreksiPreview();
+        }
+        function posKoreksiQtyTambah(pid, v) {
+            const st = posKoreksiState;
+            const t = st && st.tambah.find(x => Number(x.product_id) === Number(pid));
+            if (t) t.qty = v;
+            posKoreksiPreview();
+        }
         function posKoreksiPreview() {
             const st = posKoreksiState;
             const el = document.getElementById("posKoreksiPreview");
             if (!st || !el) return;
             let sub = 0;
+            (st.tambah || []).forEach(function (t) { const q = Number(t.qty); if (isFinite(q) && q > 0) sub += Math.round(Number(t.price) * q); });
             document.querySelectorAll(".pos-koreksi-qty").forEach(function (inp) {
                 const q = Number(inp.value);
                 const lama = Number(inp.dataset.lama);
@@ -11068,9 +11257,11 @@
             const selisih = (Number(st.order.total) || 0) - totalBaru;
             const fmt = n => "Rp" + (Number(n) || 0).toLocaleString('id-ID');
             const metode = String(st.order.payment_method || "").toLowerCase();
-            const cara = selisih <= 0 ? "" : (metode === "cash" || metode.indexOf("cash") >= 0
+            const tunai = metode === "cash" || metode.indexOf("cash") >= 0;
+            const cara = selisih > 0 ? (tunai
                 ? ` &rarr; <span style="color:var(--danger);">Kembalikan ${fmt(selisih)} ke pembeli</span>`
-                : ` &rarr; <span style="color:var(--danger);">Refund manual ${fmt(selisih)} (${escHtml(metode.toUpperCase())})</span>`);
+                : ` &rarr; <span style="color:var(--danger);">Refund manual ${fmt(selisih)} (${escHtml(metode.toUpperCase())})</span>`)
+                : selisih < 0 ? ` &rarr; <span style="color:var(--danger);">Tagih kekurangan ${fmt(-selisih)} ke pembeli</span>` : "";
             el.innerHTML = `Total ${fmt(st.order.total)} &rarr; <span style="color:var(--primary);">${fmt(totalBaru)}</span>${cara}`;
         }
         async function submitPosKoreksi() {
@@ -11084,14 +11275,19 @@
                 const q = Number(inp.value);
                 const lama = Number(inp.dataset.lama);
                 if (inp.value === "" || !isFinite(q) || q < 0) salah = "Qty harus 0 atau lebih";
-                else if (q > lama) salah = "Qty tidak boleh lebih dari qty lama";
                 else if (q !== lama) items.push({ id: inp.dataset.id, qty: String(q) });
             });
+            const tambah = [];
+            (st.tambah || []).forEach(function (t) {
+                const q = Number(t.qty);
+                if (t.qty === "" || !isFinite(q) || q < 0) salah = "Qty barang tambahan harus angka";
+                else if (q > 0) tambah.push({ product_id: t.product_id, qty: String(q) });
+            });
             if (salah) { showToast(salah, "error"); return; }
-            if (!items.length) { showToast("Tidak ada qty yang diubah", "error"); return; }
+            if (!items.length && !tambah.length) { showToast("Tidak ada yang diubah", "error"); return; }
             const btn = document.getElementById("posKoreksiSimpan");
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
-            const res = await apiFetch("/api/orders/" + encodeURIComponent(st.order.orderid) + "/koreksi", { method: "POST", body: { alasan: alasan, items: items } });
+            const res = await apiFetch("/api/orders/" + encodeURIComponent(st.order.orderid) + "/koreksi", { method: "POST", body: { alasan: alasan, items: items, tambah: tambah } });
             if (!res.ok) {
                 const msg = (res.data && (res.data.message || res.data.error)) || ("HTTP " + res.status);
                 showToast("Koreksi gagal: " + msg, "error");
@@ -11112,6 +11308,7 @@
                 if (!b) ubah.push(escHtml(x.nama) + " " + x.qty + "&rarr;0");
                 else if (Number(b.qty) !== Number(x.qty)) ubah.push(escHtml(x.nama) + " " + x.qty + "&rarr;" + b.qty);
             });
+            (r.sesudah || []).forEach(function (x) { if (x.tambah) ubah.push("+ " + escHtml(x.nama) + " " + x.qty); });
             return ubah.join("; ");
         }
         async function loadPosKoreksiOrderLog(orderId) {
@@ -11121,7 +11318,7 @@
             const rows = ((res.data && res.data.data) || []).filter(function (r) { return r.orderid === orderId; });
             if (!rows.length) return;
             el.innerHTML = '<hr style="border-color:var(--border-color);margin:4px 0;"><strong>RIWAYAT KOREKSI</strong><br>' + rows.map(function (r) {
-                return fmtWIB(r.created_at) + " &middot; " + escHtml(r.pelaku || "-") + " &middot; -Rp" + (Number(r.selisih) || 0).toLocaleString('id-ID') + " &middot; " + posKoreksiBaris(r) + " &middot; <em>" + escHtml(r.alasan || "") + "</em>";
+                return fmtWIB(r.created_at) + " &middot; " + escHtml(r.pelaku || "-") + " &middot; " + (Number(r.selisih) < 0 ? "+" : "-") + "Rp" + Math.abs(Number(r.selisih) || 0).toLocaleString('id-ID') + " &middot; " + posKoreksiBaris(r) + " &middot; <em>" + escHtml(r.alasan || "") + "</em>";
             }).join("<br>");
         }
         // Riwayat semua koreksi (owner / menu Penjualan), filter per pelaku.
@@ -11144,7 +11341,7 @@
                         return '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:4px;white-space:nowrap;">' + fmtWIB(r.created_at) + '</td>' +
                             '<td style="padding:4px;"><a href="#" onclick="openOrderDetail(\'' + escHtml(r.orderid) + '\');return false;">' + escHtml(r.orderid) + '</a><br><small>kasir ' + escHtml(r.kasir || '-') + '</small></td>' +
                             '<td style="padding:4px;">' + escHtml(r.pelaku || '-') + '</td>' +
-                            '<td style="padding:4px;text-align:right;color:var(--danger);">-Rp' + (Number(r.selisih) || 0).toLocaleString('id-ID') + '</td>' +
+                            '<td style="padding:4px;text-align:right;color:var(--danger);">' + (Number(r.selisih) < 0 ? '+Rp' : '-Rp') + Math.abs(Number(r.selisih) || 0).toLocaleString('id-ID') + '</td>' +
                             '<td style="padding:4px;">' + posKoreksiBaris(r) + '<br><em>' + escHtml(r.alasan || '') + '</em></td></tr>';
                     }).join('') + '</tbody></table>'
                     : '<div style="color:var(--text-muted);padding:12px;">Belum ada koreksi.</div>');
@@ -13874,7 +14071,7 @@
                 tbody.innerHTML = page.map(p => {
                     const dateStr = beliDateOnly(p.purchase_date);
                     return `<tr>
-                        <td><strong>${escHtml(p.po_number)}</strong></td>
+                        <td><a href="javascript:void(0)" onclick="openBeliDetail(${p.id})" title="Lihat / revisi PO"><strong>${escHtml(p.po_number)}</strong></a></td>
                         <td>${escHtml(beliSupplierName(p.supplier_id))}</td>
                         <td>${dateStr || '-'}</td>
                         <td><strong>${beliTotalOf(p).toLocaleString('id-ID')}</strong></td>
@@ -13899,6 +14096,8 @@
         // gambar produk; klik atau Enter untuk memilih. Dulu <select> berisi semua produk.
         let beliDraftItems = [];
         let beliSaving = false;
+        // Mode revisi: id PO yang sedang diedit (null = buat PO baru).
+        let beliEditId = null;
         let beliSearchTimer = null;
         const BELI_SEARCH_MAX = 12;
 
@@ -13958,8 +14157,19 @@
             return products.find(p => Number(p.id) === Number(id)) || null;
         }
 
+        function beliSetFormMode(editPo) {
+            beliEditId = editPo ? editPo.id : null;
+            const t = document.getElementById("beliFormTitle");
+            if (t) t.textContent = editPo ? ("Revisi PO " + editPo.po_number) : "Buat Purchase Order";
+            const note = document.getElementById("beliFormEditNote");
+            if (note) note.style.display = editPo ? "block" : "none";
+            const btn = document.getElementById("beliSaveBtn");
+            if (btn) btn.innerHTML = editPo ? '<i class="fas fa-save"></i> Simpan Revisi' : '<i class="fas fa-save"></i> Simpan PO';
+        }
+
         function openBeliForm() {
             if (suppliersData.length === 0) { loadPembelian(); }
+            beliSetFormMode(null);
             const supSel = document.getElementById("beliFormSupplier");
             if (supSel) supSel.innerHTML = suppliersData.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
             const dateEl = document.getElementById("beliFormDate");
@@ -13970,6 +14180,41 @@
             renderBeliItemRows();
             document.getElementById("beliFormModal").classList.add("active");
             setTimeout(function () { beliFocusSearch(0); }, 60);
+        }
+
+        // Revisi PO yang sudah tersimpan (permintaan Dika 3 Des): semua isian bisa diralat,
+        // termasuk jumlah DITERIMA. Selisih diterima dikoreksi ke stok oleh server.
+        function openBeliEdit(id) {
+            const p = purchasesData.find(x => Number(x.id) === Number(id));
+            if (!p) return;
+            closeBeliDetail();
+            const supSel = document.getElementById("beliFormSupplier");
+            if (supSel) {
+                supSel.innerHTML = suppliersData.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
+                supSel.value = String(p.supplier_id);
+            }
+            const dateEl = document.getElementById("beliFormDate");
+            if (dateEl) dateEl.value = beliDateOnly(p.purchase_date) || wibDate();
+            const poEl = document.getElementById("beliPoNumber");
+            if (poEl) { poEl.value = p.po_number || ""; poEl.placeholder = ""; }
+            const payEl = document.getElementById("beliFormPayStatus");
+            if (payEl) payEl.value = p.payment_status || "Belum";
+            beliDraftItems = purchaseItemsData.filter(i => Number(i.purchase_id) === Number(id)).map(i => ({
+                purchase_item_id: i.id, product_id: i.product_id, product_name: i.product_name,
+                qty: Number(i.qty) || 0, harga_beli: Number(i.harga_beli) || 0,
+                qty_received: Number(i.qty_received) || 0, qty_received_old: Number(i.qty_received) || 0
+            }));
+            beliDraftItems.push(beliEmptyItem());
+            beliSetFormMode(p);
+            renderBeliItemRows();
+            document.getElementById("beliFormModal").classList.add("active");
+        }
+
+        function beliItemRecvChange(idx, val) {
+            const it = beliDraftItems[idx];
+            if (!it) return;
+            it.qty_received = Math.max(0, parseInt(val) || 0);
+            it.recvFollow = false;
         }
 
         function beliAddItemRow() {
@@ -14083,6 +14328,14 @@
             beliDraftItems[idx].product_id = prod.id;
             beliDraftItems[idx].product_name = prod.name;
             beliDraftItems[idx].harga_beli = beliDefaultPrice(prod);
+            if (beliEditId) {
+                // Barang tambahan di PO yang sudah diterima: default ikut diterima penuh.
+                const po = purchasesData.find(x => Number(x.id) === Number(beliEditId));
+                const follow = !!po && po.receiving_status === "Diterima";
+                beliDraftItems[idx].recvFollow = follow;
+                beliDraftItems[idx].qty_received = follow ? (Number(beliDraftItems[idx].qty) || 0) : 0;
+                beliDraftItems[idx].qty_received_old = 0;
+            }
             // Selalu sisakan satu baris pencarian kosong untuk produk berikutnya.
             if (!beliDraftItems.some(it => !it.product_id)) beliDraftItems.push(beliEmptyItem());
             renderBeliItemRows();
@@ -14097,7 +14350,17 @@
             beliFocusSearch(idx);
         }
 
-        function beliItemQtyChange(idx, val) { if (beliDraftItems[idx]) { beliDraftItems[idx].qty = parseInt(val) || 0; beliUpdateTotals(); } }
+        function beliItemQtyChange(idx, val) {
+            const it = beliDraftItems[idx];
+            if (!it) return;
+            it.qty = parseInt(val) || 0;
+            if (beliEditId && it.recvFollow) {
+                it.qty_received = it.qty;
+                const r = document.getElementById("beliRecv_" + idx);
+                if (r) r.value = it.qty;
+            }
+            beliUpdateTotals();
+        }
         function beliItemPriceChange(idx, val) { if (beliDraftItems[idx]) { beliDraftItems[idx].harga_beli = parseInt(val) || 0; beliUpdateTotals(); } }
 
         // Enter di Qty -> ke Harga; Enter di Harga -> ke pencarian produk berikutnya.
@@ -14159,6 +14422,9 @@
                         oninput="beliItemQtyChange(${idx}, this.value)" onkeydown="beliQtyKey(${idx}, event)" />
                     <input type="number" id="beliPrice_${idx}" class="form-control" style="flex:0 0 116px;" placeholder="Harga beli" min="0" value="${it.harga_beli}" title="Harga beli per unit"
                         oninput="beliItemPriceChange(${idx}, this.value)" onkeydown="beliPriceKey(${idx}, event)" />
+                    ${beliEditId ? `<label style="flex:0 0 84px;font-size:0.62rem;color:var(--text-muted);margin:0;">Diterima
+                        <input type="number" id="beliRecv_${idx}" class="form-control" min="0" value="${Number(it.qty_received) || 0}" title="Jumlah yang sudah diterima (masuk stok)"
+                            oninput="beliItemRecvChange(${idx}, this.value)" /></label>` : ''}
                     <span style="font-size:0.72rem;color:var(--text-muted);min-width:88px;text-align:right;">Rp <b id="beliSub_${idx}">${sub.toLocaleString('id-ID')}</b></span>
                     <button class="aksi-btn" style="color:var(--danger);" title="Hapus item" onclick="beliRemoveItemRow(${idx})"><i class="fas fa-trash"></i></button>
                 </div>`;
@@ -14170,8 +14436,74 @@
             document.getElementById("beliFormModal").classList.remove("active");
         }
 
+        async function saveBeliRevisi() {
+            const id = beliEditId;
+            const p = purchasesData.find(x => Number(x.id) === Number(id));
+            if (!p) return;
+            const supplierId = parseInt(document.getElementById("beliFormSupplier")?.value);
+            const date = document.getElementById("beliFormDate")?.value || beliDateOnly(p.purchase_date);
+            const payStatus = document.getElementById("beliFormPayStatus")?.value || p.payment_status;
+            const poNumber = (document.getElementById("beliPoNumber")?.value || "").trim() || p.po_number;
+            if (!supplierId) { showToast("Pilih supplier"); return; }
+            const items = beliDraftItems.filter(it => it.product_id && it.qty > 0);
+            if (!items.length) { showToast("PO minimal 1 item. Untuk membatalkan PO pakai tombol Batalkan PO."); return; }
+            const over = items.find(it => (Number(it.qty_received) || 0) > it.qty);
+            if (over) { showToast("Diterima melebihi qty: " + over.product_name); return; }
+
+            // Ringkas koreksi stok supaya pengguna sadar sebelum menyimpan.
+            const keptIds = new Set(items.filter(it => it.purchase_item_id).map(it => Number(it.purchase_item_id)));
+            const lines = [];
+            for (const old of purchaseItemsData.filter(i => Number(i.purchase_id) === Number(id))) {
+                if (!keptIds.has(Number(old.id)) && Number(old.qty_received) > 0) lines.push("- " + old.product_name + ": -" + old.qty_received + " (item dihapus)");
+            }
+            for (const it of items) {
+                const d = (Number(it.qty_received) || 0) - (Number(it.qty_received_old) || 0);
+                if (d) lines.push("- " + it.product_name + ": " + (d > 0 ? "+" : "") + d);
+            }
+            const msg = "Simpan revisi PO " + poNumber + "?\n\n" + (lines.length
+                ? "Stok akan dikoreksi:\n" + lines.slice(0, 12).join("\n") + (lines.length > 12 ? "\n... (+" + (lines.length - 12) + " lagi)" : "")
+                : "Stok tidak berubah (hanya data PO/harga).");
+            if (!confirm(msg)) return;
+
+            beliSaving = true;
+            const btn = document.getElementById("beliSaveBtn");
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
+            try {
+                const res = await apiFetch("/api/pembelian/purchases/" + encodeURIComponent(id), {
+                    method: "PUT",
+                    body: {
+                        po_number: poNumber, supplier_id: supplierId, purchase_date: date, payment_status: payStatus,
+                        items: items.map(it => ({
+                            purchase_item_id: it.purchase_item_id || null, product_id: it.product_id,
+                            qty: it.qty, harga_beli: Math.round(Number(it.harga_beli) || 0), qty_received: Number(it.qty_received) || 0
+                        }))
+                    }
+                });
+                if (!res.ok) {
+                    const code = res.data && res.data.error;
+                    throw new Error(code === "po_number_taken" ? ("No PO " + poNumber + " sudah dipakai") : (code || ("HTTP " + res.status)));
+                }
+                const changes = (res.data && res.data.data && res.data.data.stock_changes) || [];
+                for (const c of changes) {
+                    const prod = products.find(pr => Number(pr.id) === Number(c.product_id));
+                    if (prod) prod.stock = Number(c.qty_after);
+                }
+                closeBeliForm();
+                beliSetFormMode(null);
+                showToast("Revisi PO " + poNumber + " tersimpan" + (changes.length ? " · stok " + changes.length + " produk dikoreksi" : ""));
+                if (changes.length) { renderMonitorStok(); renderCatalogTable(); }
+                await loadPembelian();
+            } catch (e) {
+                showToast("Gagal simpan revisi: " + (e && e.message ? e.message : "gagal"));
+            } finally {
+                beliSaving = false;
+                if (btn) { btn.disabled = false; btn.innerHTML = beliEditId ? '<i class="fas fa-save"></i> Simpan Revisi' : '<i class="fas fa-save"></i> Simpan PO'; }
+            }
+        }
+
         async function saveBeliPo() {
             if (beliSaving) return;
+            if (beliEditId) return saveBeliRevisi();
             const supplierId = parseInt(document.getElementById("beliFormSupplier")?.value);
             const date = document.getElementById("beliFormDate")?.value || wibDate();
             const payStatus = document.getElementById("beliFormPayStatus")?.value || "Belum";
@@ -14249,6 +14581,7 @@
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY</th><th>DITERIMA</th><th>HARGA BELI</th><th>SUBTOTAL</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 ${getMenuPermissions('pembelian') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                    <button class="aksi-btn" onclick="openBeliEdit(${p.id})"><i class="fas fa-pen"></i> Edit / Revisi PO</button>
                     <button class="aksi-btn" onclick="beliSetPayStatus(${p.id}, '${p.payment_status === 'Lunas' ? 'Belum' : 'Lunas'}')"><i class="fas fa-money-bill-wave"></i> ${p.payment_status === 'Lunas' ? 'Tandai Belum Lunas' : 'Tandai Lunas'}</button>
                     ${receivedTotal === 0 ? `<button class="aksi-btn" style="color:var(--danger);" onclick="beliCancelPo(${p.id})"><i class="fas fa-ban"></i> Batalkan PO</button>` : ''}
                 </div>` : ''}
@@ -14652,7 +14985,7 @@
     <div class="modal-overlay" id="beliFormModal" onclick="if(event.target===this)closeBeliForm()">
         <div class="modal-card" style="max-width:640px;width:min(94vw,640px);text-align:left;max-height:90vh;overflow-y:auto;">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
-                <h3 style="margin:0;font-size:1.1rem;display:flex;align-items:center;gap:8px;"><i class="fas fa-file-invoice" style="color:var(--primary);"></i> Buat Purchase Order</h3>
+                <h3 style="margin:0;font-size:1.1rem;display:flex;align-items:center;gap:8px;"><i class="fas fa-file-invoice" style="color:var(--primary);"></i> <span id="beliFormTitle">Buat Purchase Order</span></h3>
             </div>
             <div class="form-group" style="margin-bottom:10px;">
                 <label>No PO</label>
@@ -14671,6 +15004,9 @@
                 <select id="beliFormPayStatus" class="form-control">
                     <option value="Belum">Belum</option><option value="Sebagian">Sebagian</option><option value="Lunas">Lunas</option>
                 </select>
+            </div>
+            <div id="beliFormEditNote" style="display:none;font-size:0.74rem;background:var(--bg-primary);border-left:3px solid var(--warning, #f59e0b);padding:8px 10px;border-radius:6px;margin-bottom:8px;">
+                <i class="fas fa-info-circle"></i> Kolom <b>Diterima</b> = jumlah yang sudah masuk stok. Bila diubah, stok produk ikut dikoreksi (tercatat di mutasi stok "Revisi PO"). Item yang dihapus: stok yang sudah diterima ditarik kembali.
             </div>
             <div style="font-size:0.8rem;font-weight:800;margin:12px 0 6px;color:var(--text-primary);">Item Pembelian</div>
             <div id="beliItemRows"></div>
