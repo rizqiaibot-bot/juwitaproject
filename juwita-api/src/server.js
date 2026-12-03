@@ -17,7 +17,8 @@ import {
   SHOPEE_ACTION_MENUS,
   GENERAL_MENUS,
 } from "./permissions.js";
-import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel, getShopeeResi, getShopeePickupCode } from "./shopee.js";
+import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel, getShopeeResi, getShopeePickupCode, getEscrowDetail } from "./shopee.js";
+import { rincianPotongan } from "./shopee-potongan.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
@@ -403,6 +404,33 @@ async function handlePlatformCuts(req, res) {
       });
     }
     console.error("platform-cuts query failed:", err.message);
+    return sendJson(res, 500, { error: "internal_error" });
+  }
+}
+
+// Potongan Shopee satu pesanan untuk Detail Transaksi (Dika 3 Des 18.33).
+// Pakai tabel shopee_escrow bila sudah final; selain itu tanya Shopee langsung (HANYA BACA), cadangan = data tersimpan.
+async function handleShopeePotongan(req, res, orderId) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT m.mp_order_id, m.shop_id, e.final_escrow, e.raw
+         FROM marketplace_orders m LEFT JOIN shopee_escrow e ON e.order_sn = m.mp_order_id
+        WHERE m.internal_order_id = $1 AND m.platform = 'shopee' LIMIT 1`, [orderId]);
+    if (!rows.length) return sendJson(res, 404, { error: "bukan_pesanan_shopee" });
+    const r = rows[0];
+    let inc = r.raw && r.raw.order_income, final = !!r.final_escrow;
+    if (!final) {
+      const live = await Promise.race([
+        getEscrowDetail(r.shop_id, r.mp_order_id).catch(() => null),
+        new Promise((ok) => setTimeout(() => ok(null), 8000)),
+      ]);
+      if (live && live.ok && live.response && live.response.order_income) inc = live.response.order_income;
+    }
+    const data = rincianPotongan(inc, { final });
+    if (!data) return sendJson(res, 404, { error: "belum_ada_data" });
+    return sendJson(res, 200, { data: { ...data, order_sn: r.mp_order_id } });
+  } catch (err) {
+    console.error("shopee potongan failed:", err.message);
     return sendJson(res, 500, { error: "internal_error" });
   }
 }
@@ -3165,6 +3193,12 @@ const server = http.createServer(async (req, res) => {
     if (!user) return;
     if (!checkMenuAccess(user, "penjualan") && !checkMenuAccess(user, "pos")) return sendJson(res, 403, { error: "forbidden" });
     return handlePosKoreksi(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/koreksi".length)));
+  }
+  if (req.method === "GET" && pathname.startsWith("/api/orders/") && pathname.endsWith("/shopee-potongan")) {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkMenuAccess(user, "penjualan") && !checkMenuAccess(user, "gudang")) return sendJson(res, 403, { error: "forbidden" });
+    return handleShopeePotongan(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/shopee-potongan".length)));
   }
   if (req.method === "GET" && pathname === "/api/pos-koreksi") {
     const user = await requireAuth(req, res);

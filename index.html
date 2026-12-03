@@ -11359,6 +11359,20 @@
         window.submitPosKoreksi = submitPosKoreksi;
         window.openPosKoreksiRiwayat = openPosKoreksiRiwayat;
 
+        // Potongan Shopee per pesanan (seperti Informasi Pembayaran di Seller Centre) - Dika 3 Des 18.33.
+        async function loadShopeePotongan(orderId) {
+            const res = await apiFetch("/api/orders/" + encodeURIComponent(orderId) + "/shopee-potongan");
+            const el = document.getElementById("shopeePotonganBox");
+            if (!el) return;
+            const d = res.ok && res.data && res.data.data;
+            if (!d) { el.innerHTML = '<div style="color:var(--text-muted);font-size:0.75rem;">Potongan Shopee belum tersedia (coba buka lagi nanti).</div>'; return; }
+            const fmt = n => (Number(n) || 0).toLocaleString('id-ID');
+            el.innerHTML = '<div style="font-weight:700;font-size:0.8rem;color:var(--text-muted);">POTONGAN SHOPEE' + (d.final ? '' : ' (estimasi)') + '</div>' +
+                d.potongan.map(p => '<div style="display:flex;justify-content:space-between;color:var(--danger);"><span>' + escHtml(p.label) + '</span><span>' + (p.nilai < 0 ? '+' : '-') + fmt(Math.abs(p.nilai)) + '</span></div>').join('') +
+                '<div style="display:flex;justify-content:space-between;color:var(--danger);font-weight:700;"><span>Total Potongan</span><span>-' + fmt(d.total_potongan) + '</span></div>' +
+                '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:0.95rem;color:var(--success);"><span>' + (d.final ? 'Penghasilan Bersih' : 'Estimasi Penghasilan') + '</span><span>' + fmt(d.penghasilan) + '</span></div>';
+        }
+
         async function loadOrderDetail(orderId) {
             const box = document.getElementById("orderDetailContent");
             box.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;"><i class="fas fa-spinner fa-spin"></i> Memuat detail...</div>`;
@@ -11430,6 +11444,7 @@
                         ${diskonBarang > 0 ? `<div style="display:flex;justify-content:space-between;color:var(--danger);"><span>Diskon per barang (sudah di subtotal)</span><span>-${fmt(diskonBarang)}</span></div>` : ''}
                         ${diskon > 0 ? `<div style="display:flex;justify-content:space-between;color:var(--danger);"><span>Diskon</span><span>-${fmt(diskon)}</span></div>` : ''}
                         <div style="display:flex;justify-content:space-between;font-weight:800;font-size:0.95rem;"><span>Total</span><span>${fmt(o.total)}</span></div>
+                        ${String(o.channel || '').toLowerCase().indexOf('shopee') >= 0 ? `<div id="shopeePotonganBox" style="display:flex;flex-direction:column;gap:4px;"><div style="color:var(--text-muted);font-size:0.75rem;"><i class="fas fa-spinner fa-spin"></i> Memuat potongan Shopee...</div></div>` : ''}
                         ${hasPayment ? `<div style="display:flex;justify-content:space-between;"><span>Bayar</span><span>${fmt(o.bayar)}</span></div>
                         <div style="display:flex;justify-content:space-between;color:var(--success);"><span>Kembalian</span><span>${fmt(o.kembalian)}</span></div>` : ''}
                         ${posKoreksiBoleh(o) && hasItems ? `<button class="btn-primary" style="margin-top:8px;background:var(--warning,#f59e0b);" onclick="openPosKoreksi()"><i class="fas fa-pen-to-square"></i> Koreksi (salah input qty)</button>` : ''}
@@ -11437,6 +11452,7 @@
                     </div>`;
                 posKoreksiState = { order: o, items: items };
                 if (document.getElementById("posKoreksiOrderLog")) loadPosKoreksiOrderLog(o.orderid);
+                if (document.getElementById("shopeePotonganBox")) loadShopeePotongan(o.orderid);
             } catch (err) {
                 console.error("loadOrderDetail failed:", err);
                 box.innerHTML = `<div style="text-align:center;color:var(--danger);padding:20px;">Gagal memuat detail: ${err.message}</div>`;
