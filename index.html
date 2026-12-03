@@ -9989,7 +9989,7 @@
         function rekapKasTotals() {
             const out = rekapKasData.rows.filter(function (r) { return r.type === "OUT"; }).reduce(function (s, r) { return s + r.amount; }, 0);
             const trf = rekapKasData.rows.filter(function (r) { return r.type === "TRANSFER"; }).reduce(function (s, r) { return s + r.amount; }, 0);
-            const posOrders = rekapPenjualanPeriodOrdersAll().filter(function (o) { return o.channel === "POS1" || o.channel === "POS2"; });
+            const posOrders = rekapPenjualanPeriodOrdersAll().filter(function (o) { return (o.channel === "POS1" || o.channel === "POS2") && rekapBukanBatal(o); });
             const cashPos = rekapPosAggregate(posOrders).cash;
             return { out: out, trf: trf, cashPos: cashPos, bersih: cashPos - out - trf };
         }
@@ -10323,6 +10323,10 @@
             return true;
         }
 
+        function rekapBukanBatal(o) {
+            return o.payStatus !== "Batal" && o.wmsStatus !== "Batal";
+        }
+
         function rekapPenjualanPeriodOrders() {
             return rekapPenjualanPeriodOrdersAll().filter(rekapChannelMatch);
         }
@@ -10401,8 +10405,10 @@
                 return null;
             };
 
-            // Order dalam periode terpilih (bulan/tanggal WIB).
-            const periodOrders = rekapPenjualanPeriodOrders();
+            // Order dalam periode terpilih (bulan/tanggal WIB). Pesanan Batal tidak
+            // dihitung di omzet/modal/potongan/laba, hanya tampil di rincian transaksi.
+            const periodOrdersSemua = rekapPenjualanPeriodOrders();
+            const periodOrders = periodOrdersSemua.filter(rekapBukanBatal);
 
             // Item Terjual = SUM qty dari order_items (bukan jumlah order).
             const orderIds = new Set(periodOrders.map(o => o.orderId));
@@ -10573,7 +10579,7 @@
             // Rincian detail transaksi hanya di mode Harian (paginasi 20/halaman),
             // urut waktu transaksi asli terbaru→terlama.
             if (showDetail) {
-                rekapDetailSorted = periodOrders.slice().sort(function (a, b) {
+                rekapDetailSorted = periodOrdersSemua.slice().sort(function (a, b) {
                     return (fmtOrderDate(b) || "").localeCompare(fmtOrderDate(a) || "");
                 });
                 rekapDetailPage = 1;
