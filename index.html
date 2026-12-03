@@ -9875,6 +9875,9 @@
         // Potongan Shopee per pesanan (dari shopee_escrow, diperbarui tiap jam), dibagi ke barang
         // prorata nilai barang dalam pesanan (Dika 3 Des 19.45). Cache per order id.
         let rekapPotonganShopee = {};
+        // Refund/pengembalian dana Shopee per pesanan { nilai, barang: [{ product_id, frac }] }:
+        // barang yang di-refund tidak dihitung di omzet/modal/laba (Dika 3 Des 22.59).
+        let rekapRefundShopee = {};
         let rekapPotonganDiminta = {};
         let rekapPotonganInfo = { pesanan: 0, ada: 0 };
         async function loadRekapPotonganShopee(ids) {
@@ -9884,6 +9887,7 @@
             const res = await apiFetch("/api/shopee-potongan/ringkas", { method: "POST", body: { order_ids: minta } });
             if (!res.ok || !res.data || !res.data.data) { minta.forEach(function (id) { delete rekapPotonganDiminta[id]; }); return; }
             Object.assign(rekapPotonganShopee, res.data.data);
+            Object.assign(rekapRefundShopee, res.data.refund || {});
             // Pesanan yang belum ada datanya boleh ditanya lagi 10 menit kemudian.
             minta.forEach(function (id) { if (!(id in rekapPotonganShopee)) rekapPotonganDiminta[id] = Date.now() - 50 * 60000; });
             const page = document.getElementById("page-rekap-penjualan");
@@ -10419,9 +10423,16 @@
             (products || []).forEach(p => { modalById[String(p.id)] = Number(p.modal) || 0; });
             const modalByOrder = {};
             const tanpaModal = {};
+            // Bagian barang yang di-refund Shopee (0..1); barang tak terpetakan dianggap tidak di-refund.
+            const refundFrac = function (i) {
+                const rf = rekapRefundShopee[i.orderid];
+                if (!rf || !rf.barang) return 0;
+                const b = rf.barang.find(function (x) { return x.product_id != null && String(x.product_id) === String(i.product_id); });
+                return b ? Math.min(1, Math.max(0, Number(b.frac) || 0)) : 0;
+            };
             orderItemsData.forEach(i => {
                 if (!orderIds.has(i.orderid)) return;
-                const q = Number(i.qty) || 0;
+                const q = (Number(i.qty) || 0) - Math.round((Number(i.qty) || 0) * refundFrac(i));
                 itemQtyByOrder[i.orderid] = (itemQtyByOrder[i.orderid] || 0) + q;
                 const m = modalById[String(i.product_id)] || 0;
                 if (m > 0) modalByOrder[i.orderid] = (modalByOrder[i.orderid] || 0) + q * m;
@@ -10441,7 +10452,9 @@
                 const label = channelKeyOf(o);
                 if (!label) return;
                 const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0, modal: 0, potongan: 0 });
-                r.omzet += Number(o.total) || 0;
+                const tot = Number(o.total) || 0;
+                const rf = o.channel === "Shopee" ? rekapRefundShopee[o.orderId] : null;
+                r.omzet += rf ? Math.max(0, tot - (Number(rf.nilai) || 0)) : tot;
                 r.transaksi += 1;
                 r.item += itemQtyByOrder[o.orderId] || 0;
                 r.modal += Math.round(modalByOrder[o.orderId] || 0);
@@ -10469,7 +10482,7 @@
                 const label = channelKeyOf(o);
                 if (!label || !labelsAktif.has(label)) return;
                 const items = produkByOrder[o.orderId] || [];
-                const subOf = function (i) { return i.subtotal != null ? Number(i.subtotal) || 0 : (Number(i.qty) || 0) * (Number(i.price) || 0); };
+                const subOf = function (i) { return (i.subtotal != null ? Number(i.subtotal) || 0 : (Number(i.qty) || 0) * (Number(i.price) || 0)) * (1 - refundFrac(i)); };
                 // Potongan Shopee pesanan dibagi ke barang prorata nilai barang.
                 let potOrder = 0;
                 if (o.channel === "Shopee") {
@@ -10479,7 +10492,7 @@
                 const nilaiOrder = items.reduce(function (s, i) { return s + subOf(i); }, 0);
                 items.forEach(function (i) {
                     const key = String(i.product_id || i.product_name || "-");
-                    const q = Number(i.qty) || 0;
+                    const q = (Number(i.qty) || 0) - Math.round((Number(i.qty) || 0) * refundFrac(i));
                     const sub = subOf(i);
                     const m = modalById[String(i.product_id)] || 0;
                     const a = produkAgg[key] || (produkAgg[key] = { nama: i.product_name || ("#" + key), qty: 0, omzet: 0, modalPcs: m, modal: 0, potongan: 0 });
@@ -10488,7 +10501,7 @@
                 });
             });
             rekapPotonganInfo = { pesanan: shopeeIds.length, ada: shopeeIds.filter(function (id) { return id in rekapPotonganShopee; }).length };
-            if (showDetail && shopeeIds.length) { rekapPotonganKedaluwarsa(); loadRekapPotonganShopee(shopeeIds); }
+            if (shopeeIds.length) { rekapPotonganKedaluwarsa(); loadRekapPotonganShopee(shopeeIds); }
             const potNote = document.getElementById("rekapPotonganNote");
             if (potNote) potNote.textContent = rekapPotonganInfo.pesanan
                 ? "Potongan Shopee (biaya platform, layanan, pajak, dll) dibagi ke barang sesuai nilai barang. Data " + rekapPotonganInfo.ada + " dari " + rekapPotonganInfo.pesanan + " pesanan Shopee" + (rekapPotonganInfo.ada < rekapPotonganInfo.pesanan ? " (sisanya menyusul, diperbarui tiap jam)." : ".")

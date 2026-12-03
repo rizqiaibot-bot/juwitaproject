@@ -18,7 +18,7 @@ import {
   GENERAL_MENUS,
 } from "./permissions.js";
 import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel, getShopeeResi, getShopeePickupCode, getEscrowDetail } from "./shopee.js";
-import { rincianPotongan } from "./shopee-potongan.js";
+import { rincianPotongan, rincianRefund } from "./shopee-potongan.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { adaUbahHarga, canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
@@ -443,15 +443,33 @@ async function handleShopeePotonganRingkas(req, res) {
   if (error || !ids) return sendJson(res, 400, { error: "invalid_request" });
   try {
     const { rows } = await pool.query(
-      `SELECT m.internal_order_id, e.final_escrow, e.raw->'order_income' AS inc
+      `SELECT m.internal_order_id, e.shop_id, e.final_escrow, e.items, e.raw->'order_income' AS inc
          FROM marketplace_orders m JOIN shopee_escrow e ON e.order_sn = m.mp_order_id
         WHERE m.platform = 'shopee' AND m.internal_order_id = ANY($1::text[])`, [ids]);
     const out = {};
+    // Refund/pengembalian dana (Dika 3 Des 22.59): barang yang di-refund tidak dihitung di rekap.
+    // refund[order] = { nilai, barang: [{ product_id, frac }] } (frac = bagian baris yang di-refund).
+    const refund = {};
+    const perluPeta = [];
     for (const r of rows) {
       const d = rincianPotongan(r.inc, { final: !!r.final_escrow });
       if (d) out[r.internal_order_id] = d.total_potongan;
+      const rf = rincianRefund(r.items, r.inc && r.inc.seller_return_refund);
+      if (rf) { refund[r.internal_order_id] = rf; rf.barang.forEach((b) => perluPeta.push([String(r.shop_id), String(b.item_id)])); }
     }
-    return sendJson(res, 200, { data: out });
+    if (perluPeta.length) {
+      const { rows: peta } = await pool.query(
+        `SELECT DISTINCT ON (shop_id, shopee_item_id) shop_id::text AS shop_id, shopee_item_id::text AS item_id, product_id
+           FROM product_shopee_mapping
+          WHERE (shop_id::text, shopee_item_id::text) IN (SELECT * FROM unnest($1::text[], $2::text[]))
+          ORDER BY shop_id, shopee_item_id, product_id`, [perluPeta.map((x) => x[0]), perluPeta.map((x) => x[1])]);
+      const ke = new Map(peta.map((p) => [p.shop_id + ":" + p.item_id, p.product_id]));
+      for (const r of rows) {
+        const rf = refund[r.internal_order_id];
+        if (rf) rf.barang = rf.barang.map((b) => ({ product_id: ke.get(String(r.shop_id) + ":" + String(b.item_id)) ?? null, frac: b.frac }));
+      }
+    }
+    return sendJson(res, 200, { data: out, refund });
   } catch (err) {
     console.error("shopee potongan ringkas failed:", err.message);
     return sendJson(res, 500, { error: "internal_error" });

@@ -27,3 +27,19 @@ export function rincianPotongan(inc, { final = false } = {}) {
     final,
   };
 }
+
+// Refund/pengembalian dana Shopee per pesanan (Dika 3 Des 22.59: jangan masuk rekap/laba).
+// items = shopee_escrow.items (harga = nilai baris, refund:true bila barangnya diketahui),
+// refund = |seller_return_refund|. Kembalikan { nilai, barang: [{ item_id, frac }] }:
+// frac = bagian baris yang di-refund (1 = seluruh baris). Bila barangnya tidak diketahui,
+// refund dibagi rata ke semua baris sesuai nilainya.
+export function rincianRefund(items, refund) {
+  const nilai = Math.round(Math.abs(n(refund)));
+  const list = Array.isArray(items) ? items : [];
+  if (!nilai || !list.length) return null;
+  const tandai = list.filter((it) => it && it.refund);
+  if (tandai.length) return { nilai, barang: tandai.map((it) => ({ item_id: it.item_id, frac: 1 })) };
+  const total = list.reduce((s, it) => s + n(it && it.harga), 0);
+  const frac = total > 0 ? Math.min(1, nilai / total) : 1;
+  return { nilai, barang: list.map((it) => ({ item_id: it && it.item_id, frac })) };
+}
