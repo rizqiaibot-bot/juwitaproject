@@ -12,7 +12,8 @@
 //     internal_order_id sudah terisi → dilewati (tidak potong stok lagi).
 //   - Update akhir bersyarat (internal_order_id IS NULL).
 //   - orders.orderid PK (nomor dibuat ulang via SAVEPOINT bila bentrok).
-// Harga jual Shopee: product_prices (channel 'shopee:<shop_id>'), BUKAN products.price.
+// Harga jual Shopee: harga di pesanan (model_discounted_price); cadangan product_prices
+// (channel 'shopee:<shop_id>'), BUKAN products.price.
 // wmsstatus awal = "Baru" (masuk Picking, BUKAN langsung Siap Kirim).
 // Stok: products.stock = stock - qty (relatif, row di-lock, qty dijumlah per
 // produk) + stock_mutations (OUT, langsung terminal) — sekali per order, satu
@@ -210,7 +211,7 @@ export async function prefetchMissingDetails(rows, allowRefresh) {
   return rows;
 }
 
-function buildMapping(payload, mappings, prodById, priceById) {
+export function buildMapping(payload, mappings, prodById, priceById) {
   const items = Array.isArray(payload.item_list) ? payload.item_list : [];
   const mapByItemId = {};
   const isiByItemId = {};
@@ -238,7 +239,10 @@ function buildMapping(payload, mappings, prodById, priceById) {
       mapped.push({ product_id: prod.id, product_name: prod.name, qty, price, subtotal: price * qty, isi, shopee_item_id: item.item_id });
       continue;
     }
-    const rawPrice = priceById[pid];
+    // Harga = harga jual nyata di pesanan ini (sama dengan Seller Centre);
+    // harga channel hanya cadangan bila payload tidak membawa harga.
+    const hargaPesanan = Number(item.model_discounted_price || item.model_original_price || 0);
+    const rawPrice = hargaPesanan > 0 ? hargaPesanan : priceById[pid];
     if (rawPrice == null) {
       unmapped.push({ shopee_item_id: item.item_id, name: prod.name, reason: "harga channel belum diset" });
       continue;
