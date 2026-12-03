@@ -11215,16 +11215,20 @@
             const st = posKoreksiState;
             if (!st) return;
             st.tambah = [];
+            st.bolehHarga = posKoreksiRiwayatBoleh();
             const fmt = n => (Number(n) || 0).toLocaleString('id-ID');
+            const hargaCell = (val, attr) => st.bolehHarga
+                ? `<br><small style="color:var(--text-muted);">@ </small><input type="number" min="1" step="1" value="${Number(val) || 0}" ${attr} class="form-control" style="width:110px;display:inline-block;padding:2px 6px;" title="Harga satuan (ubah bila kasir salah harga)" oninput="posKoreksiPreview()">`
+                : `<br><small style="color:var(--text-muted);">@ ${fmt(val)}</small>`;
             const rows = st.items.map(i => `<tr style="border-bottom:1px solid var(--border-color);">
-                <td style="padding:6px 8px;">${escHtml(i.product_name || '-')}<br><small style="color:var(--text-muted);">@ ${fmt(i.price)}</small></td>
+                <td style="padding:6px 8px;">${escHtml(i.product_name || '-')}${hargaCell(i.price, `data-harga-id="${i.id}" data-harga-lama="${Number(i.price) || 0}"`)}</td>
                 <td style="text-align:center;padding:6px 8px;">${i.qty}</td>
                 <td style="text-align:center;padding:6px 8px;"><input type="number" min="0" step="any" value="${Number(i.qty)}" data-id="${i.id}" data-price="${Number(i.price) || 0}" data-lama="${Number(i.qty)}" data-sub="${Number(i.subtotal) || 0}" class="form-control pos-koreksi-qty" style="width:80px;text-align:center;" oninput="posKoreksiPreview()"></td>
             </tr>`).join('');
             document.getElementById("orderDetailContent").innerHTML = `
                 <div style="display:flex;flex-direction:column;gap:8px;">
                     <div><strong>Koreksi ${escHtml(st.order.orderid)}</strong> &middot; kasir ${escHtml(st.order.kasir || '-')} &middot; bayar ${escHtml(String(st.order.payment_method || '-').toUpperCase())} ${fmt(st.order.bayar)}</div>
-                    <div style="color:var(--text-muted);">Isi qty yang BENAR. Isi 0 untuk menghapus barang. Salah barang? Isi 0 di barang yang salah, lalu tambahkan barang yang benar di bawah.</div>
+                    <div style="color:var(--text-muted);">Isi qty yang BENAR. Isi 0 untuk menghapus barang. Salah barang? Isi 0 di barang yang salah, lalu tambahkan barang yang benar di bawah.${st.bolehHarga ? ' Salah harga? Ubah angka di bawah nama barang (@).' : ''}</div>
                     <table style="width:100%;border-collapse:collapse;"><thead><tr style="font-weight:700;border-bottom:1px solid var(--border-color);">
                         <th style="text-align:left;padding:6px 8px;">Produk</th><th style="padding:6px 8px;">Qty lama</th><th style="padding:6px 8px;">Qty benar</th></tr></thead>
                         <tbody>${rows}</tbody><tbody id="posKoreksiTambahRows"></tbody></table>
@@ -11276,7 +11280,9 @@
             const el = document.getElementById("posKoreksiTambahRows");
             if (!st || !el) return;
             el.innerHTML = st.tambah.map(t => `<tr style="border-bottom:1px solid var(--border-color);background:rgba(16,185,129,0.08);">
-                <td style="padding:6px 8px;"><span style="color:var(--success);font-weight:700;">+ BARU</span> ${escHtml(t.name || '-')}<br><small style="color:var(--text-muted);">@ ${(Number(t.price) || 0).toLocaleString('id-ID')}</small></td>
+                <td style="padding:6px 8px;"><span style="color:var(--success);font-weight:700;">+ BARU</span> ${escHtml(t.name || '-')}${st.bolehHarga
+                    ? `<br><small style="color:var(--text-muted);">@ </small><input type="number" min="1" step="1" value="${Number(t.price) || 0}" class="form-control" style="width:110px;display:inline-block;padding:2px 6px;" oninput="posKoreksiHargaTambah(${Number(t.product_id)}, this.value)">`
+                    : `<br><small style="color:var(--text-muted);">@ ${(Number(t.price) || 0).toLocaleString('id-ID')}</small>`}</td>
                 <td style="text-align:center;padding:6px 8px;"><button class="close-modal-btn" style="padding:2px 8px;" onclick="posKoreksiHapusTambah(${Number(t.product_id)})">Hapus</button></td>
                 <td style="text-align:center;padding:6px 8px;"><input type="number" min="0" step="any" value="${t.qty}" class="form-control" style="width:80px;text-align:center;" oninput="posKoreksiQtyTambah(${Number(t.product_id)}, this.value)"></td>
             </tr>`).join('');
@@ -11288,6 +11294,19 @@
             if (t) t.qty = v;
             posKoreksiPreview();
         }
+        function posKoreksiHargaTambah(pid, v) {
+            const st = posKoreksiState;
+            const t = st && st.tambah.find(x => Number(x.product_id) === Number(pid));
+            if (t) { t.price = v; t.hargaUbah = true; }
+            posKoreksiPreview();
+        }
+        // Harga satuan baris lama: angka baru bila diubah, selain itu null.
+        function posKoreksiHargaBaris(id) {
+            const el = document.querySelector('[data-harga-id="' + id + '"]');
+            if (!el) return null;
+            const h = Number(el.value);
+            return (el.value !== "" && h !== Number(el.dataset.hargaLama)) ? h : null;
+        }
         function posKoreksiPreview() {
             const st = posKoreksiState;
             const el = document.getElementById("posKoreksiPreview");
@@ -11297,8 +11316,10 @@
             document.querySelectorAll(".pos-koreksi-qty").forEach(function (inp) {
                 const q = Number(inp.value);
                 const lama = Number(inp.dataset.lama);
-                // prorata subtotal lama agar diskon per barang ikut (sama dengan server planKoreksi)
-                sub += (q === lama || !isFinite(q) || !(lama > 0)) ? Number(inp.dataset.sub) : Math.round(Number(inp.dataset.sub) * q / lama);
+                const h = posKoreksiHargaBaris(inp.dataset.id);
+                // harga diubah: harga x qty; qty saja: prorata subtotal lama agar diskon per barang ikut (sama dengan server planKoreksi)
+                if (h != null && isFinite(h) && isFinite(q)) sub += Math.round(h * q);
+                else sub += (q === lama || !isFinite(q) || !(lama > 0)) ? Number(inp.dataset.sub) : Math.round(Number(inp.dataset.sub) * q / lama);
             });
             const totalBaru = Math.max(0, sub - (Number(st.order.diskon) || 0));
             const selisih = (Number(st.order.total) || 0) - totalBaru;
@@ -11321,14 +11342,19 @@
             document.querySelectorAll(".pos-koreksi-qty").forEach(function (inp) {
                 const q = Number(inp.value);
                 const lama = Number(inp.dataset.lama);
+                const h = posKoreksiHargaBaris(inp.dataset.id);
                 if (inp.value === "" || !isFinite(q) || q < 0) salah = "Qty harus 0 atau lebih";
+                else if (h != null && !(Number.isInteger(h) && h > 0)) salah = "Harga harus angka bulat lebih dari 0";
+                else if (h != null && q > 0) items.push({ id: inp.dataset.id, qty: String(q), harga: String(h) });
                 else if (q !== lama) items.push({ id: inp.dataset.id, qty: String(q) });
             });
             const tambah = [];
             (st.tambah || []).forEach(function (t) {
                 const q = Number(t.qty);
+                const h = Number(t.price);
                 if (t.qty === "" || !isFinite(q) || q < 0) salah = "Qty barang tambahan harus angka";
-                else if (q > 0) tambah.push({ product_id: t.product_id, qty: String(q) });
+                else if (t.hargaUbah && !(Number.isInteger(h) && h > 0)) salah = "Harga barang tambahan harus angka bulat lebih dari 0";
+                else if (q > 0) tambah.push(t.hargaUbah ? { product_id: t.product_id, qty: String(q), harga: String(h) } : { product_id: t.product_id, qty: String(q) });
             });
             if (salah) { showToast(salah, "error"); return; }
             if (!items.length && !tambah.length) { showToast("Tidak ada yang diubah", "error"); return; }
@@ -11353,7 +11379,10 @@
             (r.sebelum || []).forEach(function (x) {
                 const b = ses[x.id];
                 if (!b) ubah.push(escHtml(x.nama) + " " + x.qty + "&rarr;0");
-                else if (Number(b.qty) !== Number(x.qty)) ubah.push(escHtml(x.nama) + " " + x.qty + "&rarr;" + b.qty);
+                else {
+                    if (Number(b.qty) !== Number(x.qty)) ubah.push(escHtml(x.nama) + " " + x.qty + "&rarr;" + b.qty);
+                    if (Number(b.harga) !== Number(x.harga)) ubah.push(escHtml(x.nama) + " @" + (Number(x.harga) || 0).toLocaleString('id-ID') + "&rarr;" + (Number(b.harga) || 0).toLocaleString('id-ID'));
+                }
             });
             (r.sesudah || []).forEach(function (x) { if (x.tambah) ubah.push("+ " + escHtml(x.nama) + " " + x.qty); });
             return ubah.join("; ");

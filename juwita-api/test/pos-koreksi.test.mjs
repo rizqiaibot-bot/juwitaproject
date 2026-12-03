@@ -111,3 +111,25 @@ test("refundInfo: total naik -> tagih kekurangan", () => {
   assert.deepEqual(refundInfo("cash", -16000), { account: "CASH", pesan: "Tagih kekurangan Rp16.000 ke pembeli (tunai masuk laci)" });
   assert.match(refundInfo("qris", -5000).pesan, /^Tagih kekurangan Rp5\.000/);
 });
+
+test("parseKoreksiBody + planKoreksi: ubah harga satuan (Dika 3 Des 22.14)", async () => {
+  const { adaUbahHarga } = await import("../src/pos-koreksi.js");
+  const ok = parseKoreksiBody({ alasan: "kasir salah harga", items: [{ id: "6744", qty: "2", harga: "30000" }] });
+  assert.deepEqual(ok.items, [{ id: "6744", qty: 2, harga: 30000 }]);
+  assert.equal(parseKoreksiBody({ alasan: "kasir salah harga", items: [{ id: 1, qty: 1, harga: "-5" }] }).error, "invalid_price");
+  assert.equal(parseKoreksiBody({ alasan: "kasir salah harga", items: [{ id: 1, qty: 1, harga: "0" }] }).error, "invalid_price");
+  assert.equal(adaUbahHarga(ok, ROWS), true);
+  assert.equal(adaUbahHarga({ items: [{ id: "6744", qty: 1, harga: 33000 }] }, ROWS), false);
+  assert.equal(adaUbahHarga({ items: [{ id: "6744", qty: 1 }] }, ROWS), false);
+  // harga 33.000 -> 30.000, qty tetap 2: subtotal 60.000, total turun 6.000
+  const p = planKoreksi(ORDER, ROWS, ok.items);
+  assert.equal(p.total_baru, 134000);
+  assert.equal(p.selisih, 6000);
+  assert.deepEqual(p.lines.map((l) => [l.qty_baru, l.harga_baru, l.subtotal_baru, l.kembali]), [[2, 30000, 60000, 0]]);
+  assert.equal(p.sesudah.find((x) => x.id === 6744).harga, 30000);
+  // harga + qty sekaligus
+  const p2 = planKoreksi(ORDER, ROWS, [{ id: "6744", qty: 1, harga: 35000 }]);
+  assert.deepEqual(p2.lines.map((l) => [l.qty_baru, l.subtotal_baru, l.kembali]), [[1, 35000, 1]]);
+  // harga sama = tidak ada perubahan
+  assert.equal(planKoreksi(ORDER, ROWS, [{ id: "6744", qty: 2, harga: 33000 }]).error, "no_change");
+});
