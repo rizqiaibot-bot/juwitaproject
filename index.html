@@ -2442,6 +2442,9 @@
                         <li data-marketplace-nav="1"><a href="marketplace.html"><i class="fas fa-store"></i> Marketplace</a></li>
                     </ul>
                 </li>
+
+                <!-- BANTUAN (tutorial) — semua user login, tidak terikat izin menu -->
+                <li class="nav-item" data-bantuan-nav="1"><a href="#" onclick="event.preventDefault();bukaBantuan('semua')"><i class="fas fa-circle-question"></i> Bantuan</a></li>
             </ul>
 
             <div class="nav-actions">
@@ -2695,6 +2698,7 @@
                 <div class="pb-sp"></div>
                 <button type="button" class="pb-btn" onclick="wmOpen()" title="Input berat manual"><i class="fas fa-weight-scale"></i> Input Berat</button>
                 <button type="button" class="pb-btn" onclick="openRiwayatModal()" title="Riwayat transaksi"><i class="fas fa-history"></i> Riwayat</button>
+                <button type="button" class="pb-btn" onclick="bukaBantuan()" title="Bantuan / cara pakai halaman kasir"><i class="fas fa-circle-question"></i> Bantuan</button>
                 <span class="pb-conn" title="Status koneksi"><span id="posBarDot"></span><span id="posBarConn">ONLINE</span></span>
                 <span class="pb-clock" id="posBarClock">--:--</span>
                 <button type="button" class="pb-btn pb-menu" onclick="posMenuToggle(event)" title="Menu"><i class="fas fa-bars"></i> <span id="posBarUser">Menu</span></button>
@@ -2707,6 +2711,7 @@
                 </div>
                 <button type="button" class="pm-item" onclick="posMenuClose();openRiwayatModal()"><i class="fas fa-history"></i> Riwayat Transaksi</button>
                 <button type="button" class="pm-item" onclick="posMenuClose();wmOpen()"><i class="fas fa-weight-scale"></i> Input Berat Manual</button>
+                <button type="button" class="pm-item" onclick="posMenuClose();bukaBantuan()"><i class="fas fa-circle-question"></i> Bantuan (Cara Pakai)</button>
                 <button type="button" class="pm-item" onclick="posNavOpen()"><i class="fas fa-th-large"></i> Semua Menu Aplikasi</button>
                 <button type="button" class="pm-item pm-danger" onclick="posMenuClose();doLogout()"><i class="fas fa-sign-out-alt"></i> Logout</button>
             </div>
@@ -5366,6 +5371,7 @@
             } else {
                 if (chip) chip.style.display = "none";
             }
+            document.body.classList.toggle("bantuan-login", !!currentUser);
             // Kontrol lama di header POS tidak dipakai lagi (diganti chip global).
             if (posCard) posCard.style.display = "none";
             if (posLogout) posLogout.style.display = "none";
@@ -15274,6 +15280,291 @@
             <div id="supplierList"></div>
         </div>
     </div>
+
+    <!-- ===== BANTUAN (PUSAT TUTORIAL) =====
+         Tombol "?" (semua halaman, setelah login) + menu Bantuan + tombol Bantuan di bar kasir.
+         Isi tutorial TIDAK di kode: dibaca dari /tutorial/bantuan.json di server, jadi tutorial
+         baru/terbarui (teks, gambar, video, PDF) tampil tanpa deploy index.html. -->
+    <style>
+        #bantuanFab { display: none; position: fixed; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 1050;
+            width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; background: var(--primary-gradient, #4f46e5);
+            color: #fff; font-size: 1.25rem; font-weight: 800; box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35); }
+        #bantuanFab:hover { filter: brightness(1.08); }
+        body.bantuan-login #bantuanFab { display: block; }
+        @media (min-width: 1025px) { body.pos-mode #bantuanFab { display: none !important; } }
+        @media print { #bantuanFab, #bantuanModal { display: none !important; } }
+        #bantuanModal .modal-card { max-width: 760px; width: min(94vw, 760px); text-align: left; padding: 20px 22px; }
+        .bn-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+        .bn-head h3 { margin: 0; flex: 1; font-size: 1.1rem; }
+        .bn-x { border: 0; background: var(--bg-primary); border-radius: 8px; width: 34px; height: 34px; cursor: pointer; color: var(--text-secondary); }
+        .bn-cari { width: 100%; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px; font: inherit; font-size: 0.9rem; margin-bottom: 12px; background: var(--bg-card); color: var(--text-primary); }
+        .bn-bagian { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin: 14px 0 6px; }
+        .bn-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 6px; border: 1px solid var(--border-color);
+            border-radius: 10px; background: var(--bg-card); cursor: pointer; font: inherit; color: var(--text-primary); }
+        .bn-item:hover { border-color: var(--primary); background: var(--primary-light); }
+        .bn-item b { display: block; font-size: 0.9rem; }
+        .bn-item small { display: block; font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
+        .bn-item .bn-ikon { width: 34px; height: 34px; border-radius: 9px; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; flex: 0 0 34px; }
+        .bn-media { font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; margin-left: auto; }
+        .bn-halaman-ini { border: 2px solid var(--primary); border-radius: 12px; padding: 8px 10px 4px; background: var(--primary-light); }
+        .bn-kosong { padding: 18px; text-align: center; color: var(--text-muted); font-size: 0.85rem; }
+        .bn-detail video, .bn-detail img { width: 100%; border-radius: 10px; border: 1px solid var(--border-color); margin: 6px 0 10px; background: #000; }
+        .bn-detail img { background: #fff; cursor: zoom-in; }
+        .bn-detail ol { padding-left: 22px; margin: 6px 0 10px; }
+        .bn-detail li { margin-bottom: 8px; line-height: 1.45; font-size: 0.92rem; }
+        .bn-detail .bn-ringkas { color: var(--text-secondary); font-size: 0.85rem; margin: 0 0 8px; }
+        .bn-detail .bn-catatan { background: var(--warning-light, #fef3c7); border-radius: 10px; padding: 8px 12px; font-size: 0.82rem; margin-bottom: 10px; }
+        .bn-aksi { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+        .bn-aksi a, .bn-aksi button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--border-color);
+            background: var(--bg-card); color: var(--text-primary); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; text-decoration: none; }
+    </style>
+    <button type="button" id="bantuanFab" onclick="bukaBantuan()" title="Bantuan: cara pakai halaman ini" aria-label="Bantuan">?</button>
+    <div class="modal-overlay" id="bantuanModal" onclick="if(event.target===this)tutupBantuan()">
+        <div class="modal-card" role="dialog" aria-labelledby="bantuanJudul">
+            <div class="bn-head">
+                <button type="button" class="bn-x" id="bantuanKembali" onclick="bantuanKeDaftar()" title="Kembali ke daftar" style="display:none;"><i class="fas fa-arrow-left"></i></button>
+                <h3 id="bantuanJudul"><i class="fas fa-circle-question" style="color:var(--primary);"></i> Bantuan Juwita One</h3>
+                <button type="button" class="bn-x" onclick="tutupBantuan()" title="Tutup"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="bantuanIsi"></div>
+        </div>
+    </div>
+    <script>
+        // Hanya izinkan berkas di folder /tutorial/ server sendiri (cegah tautan asing / javascript:).
+        function bantuanUrlAman(u) {
+            const s = String(u || "").trim();
+            if (!s || s.indexOf("..") !== -1) return "";
+            if (/^\/tutorial\/[A-Za-z0-9._\-\/]+$/.test(s)) return s;
+            if (/^[A-Za-z0-9._\-]+\.(jpg|jpeg|png|webp|mp4|webm|pdf)$/i.test(s)) return "/tutorial/" + s;
+            return "";
+        }
+
+        // Saring daftar tutorial: halaman (id halaman aplikasi) dan/atau kata kunci (semua kata harus ada).
+        function bantuanSaring(daftar, opsi) {
+            const o = opsi || {};
+            const kata = String(o.kata || "").toLowerCase().split(/\s+/).filter(Boolean);
+            return (Array.isArray(daftar) ? daftar : []).filter(function (t) {
+                if (!t || !t.judul) return false;
+                if (o.halaman && !(Array.isArray(t.halaman) && t.halaman.indexOf(o.halaman) !== -1)) return false;
+                if (!kata.length) return true;
+                const teks = [t.judul, t.ringkas, t.bagian, (t.kata_kunci || []).join(" "), (t.langkah || []).join(" ")].join(" ").toLowerCase();
+                return kata.every(function (k) { return teks.indexOf(k) !== -1; });
+            });
+        }
+
+        // Kelompokkan per bagian, urutan bagian = urutan kemunculan pertama.
+        function bantuanKelompok(daftar) {
+            const urut = [], peta = {};
+            (daftar || []).forEach(function (t) {
+                const b = t.bagian || "Lain-lain";
+                if (!peta[b]) { peta[b] = []; urut.push(b); }
+                peta[b].push(t);
+            });
+            return urut.map(function (b) { return { bagian: b, isi: peta[b] }; });
+        }
+
+        (function () {
+            const SUMBER = "/tutorial/bantuan.json";
+            let data = null, dimuatPada = 0, halamanAsal = "", kataCari = "";
+            const esc = function (v) {
+                return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+                    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+                });
+            };
+            const isi = function () { return document.getElementById("bantuanIsi"); };
+
+            function halamanAktif() {
+                const el = document.querySelector(".page-content.active-page");
+                return el && el.id ? el.id.replace(/^page-/, "") : "";
+            }
+            function judulHalaman(id) {
+                const h = document.querySelector("#page-" + id + " .page-header h1");
+                return h ? h.textContent.trim() : id;
+            }
+
+            async function muat() {
+                if (data && Date.now() - dimuatPada < 10 * 60 * 1000) return data;
+                const res = await fetch(SUMBER + "?_=" + Date.now(), { cache: "no-store" });
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                const j = await res.json();
+                data = Array.isArray(j.tutorial) ? j.tutorial : [];
+                dimuatPada = Date.now();
+                return data;
+            }
+
+            function ikonMedia(t) {
+                const m = [];
+                if (t.video) m.push('<i class="fas fa-film" title="Video"></i>');
+                if (t.gambar) m.push('<i class="fas fa-image" title="Gambar"></i>');
+                if (t.pdf) m.push('<i class="fas fa-file-pdf" title="PDF"></i>');
+                return m.join(" ");
+            }
+            function tombolItem(t) {
+                return '<button type="button" class="bn-item" onclick="bantuanBukaTutorial(\'' + esc(t.id) + '\')">' +
+                    '<span class="bn-ikon"><i class="fas ' + (t.video ? "fa-play" : "fa-book-open") + '"></i></span>' +
+                    '<span><b>' + esc(t.judul) + '</b>' + (t.ringkas ? '<small>' + esc(t.ringkas) + '</small>' : '') + '</span>' +
+                    '<span class="bn-media">' + ikonMedia(t) + '</span></button>';
+            }
+
+            function gambarDaftar() {
+                document.getElementById("bantuanKembali").style.display = "none";
+                document.getElementById("bantuanJudul").innerHTML = '<i class="fas fa-circle-question" style="color:var(--primary);"></i> Bantuan Juwita One';
+                let h = '<input type="search" class="bn-cari" id="bantuanCari" placeholder="Cari: bayar, diskon, timbang, Shopee..." value="' + esc(kataCari) + '" oninput="bantuanCariUbah(this.value)">';
+                h += '<div id="bantuanHasil"></div>';
+                isi().innerHTML = h;
+                gambarHasil();
+            }
+            function gambarHasil() {
+                const wadah = document.getElementById("bantuanHasil");
+                if (!wadah) return;
+                let h = "";
+                if (!kataCari && halamanAsal) {
+                    const ini = bantuanSaring(data, { halaman: halamanAsal });
+                    if (ini.length) h += '<div class="bn-halaman-ini"><div class="bn-bagian" style="margin-top:4px;">Untuk halaman ini: ' + esc(judulHalaman(halamanAsal)) + '</div>' + ini.map(tombolItem).join("") + '</div>';
+                }
+                const semua = bantuanSaring(data, { kata: kataCari });
+                if (!semua.length) h += '<div class="bn-kosong">Tidak ada tutorial untuk "' + esc(kataCari) + '". Coba kata lain, atau tanya di grup JUWITA ONE.</div>';
+                bantuanKelompok(semua).forEach(function (g) {
+                    h += '<div class="bn-bagian">' + esc(g.bagian) + '</div>' + g.isi.map(tombolItem).join("");
+                });
+                h += '<div style="font-size:0.72rem;color:var(--text-muted);margin-top:12px;">Tutorial terus ditambah. Belum ada yang dicari? Tanya di grup JUWITA ONE.</div>';
+                wadah.innerHTML = h;
+            }
+
+            window.bantuanCariUbah = function (v) { kataCari = String(v || ""); gambarHasil(); };
+            window.bantuanKeDaftar = function () { gambarDaftar(); };
+
+            window.bantuanBukaTutorial = function (id) {
+                const t = (data || []).find(function (x) { return x.id === id; });
+                if (!t) return;
+                document.getElementById("bantuanKembali").style.display = "";
+                document.getElementById("bantuanJudul").textContent = t.judul;
+                const video = bantuanUrlAman(t.video), gambar = bantuanUrlAman(t.gambar), pdf = bantuanUrlAman(t.pdf);
+                let h = '<div class="bn-detail">';
+                if (t.ringkas) h += '<p class="bn-ringkas">' + esc(t.ringkas) + '</p>';
+                if (video) h += '<video controls playsinline preload="metadata" src="' + esc(video) + '"' + (gambar ? ' poster="' + esc(gambar) + '"' : '') + '></video>';
+                else if (gambar) h += '<a href="' + esc(gambar) + '" target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img src="' + esc(gambar) + '" alt="' + esc(t.judul) + '" loading="lazy"></a>';
+                if (Array.isArray(t.langkah) && t.langkah.length) h += '<ol>' + t.langkah.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join("") + '</ol>';
+                if (t.catatan) h += '<div class="bn-catatan"><i class="fas fa-lightbulb"></i> ' + esc(t.catatan) + '</div>';
+                h += '<div class="bn-aksi">';
+                if (video && gambar) h += '<a href="' + esc(gambar) + '" target="_blank" rel="noopener"><i class="fas fa-image"></i> Gambar langkah</a>';
+                if (pdf) h += '<a href="' + esc(pdf) + '" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> PDF (cetak)</a>';
+                h += '<button type="button" onclick="bantuanKeDaftar()"><i class="fas fa-list"></i> Tutorial lain</button></div>';
+                if (t.diperbarui) h += '<div style="font-size:0.7rem;color:var(--text-muted);margin-top:10px;">Diperbarui ' + esc(t.diperbarui) + '</div>';
+                isi().innerHTML = h + '</div>';
+            };
+
+            // arg "semua" = dari menu Bantuan (tanpa bagian "halaman ini" di atas).
+            window.bukaBantuan = async function (arg) {
+                document.getElementById("navMenu")?.classList.remove("active");
+                halamanAsal = arg === "semua" ? "" : halamanAktif();
+                kataCari = "";
+                document.getElementById("bantuanModal").classList.add("active");
+                if (!data) isi().innerHTML = '<div class="bn-kosong"><i class="fas fa-spinner fa-spin"></i> Memuat tutorial...</div>';
+                try {
+                    await muat();
+                } catch (e) {
+                    if (!data) {
+                        isi().innerHTML = '<div class="bn-kosong">Bantuan belum bisa dimuat (' + esc(e && e.message || "jaringan") + '). Periksa internet lalu coba lagi.</div>';
+                        return;
+                    }
+                }
+                // Tepat satu tutorial untuk halaman ini -> langsung buka.
+                const ini = halamanAsal ? bantuanSaring(data, { halaman: halamanAsal }) : [];
+                if (ini.length === 1) window.bantuanBukaTutorial(ini[0].id);
+                else gambarDaftar();
+            };
+
+            window.tutupBantuan = function () {
+                const m = document.getElementById("bantuanModal");
+                m.classList.remove("active");
+                m.querySelectorAll("video").forEach(function (v) { try { v.pause(); } catch (e) { } });
+            };
+
+            document.addEventListener("keydown", function (e) {
+                if (e.key === "Escape" && document.getElementById("bantuanModal")?.classList.contains("active")) tutupBantuan();
+            });
+        })();
+    </script>
+
+    <!-- ===== PEMBERITAHUAN VERSI BARU =====
+         Tab yang tidak dimuat ulang tetap memakai tampilan lama setelah deploy (kasus 4 Des: fitur
+         dikira hilang). Cek ringan (HEAD, tanpa isi) tiap 3 menit & saat tab kembali aktif;
+         bila Last-Modified/ETag halaman berubah, tampilkan spanduk + tombol Muat Ulang. -->
+    <div id="versiBaruBar" style="display:none;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:100000;background:#1e1b4b;color:#fff;padding:10px 12px 10px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);align-items:center;gap:12px;max-width:94vw;font-size:0.88rem;">
+        <i class="fas fa-sync-alt" style="color:#a5b4fc;"></i>
+        <span style="line-height:1.35;"><b>Versi baru Juwita One tersedia.</b><br><span style="opacity:.85;">Muat ulang agar fitur terbaru aktif.</span></span>
+        <button type="button" onclick="muatUlangVersiBaru()" style="background:#4f46e5;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;white-space:nowrap;">Muat Ulang</button>
+        <button type="button" onclick="tutupVersiBaru()" title="Nanti" style="background:transparent;color:#c7d2fe;border:0;padding:6px;cursor:pointer;"><i class="fas fa-times"></i></button>
+    </div>
+    <script>
+        // Tanda versi dari header respons; null bila server tidak memberi header apa pun.
+        function tandaVersiDariHeader(lastModified, etag) {
+            const lm = String(lastModified || "").trim();
+            // ETag lemah (W/) muncul saat nginx mengompres; buang awalan agar tetap sebanding.
+            const et = String(etag || "").trim().replace(/^W\//, "");
+            if (!lm && !et) return null;
+            return lm + "|" + et;
+        }
+
+        // Berubah hanya bila kedua tanda ada dan berbeda (gagal jaringan / header kosong = tidak berubah).
+        function versiBerubah(awal, kini) {
+            return !!awal && !!kini && awal !== kini;
+        }
+
+        (function () {
+            const JEDA_CEK_MS = 3 * 60 * 1000;
+            let tandaAwal = null;
+            let sudahTampil = false;
+            let ditutupSampai = 0;
+
+            async function ambilTanda() {
+                try {
+                    const url = location.pathname + (location.pathname.indexOf("?") === -1 ? "?" : "&") + "_v=" + Date.now();
+                    const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
+                    if (!res.ok) return null;
+                    return tandaVersiDariHeader(res.headers.get("last-modified"), res.headers.get("etag"));
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            async function cekVersi() {
+                if (document.hidden || sudahTampil) return;
+                const kini = await ambilTanda();
+                if (!kini) return;
+                if (!tandaAwal) { tandaAwal = kini; return; }
+                if (versiBerubah(tandaAwal, kini) && Date.now() >= ditutupSampai) {
+                    sudahTampil = true;
+                    const bar = document.getElementById("versiBaruBar");
+                    if (bar) bar.style.display = "flex";
+                }
+            }
+
+            window.muatUlangVersiBaru = function () {
+                let isiKeranjang = 0;
+                try { isiKeranjang = (typeof cart !== "undefined" && Array.isArray(cart)) ? cart.length : 0; } catch (e) { isiKeranjang = 0; }
+                if (isiKeranjang > 0 && !confirm("Keranjang kasir masih berisi " + isiKeranjang + " barang dan akan kosong bila dimuat ulang.\n\nSelesaikan atau Simpan transaksi dulu. Tetap muat ulang sekarang?")) return;
+                location.reload();
+            };
+
+            // "Nanti": sembunyikan 30 menit, lalu ingatkan lagi.
+            window.tutupVersiBaru = function () {
+                const bar = document.getElementById("versiBaruBar");
+                if (bar) bar.style.display = "none";
+                sudahTampil = false;
+                ditutupSampai = Date.now() + 30 * 60 * 1000;
+            };
+
+            if (location.protocol === "http:" || location.protocol === "https:") {
+                window.addEventListener("load", function () {
+                    cekVersi();
+                    setInterval(cekVersi, JEDA_CEK_MS);
+                    document.addEventListener("visibilitychange", function () { if (!document.hidden) cekVersi(); });
+                });
+            }
+        })();
+    </script>
 
     <script>
         if ("serviceWorker" in navigator) {
