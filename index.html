@@ -15275,6 +15275,85 @@
         </div>
     </div>
 
+    <!-- ===== PEMBERITAHUAN VERSI BARU =====
+         Tab yang tidak dimuat ulang tetap memakai tampilan lama setelah deploy (kasus 4 Des: fitur
+         dikira hilang). Cek ringan (HEAD, tanpa isi) tiap 3 menit & saat tab kembali aktif;
+         bila Last-Modified/ETag halaman berubah, tampilkan spanduk + tombol Muat Ulang. -->
+    <div id="versiBaruBar" style="display:none;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:100000;background:#1e1b4b;color:#fff;padding:10px 12px 10px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);align-items:center;gap:12px;max-width:94vw;font-size:0.88rem;">
+        <i class="fas fa-sync-alt" style="color:#a5b4fc;"></i>
+        <span style="line-height:1.35;"><b>Versi baru Juwita One tersedia.</b><br><span style="opacity:.85;">Muat ulang agar fitur terbaru aktif.</span></span>
+        <button type="button" onclick="muatUlangVersiBaru()" style="background:#4f46e5;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;white-space:nowrap;">Muat Ulang</button>
+        <button type="button" onclick="tutupVersiBaru()" title="Nanti" style="background:transparent;color:#c7d2fe;border:0;padding:6px;cursor:pointer;"><i class="fas fa-times"></i></button>
+    </div>
+    <script>
+        // Tanda versi dari header respons; null bila server tidak memberi header apa pun.
+        function tandaVersiDariHeader(lastModified, etag) {
+            const lm = String(lastModified || "").trim();
+            // ETag lemah (W/) muncul saat nginx mengompres; buang awalan agar tetap sebanding.
+            const et = String(etag || "").trim().replace(/^W\//, "");
+            if (!lm && !et) return null;
+            return lm + "|" + et;
+        }
+
+        // Berubah hanya bila kedua tanda ada dan berbeda (gagal jaringan / header kosong = tidak berubah).
+        function versiBerubah(awal, kini) {
+            return !!awal && !!kini && awal !== kini;
+        }
+
+        (function () {
+            const JEDA_CEK_MS = 3 * 60 * 1000;
+            let tandaAwal = null;
+            let sudahTampil = false;
+            let ditutupSampai = 0;
+
+            async function ambilTanda() {
+                try {
+                    const url = location.pathname + (location.pathname.indexOf("?") === -1 ? "?" : "&") + "_v=" + Date.now();
+                    const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
+                    if (!res.ok) return null;
+                    return tandaVersiDariHeader(res.headers.get("last-modified"), res.headers.get("etag"));
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            async function cekVersi() {
+                if (document.hidden || sudahTampil) return;
+                const kini = await ambilTanda();
+                if (!kini) return;
+                if (!tandaAwal) { tandaAwal = kini; return; }
+                if (versiBerubah(tandaAwal, kini) && Date.now() >= ditutupSampai) {
+                    sudahTampil = true;
+                    const bar = document.getElementById("versiBaruBar");
+                    if (bar) bar.style.display = "flex";
+                }
+            }
+
+            window.muatUlangVersiBaru = function () {
+                let isiKeranjang = 0;
+                try { isiKeranjang = (typeof cart !== "undefined" && Array.isArray(cart)) ? cart.length : 0; } catch (e) { isiKeranjang = 0; }
+                if (isiKeranjang > 0 && !confirm("Keranjang kasir masih berisi " + isiKeranjang + " barang dan akan kosong bila dimuat ulang.\n\nSelesaikan atau Simpan transaksi dulu. Tetap muat ulang sekarang?")) return;
+                location.reload();
+            };
+
+            // "Nanti": sembunyikan 30 menit, lalu ingatkan lagi.
+            window.tutupVersiBaru = function () {
+                const bar = document.getElementById("versiBaruBar");
+                if (bar) bar.style.display = "none";
+                sudahTampil = false;
+                ditutupSampai = Date.now() + 30 * 60 * 1000;
+            };
+
+            if (location.protocol === "http:" || location.protocol === "https:") {
+                window.addEventListener("load", function () {
+                    cekVersi();
+                    setInterval(cekVersi, JEDA_CEK_MS);
+                    document.addEventListener("visibilitychange", function () { if (!document.hidden) cekVersi(); });
+                });
+            }
+        })();
+    </script>
+
     <script>
         if ("serviceWorker" in navigator) {
             window.addEventListener("load", function () {
