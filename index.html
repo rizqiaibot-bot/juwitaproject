@@ -2590,7 +2590,7 @@
                     <div class="form-group" id="rekapBulanWrap" style="min-width:160px;"><label>Bulan</label><select id="rekapPenjualanBulan" class="form-control" onchange="renderRekapPenjualan()"></select></div>
                     <div class="form-group" id="rekapTahunWrap" style="min-width:110px;"><label>Tahun</label><select id="rekapPenjualanTahun" class="form-control" onchange="renderRekapPenjualan()"></select></div>
                     <div class="form-group" id="rekapTanggalWrap" style="min-width:180px;display:none;"><label>Tanggal</label><input type="date" id="rekapTanggal" class="form-control" onchange="renderRekapPenjualan()" /></div>
-                    <div class="form-group" style="min-width:150px;"><label>Channel</label><select id="rekapChannel" class="form-control" onchange="renderRekapPenjualan()"><option value="semua">Semua</option><option value="pos">POS</option><option value="s1">Shopee 1</option><option value="s2">Shopee 2</option></select></div>
+                    <div class="form-group" style="min-width:150px;"><label>Channel</label><select id="rekapChannel" class="form-control" onchange="renderRekapPenjualan()"><option value="semua">Semua</option><option value="pos">POS</option><option value="jk">Cus Jati Kramat</option><option value="s1">Shopee 1</option><option value="s2">Shopee 2</option></select></div>
                     <button class="btn-secondary" onclick="printRekapPenjualan()" style="padding:10px 20px;margin-bottom:2px;"><i class="fas fa-print"></i> Print</button>
                     <button class="btn-secondary" id="rekapPdfBtn" onclick="unduhRekapPdf()" style="padding:10px 20px;margin-bottom:2px;"><i class="fas fa-file-pdf"></i> Unduh PDF</button>
                 </div>
@@ -8573,6 +8573,8 @@
         function rekapChannelBadge(o) {
             const c = o.channel || '';
             if (c === "POS1" || c === "POS2") {
+                const khusus = rekapCusKhusus(o);
+                if (khusus) return '<span style="background:#7c3aed22;color:#7c3aed;padding:3px 9px;border-radius:20px;font-weight:700;font-size:0.72rem;">POS &middot; Cus ' + escHtml(khusus) + '</span>';
                 return '<span style="background:#10b98122;color:#10b981;padding:3px 9px;border-radius:20px;font-weight:600;font-size:0.72rem;">POS</span>';
             }
             if (c === "Shopee") {
@@ -9919,10 +9921,16 @@
             const fmt = n => Number(Math.round(n || 0)).toLocaleString('id-ID');
             if (!rekapProdukRows.length) return '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada barang terjual pada periode ini</td></tr>';
             const t = rekapProdukRows.reduce((s, r) => { s.qty += r.qty; s.omzet += r.omzet; s.modal += r.modal; s.potongan += r.potongan; return s; }, { qty: 0, omzet: 0, modal: 0, potongan: 0 });
-            return rekapProdukRows.map(r => '<tr>' +
-                '<td>' + escHtml(r.nama) + '</td><td>' + fmt(r.qty) + '</td><td>' + fmt(r.omzet) + '</td>' +
+            return rekapProdukRows.map(r => {
+                const laba = r.omzet - r.modal - r.potongan;
+                // Laba minus/0 ditandai merah supaya cepat dibenahi (Dika 4 Des 08.43); modal kosong tidak ditandai.
+                const rugi = r.modal > 0 && Math.round(laba) <= 0;
+                return '<tr' + (rugi ? ' style="background:' + (Math.round(laba) < 0 ? '#ef444418' : '#f59e0b18') + ';"' : '') + '>' +
+                '<td>' + escHtml(r.nama) + (r.khusus ? ' <small style="color:#7c3aed;font-weight:700;">[Cus Jati Kramat]</small>' : '') + '</td><td>' + fmt(r.qty) + '</td><td>' + fmt(r.omzet) + '</td>' +
                 '<td>' + (r.modalPcs > 0 ? fmt(r.modalPcs) : '<span style="color:var(--danger);">belum diisi</span>') + '</td>' +
-                '<td>' + fmt(r.modal) + '</td><td>' + (r.potongan ? fmt(r.potongan) + (r.omzet > 0 ? ' <small style="color:var(--text-muted);">(' + (r.potongan * 100 / r.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)</small>' : '') : (r.potMenunggu ? '<small style="color:var(--warning);">menunggu data Shopee</small>' : '-')) + '</td><td>' + fmt(r.omzet - r.modal - r.potongan) + '</td></tr>').join('') +
+                '<td>' + fmt(r.modal) + '</td><td>' + (r.potongan ? fmt(r.potongan) + (r.omzet > 0 ? ' <small style="color:var(--text-muted);">(' + (r.potongan * 100 / r.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)</small>' : '') : (r.potMenunggu ? '<small style="color:var(--warning);">menunggu data Shopee</small>' : '-')) + '</td><td>' +
+                (rugi ? '<b style="color:' + (Math.round(laba) < 0 ? 'var(--danger)' : 'var(--warning)') + ';">' + fmt(laba) + ' ' + (Math.round(laba) < 0 ? 'RUGI' : 'LABA 0') + '</b>' : fmt(laba)) + '</td></tr>';
+            }).join('') +
                 '<tr style="font-weight:800;background:var(--bg-primary);"><td>TOTAL</td><td>' + fmt(t.qty) + '</td><td>' + fmt(t.omzet) +
                 '</td><td></td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.potongan) + (t.omzet > 0 && t.potongan ? ' (' + (t.potongan * 100 / t.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)' : '') + '</td><td>' + fmt(t.omzet - t.modal - t.potongan) + '</td></tr>';
         }
@@ -10332,16 +10340,25 @@
         // Order dalam periode terpilih. Bulanan = rentang bulan WIB (YYYY-MM);
         // Harian = satu tanggal WIB (dengan tutup buku 23:00 seperti sebelumnya).
         // Filter channel Rekap Penjualan (permintaan Dika 1 Des): Semua / POS / Shopee 1 / Shopee 2.
+        // Pelanggan khusus yang ditandai di Rekap (Dika 4 Des 08.43): badge ungu + filter sendiri,
+        // supaya kerugian/laba 0 ke pelanggan ini cepat terlihat. Tambah nama lain di daftar ini bila perlu.
+        const REKAP_CUSTOMER_KHUSUS = ["JUWITA JATI KRAMAT"];
+        function rekapCusKhusus(o) {
+            if (!o || (o.channel !== "POS1" && o.channel !== "POS2")) return "";
+            const c = String(o.customer || "").trim().toUpperCase();
+            return REKAP_CUSTOMER_KHUSUS.indexOf(c) >= 0 ? c.replace(/^JUWITA /, "") : "";
+        }
         function rekapChannelValue() {
             const el = document.getElementById("rekapChannel");
             return el ? el.value : "semua";
         }
         function rekapChannelLabel() {
-            return { semua: "Semua Channel", pos: "POS", s1: "Shopee 1", s2: "Shopee 2" }[rekapChannelValue()] || "Semua Channel";
+            return { semua: "Semua Channel", pos: "POS", jk: "Cus Jati Kramat", s1: "Shopee 1", s2: "Shopee 2" }[rekapChannelValue()] || "Semua Channel";
         }
         function rekapChannelMatch(o) {
             const v = rekapChannelValue();
             if (v === "pos") return o.channel === "POS1" || o.channel === "POS2";
+            if (v === "jk") return !!rekapCusKhusus(o);
             if (v === "s1") return o.channel === "Shopee" && String(o.shop_id || "") === "724153261";
             if (v === "s2") return o.channel === "Shopee" && String(o.shop_id || "") === "1214362884";
             return true;
@@ -10488,7 +10505,7 @@
             // termasuk channel yang 0 transaksi.
             const chv = rekapChannelValue();
             const rows = groupOrder.filter(function (label) {
-                if (chv === "pos") return label === "POS";
+                if (chv === "pos" || chv === "jk") return label === "POS";
                 if (chv === "s1") return label.indexOf("Shopee 1") === 0;
                 if (chv === "s2") return label.indexOf("Shopee 2") === 0;
                 return true;
@@ -10521,6 +10538,7 @@
                     const m = modalById[String(i.product_id)] || 0;
                     const a = produkAgg[key] || (produkAgg[key] = { nama: i.product_name || ("#" + key), qty: 0, omzet: 0, modalPcs: m, modal: 0, potongan: 0 });
                     a.qty += q; a.omzet += sub; a.modal += q * m;
+                    if (rekapCusKhusus(o)) a.khusus = true;
                     if (potOrder) a.potongan += nilaiOrder > 0 ? potOrder * sub / nilaiOrder : potOrder / items.length;
                     if (o.channel === "Shopee" && !(o.orderId in rekapPotonganShopee)) a.potMenunggu = true;
                 });
