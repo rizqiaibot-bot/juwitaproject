@@ -5084,6 +5084,13 @@
 
         // Polling hanya boleh jalan setelah sesi authenticated. Auth memakai
         // sesi login aktif (client lokal) — tanpa service-role key/secret.
+        let ordersLastFetchMs = 0;
+        // Kembali ke tab / pindah dari Kasir: segarkan bila data >30 detik.
+        function ordersRefreshIfStale() {
+            if (ordersRefreshTimer !== null && Date.now() - ordersLastFetchMs > 30000) refreshOrdersLight();
+        }
+        document.addEventListener("visibilitychange", function () { if (!document.hidden) ordersRefreshIfStale(); });
+
         async function isOrdersPollAllowed() {
             return !!currentUser && canReadOrders();
         }
@@ -5136,6 +5143,10 @@
                 return;
             }
             if (ordersRefreshInFlight) return;
+            // Hemat kuota (Dika 4 Des 08.37): tiap tarik = semua pesanan (±330 KB).
+            // Lewati saat tab/app tidak dilihat; di layar Kasir cukup tiap 2 menit.
+            if (document.hidden) return;
+            if (document.body.classList.contains("pos-mode") && Date.now() - ordersLastFetchMs < 120000) return;
             if (navigator.onLine === false) {
                 setOrdersLiveIndicator(false);
                 return;
@@ -5173,6 +5184,7 @@
                 renderWarehousePicking(activePick ? activePick.dataset.filter : undefined);
                 renderProsesPesanan();
 
+                ordersLastFetchMs = Date.now();
                 setOrdersLiveIndicator(true);
                 console.log("[Juwita Live] Penjualan synced " + wibNowStamp());
             } catch (err) {
@@ -12789,6 +12801,7 @@
             // Ingat halaman terakhir agar refresh tidak kembali ke halaman awal.
             if (target) { try { localStorage.setItem("juwita_last_page", pageId); } catch (e) { } }
             if (pageId === "proses-pesanan") setTimeout(() => renderProsesPesanan(), 10);
+            if (pageId !== "pos") setTimeout(ordersRefreshIfStale, 0);
 
             document.querySelectorAll("#navMenu li").forEach(n => {
                 n.classList.remove("active");
