@@ -1,0 +1,74 @@
+// TES menu Bantuan (index.html) + isi tutorial/bantuan.json. Fungsi diekstrak dari index.html asli.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const HTML = fs.readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+const DATA = JSON.parse(fs.readFileSync(new URL("../../tutorial/bantuan.json", import.meta.url), "utf8"));
+
+function ambilFungsi(nama) {
+  const awal = HTML.indexOf("function " + nama + "(");
+  assert.notEqual(awal, -1, "tidak ditemukan: " + nama);
+  let i = HTML.indexOf("{", awal), dalam = 0;
+  for (; i < HTML.length; i++) {
+    if (HTML[i] === "{") dalam++;
+    else if (HTML[i] === "}" && --dalam === 0) break;
+  }
+  return HTML.slice(awal, i + 1);
+}
+
+const ctx = {};
+vm.createContext(ctx);
+vm.runInContext(["bantuanUrlAman", "bantuanSaring", "bantuanKelompok"].map(ambilFungsi).join("\n"), ctx);
+
+const CONTOH = [
+  { id: "a", bagian: "Kasir", judul: "Bayar tunai", halaman: ["pos"], langkah: ["Klik Uang Pas"] },
+  { id: "b", bagian: "Gudang", judul: "Packing", halaman: ["proses-pesanan"], kata_kunci: ["shopee"] },
+  { id: "c", bagian: "Kasir", judul: "Tutup buku", halaman: ["rekap-penjualan", "pos"] },
+  { id: "rusak" }
+];
+
+test("url media hanya dari /tutorial/ sendiri", () => {
+  assert.equal(ctx.bantuanUrlAman("/tutorial/kasir-dasar.mp4"), "/tutorial/kasir-dasar.mp4");
+  assert.equal(ctx.bantuanUrlAman("kasir-dasar.jpg"), "/tutorial/kasir-dasar.jpg");
+  assert.equal(ctx.bantuanUrlAman("javascript:alert(1)"), "");
+  assert.equal(ctx.bantuanUrlAman("https://contoh.com/x.mp4"), "");
+  assert.equal(ctx.bantuanUrlAman("/tutorial/../index.html"), "");
+  assert.equal(ctx.bantuanUrlAman('/tutorial/a"b.jpg'), "");
+  assert.equal(ctx.bantuanUrlAman(null), "");
+});
+
+test("saring per halaman & kata kunci (semua kata wajib ada)", () => {
+  assert.deepEqual(Array.from(ctx.bantuanSaring(CONTOH, { halaman: "pos" }), t => t.id), ["a", "c"]);
+  assert.deepEqual(Array.from(ctx.bantuanSaring(CONTOH, { kata: "SHOPEE" }), t => t.id), ["b"]);
+  assert.deepEqual(Array.from(ctx.bantuanSaring(CONTOH, { kata: "uang pas" }), t => t.id), ["a"]);
+  assert.deepEqual(Array.from(ctx.bantuanSaring(CONTOH, { kata: "uang shopee" }), t => t.id), []);
+  assert.equal(ctx.bantuanSaring(CONTOH, {}).length, 3, "tanpa judul dibuang");
+  assert.equal(ctx.bantuanSaring(null, {}).length, 0);
+});
+
+test("kelompok per bagian, urutan kemunculan pertama", () => {
+  const g = ctx.bantuanKelompok(ctx.bantuanSaring(CONTOH, {}));
+  assert.deepEqual(Array.from(g, x => x.bagian), ["Kasir", "Gudang"]);
+  assert.equal(g[0].isi.length, 2);
+});
+
+test("bantuan.json valid: id unik, halaman ada di index.html, media aman", () => {
+  assert.ok(Array.isArray(DATA.tutorial) && DATA.tutorial.length > 0);
+  const id = new Set();
+  for (const t of DATA.tutorial) {
+    assert.ok(t.id && t.judul && t.bagian, "id/judul/bagian wajib: " + JSON.stringify(t).slice(0, 60));
+    assert.ok(!id.has(t.id), "id dobel: " + t.id); id.add(t.id);
+    assert.ok(Array.isArray(t.langkah) && t.langkah.length > 0, "langkah kosong: " + t.id);
+    for (const h of t.halaman || []) assert.match(HTML, new RegExp('id="page-' + h + '"'), "halaman tidak ada: " + h);
+    for (const k of ["gambar", "video", "pdf"]) if (t[k]) assert.notEqual(ctx.bantuanUrlAman(t[k]), "", k + " tidak aman: " + t.id);
+  }
+});
+
+test("tombol ?, menu Bantuan, tombol bar kasir ada", () => {
+  assert.match(HTML, /id="bantuanFab"/);
+  assert.match(HTML, /data-bantuan-nav="1"/);
+  assert.match(HTML, /class="pb-btn" onclick="bukaBantuan\(\)"/);
+  assert.match(HTML, /classList\.toggle\("bantuan-login", !!currentUser\)/);
+});

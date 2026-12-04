@@ -1,0 +1,89 @@
+{
+  "versi": "2026-12-05",
+  "keterangan": "Daftar tutorial menu Bantuan Juwita One. Diubah = langsung tampil (tanpa deploy index.html). Berkas media di folder yang sama (/var/www/html/tutorial/). halaman = id halaman aplikasi (page-<id>) tempat tombol ? membuka tutorial ini.",
+  "tutorial": [
+    {
+      "id": "kasir-dasar",
+      "bagian": "Kasir",
+      "judul": "Transaksi kasir: scan barang sampai kembalian",
+      "ringkas": "Cara melayani pembeli dari awal sampai struk keluar.",
+      "halaman": ["pos"],
+      "kata_kunci": ["kasir", "pos", "scan", "barcode", "bayar", "tunai", "cash", "kembalian", "struk", "jumlah", "qty"],
+      "langkah": [
+        "Buka menu POS. Kotak \"Scan Barcode\" di atas sudah siap dipakai.",
+        "Scan barcode barang. Barang langsung masuk ke Keranjang di sebelah kanan.",
+        "Barang tanpa barcode: ketik namanya di kotak yang sama, lalu klik barangnya di daftar (atau tekan Enter).",
+        "Ubah jumlah dengan tombol + dan - di keranjang. Jumlah banyak: klik angkanya, lalu ketik jumlahnya.",
+        "Salah barang? Klik tombol tempat sampah merah di baris barang itu.",
+        "Pilih cara bayar: Cash, QRIS, EDC, Transfer, atau Piutang. Biasanya Cash sudah terpilih.",
+        "Cash: ketik uang yang diterima di kotak Bayar, atau klik Uang Pas / 50.000 / 100.000. Kembalian tampil otomatis.",
+        "Cek Total Akhir sekali lagi, lalu klik Proses Transaksi.",
+        "Muncul Transaksi Berhasil: klik Cetak Struk bila pembeli minta, lalu Selesai & Tutup. Keranjang kosong, siap pembeli berikutnya."
+      ],
+      "catatan": "Pastikan cara bayar BENAR sebelum Proses Transaksi (QRIS jangan tercatat Cash). Keranjang hilang bila halaman dimuat ulang; pakai tombol Simpan di Keranjang bila harus ditinggal.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "catat-pengeluaran-laci",
+      "bagian": "Kasir",
+      "judul": "Catat pengeluaran dari laci kasir (mis. bensin)",
+      "ringkas": "Uang keluar dari laci dicatat agar tutup buku tunai cocok.",
+      "halaman": ["akuntansi"],
+      "kata_kunci": ["pengeluaran", "uang keluar", "laci", "bensin", "kas"],
+      "langkah": [
+        "Buka menu Akuntansi.",
+        "Klik tombol Uang Keluar.",
+        "Isi Nominal (Rp). Contoh: 10000.",
+        "Keluar dari Akun: pilih Laci Kasir (wajib, agar masuk tutup buku tunai).",
+        "Isi Keterangan. Contoh: Bensin motor antar pesanan.",
+        "Klik Simpan. Pengeluaran muncul di Rekap Penjualan > Harian > Kas Tunai."
+      ],
+      "gambar": "/tutorial/catat-pengeluaran-laci.jpg",
+      "video": null,
+      "pdf": null,
+      "diperbarui": "1 Des 2026"
+    },
+    {
+      "id": "rekap-channel-kas",
+      "bagian": "Kasir",
+      "judul": "Tutup buku: rekap per channel & kas tunai laci",
+      "ringkas": "Cek omzet POS/Shopee dan uang yang harus ada di laci.",
+      "halaman": ["rekap-penjualan"],
+      "kata_kunci": ["tutup buku", "rekap", "harian", "channel", "kas", "laci", "print", "cetak"],
+      "langkah": [
+        "Buka menu Penjualan > Rekap Penjualan.",
+        "Periode: pilih Harian, lalu pilih Tanggal.",
+        "Channel: Semua / POS / Shopee 1 / Shopee 2. Layar dan cetakan ikut pilihan ini.",
+        "Bagian Kas Tunai (Laci Kasir) muncul otomatis, berisi Uang Keluar dari Laci Kasir (menu Akuntansi).",
+        "Kas bersih = Cash POS dikurangi pengeluaran. Angka ini harus sama dengan uang fisik di laci.",
+        "Klik Print untuk mencetak rekap. Bagian Kas Tunai ikut tercetak."
+      ],
+      "gambar": "/tutorial/rekap-channel-kas.jpg",
+      "video": null,
+      "pdf": null,
+      "diperbarui": "1 Des 2026"
+    },
+    {
+      "id": "prioritas-kurir",
+      "bagian": "Gudang & Shopee",
+      "judul": "Proses pesanan: urutan prioritas kurir & catatan pembeli",
+      "ringkas": "Pesanan mana yang dikerjakan duluan, dan arti warna label.",
+      "halaman": ["proses-pesanan"],
+      "kata_kunci": ["shopee", "antrean", "kurir", "instant", "sameday", "catatan", "packing"],
+      "langkah": [
+        "Buka Gudang > Proses Pesanan. Antrean otomatis diurutkan prioritas kurir: yang paling atas dikerjakan duluan.",
+        "MERAH = Instant Prioritas. Paling cepat, dahulukan.",
+        "ORANYE = Instant (SPX/GoSend/Grab). Berikutnya.",
+        "KUNING = Sameday, ABU-ABU = Reguler (JNE dll). Terakhir.",
+        "Kotak kuning = catatan pembeli dari Shopee (contoh: TOLONG POTONG 10). Baca sebelum mengambil barang."
+      ],
+      "gambar": "/tutorial/prioritas-kurir.jpg",
+      "video": null,
+      "pdf": null,
+      "diperbarui": "4 Des 2026"
+    }
+  ]
+}
