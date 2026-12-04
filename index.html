@@ -653,6 +653,26 @@
             #rekapPrintArea .rp-detail .badge-status::before {
                 display: none !important;
             }
+            /* Tabel lebar (Ringkasan Channel 9 kolom, Per Kasir 8 kolom): font kecil,
+               angka tidak dipotong, judul kolom boleh turun baris (Dika 4 Des 10.31). */
+            #rekapPrintArea .rp-lebar {
+                font-size: 9px;
+                table-layout: auto;
+            }
+            #rekapPrintArea .rp-lebar th,
+            #rekapPrintArea .rp-lebar td {
+                padding: 3px 4px;
+                word-break: normal;
+                white-space: nowrap;
+            }
+            #rekapPrintArea .rp-lebar th {
+                white-space: normal;
+                letter-spacing: 0;
+            }
+            #rekapPrintArea .rp-lebar td:first-child {
+                white-space: normal;
+                min-width: 70px;
+            }
         }
 
         /* ===== FILTER ===== */
@@ -10094,7 +10114,10 @@
                 ".rekap-pdf-doc .rp-detail{font-size:9px;}",
                 ".rekap-pdf-doc .rp-detail th,.rekap-pdf-doc .rp-detail td{padding:3px 6px;white-space:nowrap;}",
                 ".rekap-pdf-doc .rp-detail td span{font-size:inherit;padding:0;background:transparent;border-radius:0;font-weight:600;color:#000;}",
-                ".rekap-pdf-doc .badge-status::before{display:none;}"
+                ".rekap-pdf-doc .badge-status::before{display:none;}",
+                ".rekap-pdf-doc .rp-lebar{font-size:9px;table-layout:auto;}",
+                ".rekap-pdf-doc .rp-lebar th,.rekap-pdf-doc .rp-lebar td{padding:3px 4px;white-space:nowrap;}",
+                ".rekap-pdf-doc .rp-lebar th,.rekap-pdf-doc .rp-lebar td:first-child{white-space:normal;}"
             ].join("");
             // Wadah luar disembunyikan di luar layar; yang difoto html2pdf = isi
             // (tanpa posisi). Kalau wadah luar langsung diberikan, klon html2pdf ikut
@@ -10184,7 +10207,7 @@
                         '<div>Laba Kotor: <span>' + txt("rekapLaba") + '</span></div>' : '') +
                 '</div>' +
                 '<h3>Ringkasan Channel</h3>' +
-                '<table><thead><tr><th>Channel</th><th>Omzet</th><th>Transaksi</th>' +
+                '<table class="rp-lebar"><thead><tr><th>Channel</th><th>Omzet</th><th>Transaksi</th>' +
                     (showDetail ? '<th>Item</th><th>Modal</th><th>Potongan Shopee</th><th>Packing</th><th>Karyawan</th><th>Laba</th>' : '') + '</tr></thead>' +
                 '<tbody>' + rowsHtml("rekapTableBody") + '</tbody></table>' +
                 (showDetail
@@ -10201,7 +10224,7 @@
                           '</tbody></table>'
                         : '') +
                       '<h3>Per Kasir (POS)</h3>' +
-                      '<table><thead><tr><th>Kasir</th><th>Trx</th><th>Omzet</th><th>Cash</th><th>QRIS</th><th>EDC</th><th>Transfer</th><th>Piutang</th></tr></thead>' +
+                      '<table class="rp-lebar"><thead><tr><th>Kasir</th><th>Trx</th><th>Omzet</th><th>Cash</th><th>QRIS</th><th>EDC</th><th>Transfer</th><th>Piutang</th></tr></thead>' +
                       '<tbody>' + rowsHtml("rekapKasirBody") + '</tbody></table>' +
                       '<h3>Rincian per Produk (Laba = Omzet - Modal - Potongan Shopee)</h3>' +
                       '<table><thead><tr><th>Produk</th><th>Qty</th><th>Omzet</th><th>Modal/pcs</th><th>Modal</th><th>Potongan Shopee</th><th>Laba</th></tr></thead>' +
