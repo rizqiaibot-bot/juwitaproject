@@ -23,6 +23,7 @@ import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { adaUbahHarga, canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
 import { externalizeProductPhoto } from "./product-photo.js";
+import { blokAksiBatalShopee } from "./shopee-batal.js";
 import { aggregateCustomers } from "./customer-name.js";
 import { createPushRunner, pushCallbackUrl, pushPartnerKeys, pushShopIds, verifyPushSignature, parseOrderPush } from "./shopee-push.js";
 import { fetchMessages, submitPrompt, changesStatus, approveDeploy, cancelChanges, activity } from "./jffbot.js";
@@ -1584,6 +1585,16 @@ async function handleOrdersPatch(req, res, orderId) {
         error: "invalid_transition",
         message: `Order ${orderId} berstatus "${row.wmsstatus}", tidak bisa ${WMS_ACTION_LABEL[action]}`,
       });
+    }
+    // Pesanan dibatalkan / diajukan batal di Shopee: jangan lanjut dikemas/dikirim.
+    const mp = await client.query(
+      "SELECT order_status FROM marketplace_orders WHERE platform = 'shopee' AND internal_order_id = $1 LIMIT 1",
+      [orderId]
+    );
+    const blok = blokAksiBatalShopee(action, mp.rows[0] && mp.rows[0].order_status);
+    if (blok) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 409, { error: "order_batal_shopee", message: `${orderId}: ${blok}` });
     }
     if (action === "claim" || action === "unclaim") {
       const { rows } = action === "claim"
@@ -3218,12 +3229,15 @@ const server = http.createServer(async (req, res) => {
     try {
       const { rows } = await pool.query(
         // + batas_kirim (ship_by_date, detik epoch) untuk hitung mundur "Atur pickup dalam ..." (permintaan Dika 1 Des 21.28).
+        // + status_shopee: pesanan batal setelah dikemas diberi peringatan merah (inisiatif 5 Des).
         `SELECT internal_order_id AS orderid, raw_payload->>'message_to_seller' AS catatan,
-                NULLIF(raw_payload->>'ship_by_date', '')::bigint AS batas_kirim
+                NULLIF(raw_payload->>'ship_by_date', '')::bigint AS batas_kirim,
+                CASE WHEN order_status IN ('CANCELLED', 'IN_CANCEL', 'TO_RETURN') THEN order_status END AS status_shopee
            FROM marketplace_orders
           WHERE internal_order_id IS NOT NULL
             AND (COALESCE(raw_payload->>'message_to_seller', '') <> ''
-                 OR COALESCE(raw_payload->>'ship_by_date', '') ~ '^[1-9][0-9]*$')
+                 OR COALESCE(raw_payload->>'ship_by_date', '') ~ '^[1-9][0-9]*$'
+                 OR order_status IN ('CANCELLED', 'IN_CANCEL', 'TO_RETURN'))
             AND created_at > now() - interval '14 days'`
       );
       return sendJson(res, 200, { data: rows });

@@ -8948,13 +8948,15 @@
             try {
                 const res = await apiFetch("/api/orders/catatan-pembeli");
                 if (res.ok && res.data && Array.isArray(res.data.data)) {
-                    const m = {}, b = {};
+                    const m = {}, b = {}, bt = {};
                     res.data.data.forEach(r => {
                         if (r.orderid && r.catatan) m[r.orderid] = r.catatan;
+                        if (r.orderid && r.status_shopee) bt[r.orderid] = String(r.status_shopee).toUpperCase();
                         if (r.orderid && Number(r.batas_kirim) > 0) b[r.orderid] = Number(r.batas_kirim) * 1000;
                     });
                     pqCatatan = m;
                     pqBatas = b;
+                    pqBatalShopee = bt;
                     const pg = document.getElementById("page-proses-pesanan");
                     if (pg && pg.classList.contains("active")) renderProsesPesanan();
                 }
@@ -8986,6 +8988,18 @@
                 el.lastElementChild.textContent = x.t;
             });
         }, 30000);
+        // Pesanan DIBATALKAN pembeli di Shopee setelah diambil/dikemas (inisiatif 5 Des): jangan dikirim.
+        // Server juga menolak Selesai Ambil / Packing / Serah Kurir untuk pesanan ini.
+        let pqBatalShopee = {};
+        function pqBatal(o) { return !!(o && isShopeeOrder(o) && pqBatalShopee[o.orderId]); }
+        function pqBatalHtml(o) {
+            const st = pqBatal(o) && pqBatalShopee[o.orderId];
+            if (!st) return "";
+            const t = st === "IN_CANCEL"
+                ? "PEMBELI MENGAJUKAN BATAL di Shopee. Jangan dikirim dulu; cek Seller Centre (terima/tolak pembatalan)."
+                : "DIBATALKAN PEMBELI di Shopee. JANGAN DIKIRIM. Bongkar paketnya dan kembalikan barang ke rak.";
+            return `<div class="pq-batal" style="margin-top:6px;padding:8px 10px;border-radius:8px;background:#7f1d1d;color:#fff;font-size:0.82rem;font-weight:800;"><i class="fas fa-ban"></i> ${t}</div>`;
+        }
         function pqCatatanHtml(o) {
             const c = pqCatatan[o.orderId];
             if (!c) return "";
@@ -9008,9 +9022,12 @@
             renderProsesPesanan();
         }
         function pqToggleOpen(orderId) { pqOpen[orderId] = !pqOpen[orderId]; renderProsesPesanan(); }
-        function pqTogglePilih(orderId) { pqSerahPilih[orderId] = !pqSerahPilih[orderId]; renderProsesPesanan(); }
+        function pqTogglePilih(orderId) {
+            if (pqBatal(getOrder(orderId))) { showToast(`${orderId} dibatalkan pembeli di Shopee, jangan dikirim`, "error"); return; }
+            pqSerahPilih[orderId] = !pqSerahPilih[orderId]; renderProsesPesanan();
+        }
         function pqPilihSemua(on) {
-            pqOrdersFor("serah").forEach(o => { pqSerahPilih[o.orderId] = !!on; });
+            pqOrdersFor("serah").forEach(o => { pqSerahPilih[o.orderId] = !!on && !pqBatal(o); });
             renderProsesPesanan();
         }
 
@@ -9031,6 +9048,7 @@
                     <div class="pq-id">${escHtml(o.orderId)} ${renderChannelBadge(o.channel)}</div>
                     <div class="pq-sub">${escHtml(o.customer || "-")} &middot; ${fmtOrderDate(o) || ""} &middot; ${items.length} barang, ${qty} pcs</div>
                     <div style="margin-top:4px;">${pqKurirBadge(o)} ${pqBatasBadge(o)}</div>
+                    ${pqBatalHtml(o)}
                     ${pqCatatanHtml(o)}
                 </div>
                 <div class="pq-head-r">${extra || ""}</div>
@@ -9093,7 +9111,7 @@
                 const sedang = o.wmsStatus === "Packing";
                 const shopee = isShopeeOrder(o);
                 const busy = pqBusy[o.orderId] ? 'disabled' : '';
-                const actions = !sedang
+                const actions = pqBatal(o) ? '' : !sedang
                     ? `<button class="pq-btn pq-primary" ${busy} onclick="pqMulaiPacking('${o.orderId}')"><i class="fas fa-box-open"></i> Mulai Packing${shopee ? ' &amp; Cetak Resi' : ''}</button>`
                     : `${shopee ? `<button class="pq-btn" onclick="printShopeeLabel('${o.orderId}')"><i class="fas fa-receipt"></i> Cetak Resi</button>` : ''}
                        <button class="pq-btn" onclick="printLabel('${o.orderId}')"><i class="fas fa-tag"></i> Label Isi</button>
@@ -9112,19 +9130,20 @@
             const done = ordersData
                 .filter(o => o.wmsStatus === "Dikirim" && o.shipped_at && fmtWIB(o.shipped_at).slice(0, 10) === today)
                 .sort((a, b) => String(b.shipped_at).localeCompare(String(a.shipped_at)));
-            Object.keys(pqSerahPilih).forEach(id => { if (!list.some(o => o.orderId === id)) delete pqSerahPilih[id]; });
+            Object.keys(pqSerahPilih).forEach(id => { if (!list.some(o => o.orderId === id && !pqBatal(o))) delete pqSerahPilih[id]; });
             const nPilih = list.filter(o => pqSerahPilih[o.orderId]).length;
+            const nBoleh = list.filter(o => !pqBatal(o)).length;
             let html = '';
             if (!list.length) {
                 html += pqEmpty("Tidak ada paket yang menunggu kurir");
             } else {
                 html += `<div class="pq-card pq-toolbar">
-                    <label class="pq-click" style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.82rem;"><input type="checkbox" ${nPilih === list.length ? 'checked' : ''} onchange="pqPilihSemua(this.checked)"> Pilih semua (${list.length})</label>
+                    <label class="pq-click" style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.82rem;"><input type="checkbox" ${nBoleh && nPilih === nBoleh ? 'checked' : ''} onchange="pqPilihSemua(this.checked)"> Pilih semua (${nBoleh})</label>
                     <button class="pq-btn pq-primary" ${nPilih ? '' : 'disabled'} onclick="pqSerahkan()"><i class="fas fa-truck"></i> Serahkan ke Kurir (${nPilih})</button>
                 </div>`;
                 html += list.map(o => `<div class="pq-card pq-click${pqSerahPilih[o.orderId] ? ' pq-mine' : ''}" onclick="pqTogglePilih('${o.orderId}')">
                     <div style="display:flex;gap:10px;align-items:flex-start;">
-                        <input type="checkbox" style="margin-top:4px;" ${pqSerahPilih[o.orderId] ? 'checked' : ''} onclick="event.stopPropagation();pqTogglePilih('${o.orderId}')">
+                        <input type="checkbox" style="margin-top:4px;" ${pqSerahPilih[o.orderId] ? 'checked' : ''} ${pqBatal(o) ? 'disabled' : ''} onclick="event.stopPropagation();pqTogglePilih('${o.orderId}')">
                         <div style="flex:1;min-width:0;">${pqHead(o, pqResiBadge(o))}
                             <div class="pq-sub">Kurir: <b>${escHtml(o.courier && o.courier !== '-' ? o.courier : 'J&T Express')}</b>${o.packed_by ? ' &middot; dipacking ' + escHtml(o.packed_by) : ''}</div>
                         </div>
@@ -9255,7 +9274,7 @@
         }
 
         async function pqSerahkan() {
-            const list = pqOrdersFor("serah").filter(o => pqSerahPilih[o.orderId]);
+            const list = pqOrdersFor("serah").filter(o => pqSerahPilih[o.orderId] && !pqBatal(o));
             if (!list.length) return;
             const tanpaResi = list.filter(o => isShopeeOrder(o) && !pqAdaResi(o)).length;
             if (!confirm(`Serahkan ${list.length} paket ke kurir?` + (tanpaResi ? `\n\n${tanpaResi} paket Shopee belum punya resi; resi akan diatur otomatis.` : ""))) return;

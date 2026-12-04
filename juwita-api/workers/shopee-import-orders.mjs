@@ -27,6 +27,7 @@ import { pathToFileURL } from "node:url";
 import { orderDayStamp, insertWithUniqueOrderId, lockOrderDay } from "../src/order-id.js";
 import { syncProductsStockTunggu as syncProductsStock, getShopeeResi } from "../src/shopee.js";
 import { shopeeCustomerName } from "../src/customer-name.js";
+import { kembalikanStokPesananShopee } from "../src/shopee-batal.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL wajib di-set");
@@ -753,27 +754,7 @@ export async function kembalikanStokBatal(db, r) {
   const produk = [];
   try {
     await client.query("BEGIN");
-    const { rows: sudah } = await client.query(
-      "SELECT 1 FROM stock_mutations WHERE source LIKE $1 LIMIT 1", ["Batal Shopee: " + r.mp_order_id + "%"]
-    );
-    if (!sudah.length) {
-      const { rows: keluar } = await client.query(
-        `SELECT product_id, SUM(quantity) AS qty FROM stock_mutations
-          WHERE type = 'OUT' AND source = $1 GROUP BY product_id ORDER BY product_id`, ["Shopee: " + r.mp_order_id]
-      );
-      for (const k of keluar) {
-        const { rows: p } = await client.query("SELECT id, name, stock FROM products WHERE id = $1 FOR UPDATE", [k.product_id]);
-        if (!p.length) continue;
-        const before = Number(p[0].stock) || 0, qty = Number(k.qty) || 0;
-        await client.query("UPDATE products SET stock = stock + $1 WHERE id = $2", [qty, k.product_id]);
-        await client.query(
-          `INSERT INTO stock_mutations (product_id, product_name, type, quantity, qty_before, qty_after, source, shopee_account, sync_status)
-           VALUES ($1,$2,'IN',$3,$4,$5,$6,'toko_1','synced')`,
-          [k.product_id, p[0].name, qty, before, before + qty, `Batal Shopee: ${r.mp_order_id} (${r.orderid})`]
-        );
-        produk.push(Number(k.product_id));
-      }
-    }
+    produk.push(...await kembalikanStokPesananShopee(client, r));
     await client.query("UPDATE orders SET wmsstatus = 'Batal', paystatus = 'Batal' WHERE orderid = $1 AND COALESCE(wmsstatus,'') IN ('Baru','Diambil')", [r.orderid]);
     await client.query("COMMIT");
   } catch (e) {
