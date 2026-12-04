@@ -169,6 +169,30 @@
       "diperbarui": "1 Des 2026"
     },
     {
+      "id": "pesanan-shopee-alur",
+      "bagian": "Gudang & Shopee",
+      "judul": "Proses pesanan Shopee: Antrean, Ambil Barang, Packing, Serah Kurir",
+      "ringkas": "Langkah gudang dari pesanan masuk sampai paket diserahkan ke kurir.",
+      "halaman": ["proses-pesanan"],
+      "kata_kunci": ["shopee", "pesanan", "order", "antrean", "ambil", "pick", "picking", "packing", "resi", "label", "kurir", "serah", "kirim"],
+      "langkah": [
+        "Buka Gudang > Proses Pesanan. Ada 4 tab berurutan: Antrean, Ambil Barang, Packing, Serah Kurir. Angka di tab = jumlah pesanan di tahap itu.",
+        "Tab Antrean: pesanan paling atas dikerjakan duluan (kurir instan di atas). Baca kotak kuning Catatan pembeli dan label waktu Atur pickup. Klik lihat barang untuk mengintip isinya.",
+        "Klik Ambil. Pesanan pindah ke tab Ambil Barang atas nama Anda, jadi teman lain tidak mengambil pesanan yang sama.",
+        "Tab Ambil Barang: ambil barang di rak, lalu KETUK tiap barang yang sudah di tangan sampai semua tercentang (mis. 3/3). Tidak jadi? Klik Kembalikan.",
+        "Klik Selesai Ambil. Resi Shopee diminta otomatis di latar belakang, pesanan pindah ke tab Packing.",
+        "Tab Packing: klik Mulai Packing & Cetak Resi. Label resi tercetak. Kurir instan: pada saat ini driver baru dipanggil, jadi tekan saat barang memang siap dikemas.",
+        "Kemas barang, tempel resi. Perlu cetak lagi? Klik Cetak Resi atau Label Isi. Lalu klik Selesai Packing.",
+        "Tab Serah Kurir: saat kurir datang, centang paket yang diambil kurir (atau Pilih semua), lalu klik Serahkan ke Kurir. Status di Shopee ikut diperbarui.",
+        "Paket yang sudah diserahkan hari ini tampil di bawah: Sudah diserahkan hari ini, lengkap dengan jamnya."
+      ],
+      "catatan": "Tulisan Belum ada resi? Klik Ambil resi sekarang di kartu Packing. Label merah Lewat batas kirim = paling mendesak, kerjakan dulu. Kotak cari di kanan atas bisa mencari no order, nama pembeli, atau no resi. Muncul pesan merah saat Serahkan (Status Shopee belum terupdate)? Foto layarnya dan kirim ke grup.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
       "id": "prioritas-kurir",
       "bagian": "Gudang & Shopee",
       "judul": "Proses pesanan: urutan prioritas kurir & catatan pembeli",
@@ -186,6 +210,71 @@
       "video": null,
       "pdf": null,
       "diperbarui": "4 Des 2026"
+    },
+    {
+      "id": "terima-barang-po",
+      "bagian": "Pembelian & Stok",
+      "judul": "Barang datang: foto nota ke grup, lalu Simpan Penerimaan",
+      "ringkas": "Belanja dari supplier masuk ke stok tanpa input dua kali.",
+      "halaman": ["penerimaan", "data-pembelian"],
+      "kata_kunci": ["nota", "po", "pembelian", "belanja", "supplier", "terima", "penerimaan", "barang datang", "stok masuk", "tasaji"],
+      "langkah": [
+        "Barang belanja datang: foto NOTA-nya dengan jelas (semua baris terbaca), kirim ke grup WA JUWITA ONE.",
+        "Asisten membaca nota dan membuat DRAF PO, lalu membalas di grup: nomor PO, total, dan barang yang masih ragu. Jawab pertanyaannya bila ada.",
+        "Hitung dan cek barang fisiknya: jumlah, jenis, dan kondisi.",
+        "Buka Gudang > Penerimaan. Cari nomor PO tadi di daftar, klik Terima.",
+        "Kolom TERIMA SEKARANG sudah terisi sesuai PO. Bila barang yang datang kurang, ubah angkanya sesuai yang benar-benar diterima. Barang tidak datang: isi 0.",
+        "Klik Simpan Penerimaan. Stok bertambah, modal produk ikut harga beli PO, dan stok Shopee ikut diperbarui.",
+        "Barang kurang yang datang belakangan: PO tetap di daftar dengan status Sebagian. Klik Terima lagi saat sisanya datang."
+      ],
+      "catatan": "JANGAN tekan Simpan Penerimaan sebelum barangnya benar-benar dicek: stok langsung bertambah. Jangan menambah stok barang yang sama lewat Monitor Stok, nanti dobel. Jumlah terima tidak bisa lebih dari PO: kalau barang datang lebih banyak atau ada barang yang tidak ada di PO, kabari di grup supaya PO-nya dibetulkan. Muncul peringatan Harga beli 0? Biasanya barang bonus; stok tetap masuk, modal lama tidak berubah.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "tambah-produk",
+      "bagian": "Pembelian & Stok",
+      "judul": "Tambah produk baru dan barcode",
+      "ringkas": "Barang baru yang belum ada di aplikasi, supaya bisa discan di kasir.",
+      "halaman": ["tambah-produk", "daftar-produk"],
+      "kata_kunci": ["produk baru", "tambah produk", "barcode", "plu", "sku", "katalog", "barang baru", "tidak ditemukan", "foto"],
+      "langkah": [
+        "Cek dulu agar tidak dobel: buka Katalog > Daftar Produk, scan barcode barangnya di kotak cari (atau ketik namanya). Kalau sudah ada, tidak perlu dibuat.",
+        "Belum ada: buka Katalog > Tambah Produk.",
+        "Isi Nama Produk lengkap dengan ukuran (contoh: Sosis Ayam 500 gr), pilih Kategori dan Supplier.",
+        "Isi Harga Modal / Beli dan Harga Jual (angka saja, tanpa titik). Isi Stok Awal 0 bila barangnya akan masuk lewat PO/Penerimaan.",
+        "Di kotak Barcode Kemasan, klik lalu scan barcode di bungkus barang. Barang timbang (dijual per kg): isi PLU / Kode Timbangan sesuai timbangan.",
+        "Bila bisa: isi Berat (gram) dan pilih Foto Produk dari HP.",
+        "Klik Simpan Produk. Coba scan barangnya di POS untuk memastikan langsung muncul."
+      ],
+      "catatan": "Kolom Integrasi Shopee biarkan KOSONG kecuali diminta admin: salah isi bisa mengubah stok listing Shopee lain. Stok Awal hanya untuk barang yang memang sudah ada di rak dan tidak tercatat di PO; kalau diisi lalu PO-nya juga diterima, stok jadi dobel.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "koreksi-stok",
+      "bagian": "Pembelian & Stok",
+      "judul": "Stok di aplikasi beda dengan fisik: koreksi stok",
+      "ringkas": "Membetulkan angka stok satu barang setelah dihitung ulang.",
+      "halaman": ["monitor-stok"],
+      "kata_kunci": ["stok", "koreksi", "selisih", "hitung fisik", "opname", "penyesuaian", "rusak", "hilang", "minus", "riwayat stok"],
+      "langkah": [
+        "Hitung dulu barangnya secara fisik (rak + gudang + yang belum dipacking).",
+        "Buka Gudang > Monitor Stok. Cari barang di kotak cari (nama, SKU, atau scan barcode).",
+        "Mau tahu kenapa angkanya beda? Klik nama barang untuk melihat Riwayat stok (masuk, keluar, penyesuaian, dan sumbernya).",
+        "Klik ikon pensil di samping angka stok.",
+        "Isi Stok baru = hasil hitung fisik. Berat/desimal pakai koma, contoh 22,565.",
+        "Ubah Alasan bila perlu (contoh: barang rusak, salah hitung kemarin). Cek baris perubahannya (contoh 10 -> 8, -2), lalu klik Simpan. Stok Shopee ikut diperbarui."
+      ],
+      "catatan": "Barang datang dari supplier JANGAN ditambah di sini, pakai Penerimaan (PO) supaya modal dan hutang supplier tercatat. Salah transaksi kasir dibetulkan lewat Koreksi transaksi, bukan di sini. Bila stok naik sangat banyak, aplikasi minta konfirmasi: cek lagi angkanya.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
     }
   ]
 }
