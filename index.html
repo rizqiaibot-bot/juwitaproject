@@ -9894,8 +9894,8 @@
             if (!res.ok || !res.data || !res.data.data) { minta.forEach(function (id) { delete rekapPotonganDiminta[id]; }); return; }
             Object.assign(rekapPotonganShopee, res.data.data);
             Object.assign(rekapRefundShopee, res.data.refund || {});
-            // Pesanan yang belum ada datanya boleh ditanya lagi 10 menit kemudian.
-            minta.forEach(function (id) { if (!(id in rekapPotonganShopee)) rekapPotonganDiminta[id] = Date.now() - 50 * 60000; });
+            // Pesanan yang belum ada datanya boleh ditanya lagi 3 menit kemudian (data baru masuk tiap 5 menit).
+            minta.forEach(function (id) { if (!(id in rekapPotonganShopee)) rekapPotonganDiminta[id] = Date.now() - 57 * 60000; });
             const page = document.getElementById("page-rekap-penjualan");
             if (page && page.classList.contains("active-page")) renderRekapPenjualan();
         }
@@ -9910,7 +9910,7 @@
             return rekapProdukRows.map(r => '<tr>' +
                 '<td>' + escHtml(r.nama) + '</td><td>' + fmt(r.qty) + '</td><td>' + fmt(r.omzet) + '</td>' +
                 '<td>' + (r.modalPcs > 0 ? fmt(r.modalPcs) : '<span style="color:var(--danger);">belum diisi</span>') + '</td>' +
-                '<td>' + fmt(r.modal) + '</td><td>' + (r.potongan ? fmt(r.potongan) + (r.omzet > 0 ? ' <small style="color:var(--text-muted);">(' + (r.potongan * 100 / r.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)</small>' : '') : '-') + '</td><td>' + fmt(r.omzet - r.modal - r.potongan) + '</td></tr>').join('') +
+                '<td>' + fmt(r.modal) + '</td><td>' + (r.potongan ? fmt(r.potongan) + (r.omzet > 0 ? ' <small style="color:var(--text-muted);">(' + (r.potongan * 100 / r.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)</small>' : '') : (r.potMenunggu ? '<small style="color:var(--warning);">menunggu data Shopee</small>' : '-')) + '</td><td>' + fmt(r.omzet - r.modal - r.potongan) + '</td></tr>').join('') +
                 '<tr style="font-weight:800;background:var(--bg-primary);"><td>TOTAL</td><td>' + fmt(t.qty) + '</td><td>' + fmt(t.omzet) +
                 '</td><td></td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.potongan) + (t.omzet > 0 && t.potongan ? ' (' + (t.potongan * 100 / t.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)' : '') + '</td><td>' + fmt(t.omzet - t.modal - t.potongan) + '</td></tr>';
         }
@@ -10510,13 +10510,14 @@
                     const a = produkAgg[key] || (produkAgg[key] = { nama: i.product_name || ("#" + key), qty: 0, omzet: 0, modalPcs: m, modal: 0, potongan: 0 });
                     a.qty += q; a.omzet += sub; a.modal += q * m;
                     if (potOrder) a.potongan += nilaiOrder > 0 ? potOrder * sub / nilaiOrder : potOrder / items.length;
+                    if (o.channel === "Shopee" && !(o.orderId in rekapPotonganShopee)) a.potMenunggu = true;
                 });
             });
             rekapPotonganInfo = { pesanan: shopeeIds.length, ada: shopeeIds.filter(function (id) { return id in rekapPotonganShopee; }).length };
             if (shopeeIds.length) { rekapPotonganKedaluwarsa(); loadRekapPotonganShopee(shopeeIds); }
             const potNote = document.getElementById("rekapPotonganNote");
             if (potNote) potNote.textContent = rekapPotonganInfo.pesanan
-                ? "Potongan Shopee (biaya platform, layanan, pajak, dll) dibagi ke barang sesuai nilai barang. Data " + rekapPotonganInfo.ada + " dari " + rekapPotonganInfo.pesanan + " pesanan Shopee" + (rekapPotonganInfo.ada < rekapPotonganInfo.pesanan ? " (sisanya menyusul, diperbarui tiap jam)." : ".")
+                ? "Potongan Shopee (biaya platform, layanan, pajak, dll) dibagi ke barang sesuai nilai barang. Data " + rekapPotonganInfo.ada + " dari " + rekapPotonganInfo.pesanan + " pesanan Shopee" + (rekapPotonganInfo.ada < rekapPotonganInfo.pesanan ? " (sisanya menyusul ±5-10 menit setelah pesanan masuk; pilih ulang tanggal untuk memperbarui)." : ".")
                 : "";
             rekapProdukRows = Object.values(produkAgg).sort((a, b) => b.omzet - a.omzet);
 

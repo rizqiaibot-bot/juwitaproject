@@ -5,6 +5,8 @@
 //   node --env-file=... workers/shopee-escrow.mjs --date 2026-12-02     (pesanan dibuat tanggal itu, WIB)
 //   node --env-file=... workers/shopee-escrow.mjs --sn 261202XXXX         (satu pesanan, untuk uji)
 //   node --env-file=... workers/shopee-escrow.mjs --refresh-open          (perbarui yang belum final, 14 hari)
+//   node --env-file=... workers/shopee-escrow.mjs --baru                  (hanya pesanan 3 hari terakhir yang BELUM punya data;
+//                                                                          ringan, untuk cron tiap 5 menit agar potongan cepat tampil - Dika 4 Des)
 // ============================================================
 import pg from "pg";
 import { getEscrowDetail, listOrderSns, listConnectedShopIds } from "../src/shopee.js";
@@ -17,6 +19,12 @@ const n = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? 0 : Number(
 async function targets() {
   const sn = arg("--sn");
   if (sn) return (await pool.query("SELECT mp_order_id, shop_id, order_status FROM marketplace_orders WHERE mp_order_id=$1", [sn])).rows;
+  if (process.argv.includes("--baru")) {
+    return (await pool.query(`SELECT m.mp_order_id, m.shop_id, m.order_status FROM marketplace_orders m
+      LEFT JOIN shopee_escrow e ON e.order_sn = m.mp_order_id
+      WHERE m.created_at > now() - interval '3 days' AND m.order_status NOT IN ('UNPAID','CANCELLED','IN_CANCEL')
+        AND e.order_sn IS NULL ORDER BY m.created_at`)).rows;
+  }
   if (process.argv.includes("--refresh-open")) {
     return (await pool.query(`SELECT m.mp_order_id, m.shop_id, m.order_status FROM marketplace_orders m
       LEFT JOIN shopee_escrow e ON e.order_sn = m.mp_order_id
