@@ -14155,6 +14155,23 @@
             return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
         }
 
+        // Jam input PO (created_at) dalam WIB, mis. "02.22" (permintaan Dika 4 Des).
+        function beliJam(p) {
+            if (!p || !p.created_at) return '';
+            const d = new Date(p.created_at);
+            if (isNaN(d.getTime())) return '';
+            return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }).format(d).replace(':', '.');
+        }
+        function beliTglJam(p) {
+            const t = beliDateOnly(p.purchase_date) || '-';
+            const j = beliJam(p);
+            return j ? `${t} <span style="color:var(--text-muted);font-size:12px;">${j}</span>` : t;
+        }
+        // Urut terbaru: tanggal PO, lalu jam input.
+        function beliSortTerbaru(a, b) {
+            return String(b.purchase_date || "").localeCompare(String(a.purchase_date || "")) || String(b.created_at || "").localeCompare(String(a.created_at || ""));
+        }
+
         async function loadPembelian() {
             if (!sb || !sb.auth) return;
             try {
@@ -14217,7 +14234,7 @@
             if (beliDateFrom) list = list.filter(p => beliDateOnly(p.purchase_date) >= beliDateFrom);
             if (beliDateTo) list = list.filter(p => beliDateOnly(p.purchase_date) <= beliDateTo);
 
-            list = list.slice().sort(function (a, b) { return String(b.purchase_date || "").localeCompare(String(a.purchase_date || "")); });
+            list = list.slice().sort(beliSortTerbaru);
 
             const totalNilai = list.reduce((s, p) => s + beliTotalOf(p), 0);
             document.getElementById("beliTotalNilai").innerText = "Rp " + totalNilai.toLocaleString('id-ID');
@@ -14242,11 +14259,10 @@
                 tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada data pembelian</td></tr>';
             } else {
                 tbody.innerHTML = page.map(p => {
-                    const dateStr = beliDateOnly(p.purchase_date);
                     return `<tr>
                         <td><a href="javascript:void(0)" onclick="openBeliDetail(${p.id})" title="Lihat / revisi PO"><strong>${escHtml(p.po_number)}</strong></a></td>
                         <td>${escHtml(beliSupplierName(p.supplier_id))}</td>
-                        <td>${dateStr || '-'}</td>
+                        <td>${beliTglJam(p)}</td>
                         <td><strong>${beliTotalOf(p).toLocaleString('id-ID')}</strong></td>
                         <td>${beliStatusBadge(p.payment_status)}</td>
                         <td>${beliStatusBadge(p.receiving_status)}</td>
@@ -14731,7 +14747,6 @@
             const total = items.reduce((s, i) => s + (Number(i.subtotal) || 0), 0);
             const receivedTotal = items.reduce((s, i) => s + (Number(i.qty_received) || 0), 0);
             const totalQty = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
-            const dateStr = beliDateOnly(p.purchase_date);
 
             const itemsHtml = items.map(it => `<tr>
                 <td><div style="display:flex;gap:8px;align-items:center;">${beliThumb(products.find(p => Number(p.id) === Number(it.product_id)) || {}, 32)}<span>${escHtml(it.product_name)}</span></div></td>
@@ -14748,7 +14763,7 @@
                 </div>
                 <div style="font-size:0.82rem;line-height:1.8;margin-bottom:12px;">
                     <div><strong>Supplier:</strong> ${escHtml(beliSupplierName(p.supplier_id))}</div>
-                    <div><strong>Tanggal:</strong> ${dateStr || '-'}</div>
+                    <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Bayar:</strong> ${beliStatusBadge(p.payment_status)} &nbsp;&nbsp; <strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)}</div>
                     <div><strong>Total:</strong> Rp ${total.toLocaleString('id-ID')} &nbsp;&nbsp; (${receivedTotal}/${totalQty} item diterima)</div>
                 </div>
@@ -14802,17 +14817,16 @@
             const tbody = document.getElementById("penerimaanTableBody");
             if (!tbody) return;
             const list = purchasesData.filter(p => p.receiving_status === "Belum" || p.receiving_status === "Sebagian")
-                .slice().sort((a, b) => String(b.purchase_date || "").localeCompare(String(a.purchase_date || "")));
+                .slice().sort(beliSortTerbaru);
             if (!list.length) {
                 tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada PO menunggu penerimaan</td></tr>';
                 return;
             }
             tbody.innerHTML = list.map(p => {
-                const dateStr = beliDateOnly(p.purchase_date);
                 return `<tr>
                     <td><strong>${escHtml(p.po_number)}</strong></td>
                     <td>${escHtml(beliSupplierName(p.supplier_id))}</td>
-                    <td>${dateStr || '-'}</td>
+                    <td>${beliTglJam(p)}</td>
                     <td><strong>${beliTotalOf(p).toLocaleString('id-ID')}</strong></td>
                     <td>${beliStatusBadge(p.receiving_status)}</td>
                     <td><button class="aksi-btn" onclick="openPenerimaanDetail(${p.id})"><i class="fas fa-boxes"></i> Terima</button></td>
@@ -14825,7 +14839,6 @@
             if (!p) return;
             const items = purchaseItemsData.filter(i => Number(i.purchase_id) === Number(id));
             const total = items.reduce((s, i) => s + (Number(i.subtotal) || 0), 0);
-            const dateStr = beliDateOnly(p.purchase_date);
 
             const itemsHtml = items.map(it => {
                 const remaining = (Number(it.qty) || 0) - (Number(it.qty_received) || 0);
@@ -14846,7 +14859,7 @@
                 </div>
                 <div style="font-size:0.82rem;line-height:1.8;margin-bottom:12px;">
                     <div><strong>Supplier:</strong> ${escHtml(beliSupplierName(p.supplier_id))}</div>
-                    <div><strong>Tanggal:</strong> ${dateStr || '-'}</div>
+                    <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)} &nbsp;&nbsp; <strong>Total:</strong> Rp ${total.toLocaleString('id-ID')}</div>
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY PO</th><th>SUDAH DITERIMA</th><th>SISA</th><th>HARGA BELI</th><th>TERIMA SEKARANG</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
