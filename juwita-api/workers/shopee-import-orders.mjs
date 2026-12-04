@@ -634,7 +634,8 @@ export async function syncResiDariShopee(db = pool, opts = {}) {
 // SINKRON STATUS ANTREAN GUDANG DARI SHOPEE (1 Des 2026, laporan Dika 11.46)
 // Pesanan yang diproses/dikirim lewat Seller Centre tetap nongkrong di antrean
 // aplikasi. Fungsi ini membaca status terbaru Shopee untuk pesanan antrean
-// (<72 jam, belum Dikirim/Selesai/Batal), lalu:
+// (<7 hari [5 Des: dulu 72 jam -> paket Siap Kirim lama tak pernah ter-update],
+// belum Dikirim/Selesai/Batal), lalu:
 //  - SHIPPED / TO_CONFIRM_RECEIVE / COMPLETED (kurir sudah ambil) -> wmsstatus
 //    Dikirim (apa pun status gudang aplikasi), resi diisi bila kosong.
 //  - PROCESSED (diatur di Seller Centre) & gudang masih Baru/Diambil/Dipick &
@@ -676,7 +677,7 @@ export async function sinkronStatusAntrean(db = pool, opts = {}) {
        FROM orders o JOIN marketplace_orders m ON m.internal_order_id = o.orderid
       WHERE o.channel = 'Shopee'
         AND COALESCE(o.wmsstatus, '') NOT IN ('Dikirim', 'Selesai', 'Batal')
-        AND m.created_at > now() - interval '72 hours'
+        AND m.created_at > now() - interval '7 days'
       ORDER BY o.orderid LIMIT 200`
   );
   const byShop = {};
