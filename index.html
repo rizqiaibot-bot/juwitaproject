@@ -15293,8 +15293,10 @@
         body.bantuan-login #bantuanFab { display: block; }
         @media (min-width: 1025px) { body.pos-mode #bantuanFab { display: none !important; } }
         @media print { #bantuanFab, #bantuanModal { display: none !important; } }
+        /* Di atas navigasi (z 9998) agar tombol kembali/tutup tidak tertutup saat tutorial panjang; toast tidak dipakai di panel ini. */
+        #bantuanModal { z-index: 10010; }
         #bantuanModal .modal-card { max-width: 760px; width: min(94vw, 760px); text-align: left; padding: 20px 22px; }
-        .bn-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+        .bn-head { display: flex; align-items: center; gap: 10px; margin: -20px -22px 12px; padding: 14px 22px 10px; position: sticky; top: -20px; z-index: 2; background: var(--bg-card, #fff); }
         .bn-head h3 { margin: 0; flex: 1; font-size: 1.1rem; }
         .bn-x { border: 0; background: var(--bg-primary); border-radius: 8px; width: 34px; height: 34px; cursor: pointer; color: var(--text-secondary); }
         .bn-cari { width: 100%; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px; font: inherit; font-size: 0.9rem; margin-bottom: 12px; background: var(--bg-card); color: var(--text-primary); }

@@ -27,6 +27,108 @@
       "diperbarui": "5 Des 2026"
     },
     {
+      "id": "kasir-timbang",
+      "bagian": "Kasir",
+      "judul": "Barang timbang: scan label timbangan atau isi berat manual",
+      "ringkas": "Ayam, daging, dan barang per kg: harga dihitung dari berat.",
+      "halaman": ["pos"],
+      "kata_kunci": ["timbang", "berat", "kg", "gram", "ayam", "plu", "label", "timbangan", "manual"],
+      "langkah": [
+        "Cara utama: timbang barangnya, cetak label dari timbangan, lalu scan label itu di kotak Scan Barcode. Berat dan harga masuk otomatis.",
+        "Label rusak atau timbangan tidak mencetak? Klik tombol Input Berat di bar atas kasir (atau kartu Input Berat Manual).",
+        "Ketik PLU atau nama barangnya, lalu klik barang yang benar. Hanya barang timbang (punya PLU) yang muncul.",
+        "Isi Berat dalam KILOGRAM. Contoh: 600 gram ditulis 0,600. 1,25 kg ditulis 1,250.",
+        "Cek Subtotal yang muncul (harga per kg x berat), lalu klik Tambahkan ke Keranjang.",
+        "Di keranjang, barang timbang menampilkan Berat dan harga /kg. Scan label barang yang sama lagi = beratnya dijumlahkan di baris yang sama."
+      ],
+      "catatan": "Berat diisi dalam kg, BUKAN gram: tulis 0,600 untuk 600 gram. Kalau terketik 600, harganya jadi 600 kg. Cek Subtotal sebelum menambahkan.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kasir-diskon-harga",
+      "bagian": "Kasir",
+      "judul": "Diskon dan ubah harga di keranjang",
+      "ringkas": "Potongan per barang, potongan per nota, dan harga khusus.",
+      "halaman": ["pos"],
+      "kata_kunci": ["diskon", "potongan", "harga", "ubah harga", "promo", "nego", "grosir"],
+      "langkah": [
+        "Diskon satu barang: di keranjang, klik tulisan + Diskon di bawah nama barang. Isi potongan dalam Rupiah untuk baris itu, lalu OK. Isi 0 untuk menghapus.",
+        "Diskon seluruh nota: isi kotak Diskon di bagian bawah keranjang (Rupiah, bukan persen). Total Akhir langsung berkurang.",
+        "Ubah harga satuan (mis. harga grosir/nego): klik ikon pensil kecil di samping harga barang, ketik harga baru, OK. Harga lama tampil dicoret.",
+        "Cek Total Akhir sebelum Proses Transaksi."
+      ],
+      "catatan": "Kotak Diskon BUKAN tempat uang pembeli. Uang yang diterima diketik di kotak Bayar. Bila diskon setengah harga atau lebih, atau harga di bawah modal, aplikasi minta konfirmasi: baca dulu, tekan Batal bila salah.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kasir-bayar-nontunai",
+      "bagian": "Kasir",
+      "judul": "Bayar QRIS, EDC, Transfer, Piutang, dan bayar campuran (split)",
+      "ringkas": "Pilih cara bayar yang benar supaya kas laci dan rekening cocok.",
+      "halaman": ["pos"],
+      "kata_kunci": ["qris", "edc", "debit", "kartu", "transfer", "bank", "bca", "bri", "piutang", "hutang", "split", "campuran", "bayar"],
+      "langkah": [
+        "Klik cara bayar: QRIS, EDC (kartu), Transfer, atau Piutang. Pastikan tombolnya berwarna (aktif).",
+        "QRIS / EDC / Transfer: ketik nominal yang sama dengan Total Akhir di kotak Bayar (tombol Uang Pas hanya untuk Cash). Pastikan pembayaran sudah masuk sebelum klik Proses Transaksi.",
+        "Transfer: pilih Bank (BRI atau BCA) di bawah tombol cara bayar.",
+        "Piutang (pembeli bayar nanti): isi Nama Pelanggan di atas keranjang, pilih Piutang, lalu Proses Transaksi.",
+        "Bayar campuran, mis. sebagian tunai sebagian QRIS: centang Bayar Split. Pilih Pembayaran 1 (mis. CASH) dan isi nominalnya; Pembayaran 2 (mis. QRIS) terisi otomatis sisa total.",
+        "Split dengan Transfer: pilih bank di bawah metode itu. Lalu klik Proses Transaksi."
+      ],
+      "catatan": "Salah pilih cara bayar (mis. QRIS tercatat Cash) membuat kas laci tidak cocok saat tutup buku. Kalau terlanjur, laporkan ke admin/Dika dengan nomor transaksinya.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kasir-simpan-pesanan",
+      "bagian": "Kasir",
+      "judul": "Simpan pesanan sementara lalu lanjutkan",
+      "ringkas": "Pembeli belum selesai belanja? Simpan keranjangnya, layani pembeli lain dulu.",
+      "halaman": ["pos"],
+      "kata_kunci": ["simpan", "tahan", "hold", "pending", "lanjutkan", "antre", "keranjang"],
+      "langkah": [
+        "Isi Nama Pelanggan di atas keranjang agar mudah dikenali (boleh kosong).",
+        "Klik Simpan di pojok kanan atas Keranjang. Keranjang kosong, siap untuk pembeli lain.",
+        "Pesanan tersimpan tampil sebagai baris kuning di atas keranjang (jumlah item, total, nama, jam).",
+        "Pembeli kembali: klik Lanjutkan pada barisnya. Barang dan diskon kembali ke keranjang. Bila keranjang sedang terisi, aplikasi menawarkan menyimpannya dulu.",
+        "Pesanan batal: klik ikon tempat sampah di samping Lanjutkan."
+      ],
+      "catatan": "Pesanan tersimpan hanya ada di komputer/HP kasir ini, bukan di kasir lain. Stok belum berkurang sampai transaksi diproses.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kasir-koreksi",
+      "bagian": "Kasir",
+      "judul": "Salah input setelah transaksi: koreksi qty / ganti barang",
+      "ringkas": "Transaksi sudah diproses tapi jumlah atau barangnya salah.",
+      "halaman": ["daftar-penjualan"],
+      "kata_kunci": ["koreksi", "salah input", "salah barang", "salah qty", "refund", "kembalikan", "ralat", "transaksi", "riwayat"],
+      "langkah": [
+        "Buka menu Penjualan > Daftar Penjualan. Cari nomor transaksi (ORD-...) atau nama pelanggan di kotak cari.",
+        "Klik nomor ORD-nya. Detail Transaksi terbuka.",
+        "Klik tombol kuning Koreksi (salah input qty).",
+        "Isi Qty benar. Isi 0 untuk menghapus barang. Salah barang: isi 0 di barang yang salah, lalu cari dan tambahkan barang yang benar di bawah.",
+        "Isi Alasan koreksi (wajib). Contoh: kasir salah ketik qty, pembeli ambil 1.",
+        "Baca baris merah: Kembalikan / Tagih kekurangan ke pembeli. Selesaikan uangnya dengan pembeli, lalu klik Simpan Koreksi. Stok dan total ikut dibetulkan."
+      ],
+      "catatan": "Jangan membuat transaksi baru untuk membetulkan transaksi lama: stok jadi dobel. Semua koreksi tercatat (siapa, kapan, alasan) di Riwayat Koreksi.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
       "id": "catat-pengeluaran-laci",
       "bagian": "Kasir",
       "judul": "Catat pengeluaran dari laci kasir (mis. bensin)",
