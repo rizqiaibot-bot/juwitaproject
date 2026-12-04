@@ -115,7 +115,7 @@
       "halaman": ["daftar-penjualan"],
       "kata_kunci": ["koreksi", "salah input", "salah barang", "salah qty", "refund", "kembalikan", "ralat", "transaksi", "riwayat"],
       "langkah": [
-        "Buka menu Penjualan > Daftar Penjualan. Cari nomor transaksi (ORD-...) atau nama pelanggan di kotak cari.",
+        "Buka menu Penjualan > Daftar Penjualan. Cari nomor transaksi (ORD-...) atau nama pelanggan di kotak cari. Bisa juga pilih Channel POS 1 / POS 2 dan tanggal; nama kasir tampil di bawah channel.",
         "Klik nomor ORD-nya. Detail Transaksi terbuka.",
         "Klik tombol kuning Koreksi (salah input qty).",
         "Isi Qty benar. Isi 0 untuk menghapus barang. Salah barang: isi 0 di barang yang salah, lalu cari dan tambahkan barang yang benar di bawah.",

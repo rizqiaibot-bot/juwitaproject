@@ -2514,7 +2514,9 @@
                     <label>Channel</label>
                     <select id="channelFilter" class="filter-control">
                         <option value="all">Semua Channel</option>
+                        <option value="POS">Semua POS (kasir)</option>
                         <option value="POS1">POS 1</option>
+                        <option value="POS2">POS 2</option>
                         <option value="Shopee1" data-shop="724153261">Shopee 1 — Juwita Fresh and Frozen</option>
                         <option value="Shopee2" data-shop="1214362884">Shopee 2 — juwita frozen food</option>
                         <option value="WhatsApp">WhatsApp (Internal)</option>
@@ -6384,7 +6386,8 @@
         function saveCart() {
             if (cart.length === 0) { showToast("Keranjang kosong, tidak ada yang disimpan"); return; }
             const disc = parseInt(document.getElementById("discountInput").value.replace(/\D/g, "")) || 0;
-            const customer = document.getElementById("customerName").value.trim() || "Tanpa Nama";
+            // Nama kosong disimpan kosong ("Tanpa Nama" hanya label); saat dibayar jadi "Walk-in Customer".
+            const customer = document.getElementById("customerName").value.trim();
             savedOrders.push({ items: JSON.parse(JSON.stringify(cart)), discount: disc, time: wibDate().slice(5) + " " + wibTime(), customer: customer });
             persistSavedOrders();
             cart = [];
@@ -6402,12 +6405,12 @@
             if (cart.length > 0) {
                 if (!confirm("Keranjang sekarang berisi " + cart.length + " item.\nSimpan dulu keranjang ini, lalu buka pesanan tersimpan?")) return;
                 const curDisc = parseInt(document.getElementById("discountInput").value.replace(/\D/g, "")) || 0;
-                const curCust = document.getElementById("customerName").value.trim() || "Tanpa Nama";
+                const curCust = document.getElementById("customerName").value.trim();
                 savedOrders.push({ items: JSON.parse(JSON.stringify(cart)), discount: curDisc, time: wibDate().slice(5) + " " + wibTime(), customer: curCust });
             }
             cart = JSON.parse(JSON.stringify(order.items));
             document.getElementById("discountInput").value = order.discount;
-            document.getElementById("customerName").value = order.customer || "";
+            document.getElementById("customerName").value = order.customer && order.customer !== "Tanpa Nama" ? order.customer : "";
             savedOrders.splice(savedOrders.indexOf(order), 1);
             persistSavedOrders();
             updateCartUI();
@@ -6605,7 +6608,7 @@
             }
             penjDateFrom = from;
             penjDateTo = to;
-            renderPenjualanTable();
+            penjualanFilterBerubah();
         }
 
         function resetPenjualanFilters() {
@@ -6630,7 +6633,7 @@
             document.querySelectorAll("#statsFilter .stat-item").forEach(s => s.classList.remove("active"));
             const firstStat = document.querySelector('#statsFilter .stat-item[data-filter="all"]');
             if (firstStat) firstStat.classList.add("active");
-            renderPenjualanTable();
+            penjualanFilterBerubah();
         }
 
         // ============================================================
@@ -6640,6 +6643,7 @@
         const PENJUALAN_PAGE_SIZE = 20;
         let penjualanFilteredSorted = [];
         let penjualanPage = 1;
+        let penjualanTotalRp = 0;
 
         function renderPenjualanPage() {
             const tbody = document.getElementById("tableBody");
@@ -6664,7 +6668,7 @@
                     const channelHtml = renderChannelBadge(o.channel);
                     return `<tr>
                                 <td><strong style="cursor:pointer;color:var(--primary);" onclick="openOrderDetail('${o.orderId}')">${o.orderId}</strong><br><small style="color:var(--text-muted);">${fmtOrderDate(o)}</small>${isShopeeOrder(o) ? `<div class="shopee-info" data-oid="${escHtml(o.orderId)}" style="font-size:0.72rem;line-height:1.35;margin-top:3px;">${shopeeInfoHtml(o)}</div>` : ''}</td>
-                                <td>${channelHtml}</td>
+                                <td>${channelHtml}${o.kasir && /^POS/.test(String(o.channel || "")) ? `<br><small style="color:var(--text-muted);" title="Kasir">${escHtml(o.kasir)}</small>` : ''}</td>
                                 <td>${o.customer}</td>
                                 <td><strong>${o.total.toLocaleString('id-ID')}</strong></td>
                                 <td><span class="badge-status ${badgeClass}">${o.payStatus}</span></td>
@@ -6690,7 +6694,7 @@
 
             const info = document.getElementById("penjualanInfo");
             if (info) {
-                info.textContent = total ? ("Menampilkan " + (start + 1) + "–" + end + " dari " + total + " transaksi") : "Menampilkan 0–0 dari 0 transaksi";
+                info.textContent = total ? ("Menampilkan " + (start + 1) + "–" + end + " dari " + total + " transaksi · Total Rp " + penjualanTotalRp.toLocaleString('id-ID') + " (tanpa yang batal)") : "Menampilkan 0–0 dari 0 transaksi";
             }
             const pageLabel = document.getElementById("penjualanPageLabel");
             if (pageLabel) {
@@ -6750,6 +6754,13 @@
             if (penjualanPage < totalPages) { penjualanPage++; renderPenjualanPage(); }
         }
 
+        // Halaman tabel TETAP saat data disegarkan (polling 30 dtk, pesanan baru, dll);
+        // kembali ke halaman 1 hanya bila filter diubah (penjualanFilterBerubah).
+        function penjualanFilterBerubah() {
+            penjualanPage = 1;
+            renderPenjualanTable();
+        }
+
         function renderPenjualanTable() {
             const tbody = document.getElementById("tableBody");
             if (!tbody) return;
@@ -6761,8 +6772,10 @@
                 // Shopee 1 = channel "Shopee" + shop_id "724153261"
                 // Shopee 2 = channel "Shopee" + shop_id "1214362884"
                 // Transaksi Shopee lama tanpa shop_id tetap tampil di "Semua Channel".
-                if (filterChannel === "POS1") {
-                    filtered = filtered.filter(o => o.channel === "POS1");
+                if (filterChannel === "POS") {
+                    filtered = filtered.filter(o => /^POS/.test(String(o.channel || "")));
+                } else if (filterChannel === "POS1" || filterChannel === "POS2") {
+                    filtered = filtered.filter(o => o.channel === filterChannel);
                 } else if (filterChannel === "Shopee1") {
                     filtered = filtered.filter(o => o.channel === "Shopee" && String(o.shop_id || "") === "724153261");
                 } else if (filterChannel === "Shopee2") {
@@ -6805,7 +6818,8 @@
             penjualanFilteredSorted = filtered.slice().sort(function (a, b) {
                 return (fmtOrderDate(b) || "").localeCompare(fmtOrderDate(a) || "");
             });
-            penjualanPage = 1;
+            // Total Rp hasil filter (pesanan Batal tidak dihitung).
+            penjualanTotalRp = filtered.reduce((s, o) => s + (o.payStatus === "Batal" ? 0 : (Number(o.total) || 0)), 0);
             renderPenjualanPage();
         }
 
@@ -13450,19 +13464,19 @@
             // --- FILTERS ---
             document.getElementById("statusFilter").addEventListener("change", function(e) {
                 filterStatus = e.target.value;
-                renderPenjualanTable();
+                penjualanFilterBerubah();
             });
             document.getElementById("channelFilter").addEventListener("change", function(e) {
                 filterChannel = e.target.value;
-                renderPenjualanTable();
+                penjualanFilterBerubah();
             });
             document.getElementById("wmsStatusFilter").addEventListener("change", function(e) {
                 filterWmsStatus = e.target.value;
-                renderPenjualanTable();
+                penjualanFilterBerubah();
             });
             document.getElementById("searchInput").addEventListener("input", function(e) {
                 filterSearchText = e.target.value;
-                renderPenjualanTable();
+                penjualanFilterBerubah();
             });
 
             // --- STATS FILTER ---
@@ -13473,7 +13487,7 @@
                     this.classList.add("active");
                     filterStatus = this.dataset.filter;
                     document.getElementById("statusFilter").value = filterStatus;
-                    renderPenjualanTable();
+                    penjualanFilterBerubah();
                 });
             });
 
