@@ -4780,6 +4780,15 @@
             return Number(value).toLocaleString("id-ID", { maximumFractionDigits: 6 });
         }
 
+        // Penjaga salah ketik: di HP berbahasa Indonesia "22.565" (kg) bisa terbaca 22565.
+        // Lonjakan >= 100 dan > 10x stok lama wajib dikonfirmasi. true = lanjut simpan.
+        function konfirmasiLonjakanStok(before, after) {
+            const b = Number(before) || 0, a = Number(after) || 0;
+            if (!(a - b >= 100 && a > Math.max(b, 1) * 10)) return true;
+            return confirm("Stok naik dari " + formatStockQty(b) + " menjadi " + formatStockQty(a) + " (tambah " + formatStockQty(a - b) + ").\n" +
+                "Angkanya sudah benar?\nUntuk berat/desimal pakai KOMA, mis. 22,565 kg.");
+        }
+
         function isValidStockAdjustmentQty(raw) {
             const text = String(raw == null ? "" : raw).trim();
             if (!/^\d+(?:\.\d{1,6})?$/.test(text)) return false;
@@ -4872,6 +4881,7 @@
             if (!reason) { showToast("Alasan wajib diisi", "error"); return; }
             const before = Number(product.stock) || 0;
             if (direction === "out" && before - qty < 0) { showToast("Stok tidak cukup", "error"); return; }
+            if (direction === "in" && !konfirmasiLonjakanStok(before, before + qty)) return;
             if (submit) { submit.disabled = true; submit.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
             try {
                 const res = await apiFetch("/api/persediaan/stock-adjustments", {
@@ -7371,6 +7381,7 @@
         async function submitStokEdit() {
             const d = stokEditDelta();
             if (d.error) { showToast(d.error, "error"); return; }
+            if (!konfirmasiLonjakanStok(d.before, d.after)) return;
             const btn = document.getElementById("stokEditSubmit");
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
             try {
