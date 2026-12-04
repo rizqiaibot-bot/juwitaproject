@@ -3186,7 +3186,7 @@
                 </div>
                 <div class="filter-group"><label>Supplier</label><select id="beliSupplier" class="filter-control" onchange="beliFilterChange()"></select></div>
                 <div class="filter-group"><label>Status Bayar</label><select id="beliPayStatus" class="filter-control" onchange="beliFilterChange()">
-                    <option value="all">Semua</option><option value="Belum">Belum</option><option value="Sebagian">Sebagian</option><option value="Lunas">Lunas</option>
+                    <option value="all">Semua</option><option value="belum-lunas">Belum Lunas (Belum + Sebagian)</option><option value="Belum">Belum</option><option value="Sebagian">Sebagian</option><option value="Lunas">Lunas</option>
                 </select></div>
                 <div class="filter-group"><label>Status Terima</label><select id="beliRecvStatus" class="filter-control" onchange="beliFilterChange()">
                     <option value="all">Semua</option><option value="Belum">Belum</option><option value="Sebagian">Sebagian</option><option value="Diterima">Diterima</option>
@@ -3198,6 +3198,7 @@
             <div class="stats-row" style="margin-bottom:14px;">
                 <div class="stat-item"><div><div class="stat-number" id="beliTotalNilai">Rp 0</div><div class="stat-label">Total Nilai Pembelian</div></div><div class="stat-icon-wrapper"><i class="fas fa-coins"></i></div></div>
                 <div class="stat-item"><div><div class="stat-number" id="beliTotalPO">0</div><div class="stat-label">Total PO</div></div><div class="stat-icon-wrapper"><i class="fas fa-file-invoice"></i></div></div>
+                <div class="stat-item" onclick="openBeliHutang()" style="cursor:pointer;" title="Lihat hutang per supplier"><div><div class="stat-number" id="beliHutangNilai" style="color:var(--danger);">Rp 0</div><div class="stat-label" id="beliHutangLabel">Hutang ke Supplier (belum lunas)</div></div><div class="stat-icon-wrapper"><i class="fas fa-hand-holding-dollar"></i></div></div>
             </div>
 
             <div class="table-wrapper"><table>
@@ -14296,7 +14297,8 @@
                 });
             }
             if (beliSupplierFilter !== "all") list = list.filter(p => String(p.supplier_id) === String(beliSupplierFilter));
-            if (beliPayFilter !== "all") list = list.filter(p => p.payment_status === beliPayFilter);
+            if (beliPayFilter === "belum-lunas") list = list.filter(p => p.payment_status !== "Lunas");
+            else if (beliPayFilter !== "all") list = list.filter(p => p.payment_status === beliPayFilter);
             if (beliRecvFilter !== "all") list = list.filter(p => p.receiving_status === beliRecvFilter);
             if (beliDateFrom) list = list.filter(p => beliDateOnly(p.purchase_date) >= beliDateFrom);
             if (beliDateTo) list = list.filter(p => beliDateOnly(p.purchase_date) <= beliDateTo);
@@ -14309,6 +14311,78 @@
 
             beliFiltered = list;
             renderBeliPage();
+            renderBeliHutangKartu();
+        }
+
+        // ---- Hutang ke supplier (PO belum lunas), dihitung dari SEMUA PO, tidak ikut filter ----
+        // Hasil: { total, count, rows: [{ supplier_id, count, total, belumTerima, oldest, umur }] }, urut total terbesar.
+        // "Sebagian" dihitung penuh (nominal yang sudah dibayar belum dicatat di aplikasi).
+        function beliRekapHutang(purchases, totalOf, dateOf, today) {
+            const map = new Map();
+            let total = 0, count = 0;
+            const hariKe = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000;
+            for (const p of purchases || []) {
+                if (p.payment_status === "Lunas") continue;
+                const t = Number(totalOf(p)) || 0;
+                const d = String(dateOf(p) || "");
+                const key = String(p.supplier_id);
+                let r = map.get(key);
+                if (!r) { r = { supplier_id: p.supplier_id, count: 0, total: 0, belumTerima: 0, oldest: "" }; map.set(key, r); }
+                r.count++;
+                r.total += t;
+                if (p.receiving_status !== "Diterima") r.belumTerima++;
+                if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!r.oldest || d < r.oldest)) r.oldest = d;
+                total += t;
+                count++;
+            }
+            const rows = Array.from(map.values());
+            for (const r of rows) r.umur = (r.oldest && today) ? Math.max(0, Math.round(hariKe(today) - hariKe(r.oldest))) : null;
+            rows.sort((a, b) => b.total - a.total || String(a.oldest).localeCompare(String(b.oldest)));
+            return { total, count, rows };
+        }
+
+        function renderBeliHutangKartu() {
+            const el = document.getElementById("beliHutangNilai");
+            if (!el) return;
+            const r = beliRekapHutang(purchasesData, beliTotalOf, p => beliDateOnly(p.purchase_date), wibDate());
+            el.innerText = "Rp " + r.total.toLocaleString('id-ID');
+            const lbl = document.getElementById("beliHutangLabel");
+            if (lbl) lbl.innerText = "Hutang ke Supplier · " + r.count + " PO belum lunas";
+        }
+
+        function openBeliHutang() {
+            const r = beliRekapHutang(purchasesData, beliTotalOf, p => beliDateOnly(p.purchase_date), wibDate());
+            const rowsHtml = r.rows.map(x => `<tr>
+                <td><strong>${escHtml(beliSupplierName(x.supplier_id))}</strong>${x.belumTerima ? `<div style="font-size:0.7rem;color:var(--text-muted);">${x.belumTerima} PO barangnya belum diterima</div>` : ''}</td>
+                <td>${x.count}</td>
+                <td><strong>${x.total.toLocaleString('id-ID')}</strong></td>
+                <td>${x.oldest || '-'}${x.umur !== null ? ` <span style="font-size:0.72rem;color:${x.umur >= 14 ? 'var(--danger)' : 'var(--text-muted)'};">(${x.umur} hari)</span>` : ''}</td>
+                <td><button class="aksi-btn" onclick="beliLihatHutang('${escHtml(String(x.supplier_id))}')"><i class="fas fa-list"></i> Lihat PO</button></td>
+            </tr>`).join('');
+            const content = `
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                    <h3 style="margin:0;font-size:1.05rem;"><i class="fas fa-hand-holding-dollar" style="color:var(--danger);"></i> Hutang ke Supplier</h3>
+                    <button class="aksi-btn" onclick="closeBeliDetail()"><i class="fas fa-times"></i></button>
+                </div>
+                <div style="font-size:0.82rem;line-height:1.8;margin-bottom:12px;">
+                    <div><strong>Total belum lunas:</strong> Rp ${r.total.toLocaleString('id-ID')} &nbsp;(${r.count} PO, ${r.rows.length} supplier)</div>
+                </div>
+                ${r.rows.length ? `<div class="table-wrapper"><table><thead><tr><th>SUPPLIER</th><th>PO</th><th>TOTAL (Rp)</th><th>PO TERLAMA</th><th>AKSI</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`
+                    : '<div style="padding:14px;color:var(--text-muted);font-size:0.82rem;">Semua PO sudah lunas.</div>'}
+                <div style="font-size:0.72rem;color:var(--text-muted);margin-top:10px;"><i class="fas fa-info-circle"></i> Setelah membayar supplier: buka PO-nya &gt; <strong>Tandai Lunas</strong>. PO berstatus Sebagian dihitung penuh.</div>
+            `;
+            document.getElementById("beliDetailContent").innerHTML = content;
+            document.getElementById("beliDetailModal").classList.add("active");
+        }
+
+        // Tampilkan daftar PO belum lunas milik satu supplier (isi filter, reset filter lain).
+        function beliLihatHutang(supplierId) {
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+            set("beliSearch", ""); set("beliDateFrom", ""); set("beliDateTo", ""); set("beliRecvStatus", "all");
+            set("beliSupplier", String(supplierId));
+            set("beliPayStatus", "belum-lunas");
+            closeBeliDetail();
+            beliFilterChange();
         }
 
         function renderBeliPage() {
@@ -14833,6 +14907,7 @@
                     <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Bayar:</strong> ${beliStatusBadge(p.payment_status)} &nbsp;&nbsp; <strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)}</div>
                     <div><strong>Total:</strong> Rp ${total.toLocaleString('id-ID')} &nbsp;&nbsp; (${receivedTotal}/${totalQty} item diterima)</div>
+                    ${p.notes ? `<div><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY</th><th>DITERIMA</th><th>HARGA BELI</th><th>SUBTOTAL</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 ${getMenuPermissions('pembelian') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
@@ -14928,6 +15003,7 @@
                     <div><strong>Supplier:</strong> ${escHtml(beliSupplierName(p.supplier_id))}</div>
                     <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)} &nbsp;&nbsp; <strong>Total:</strong> Rp ${total.toLocaleString('id-ID')}</div>
+                    ${p.notes ? `<div style="background:#fff7ed;border-left:3px solid #f59e0b;padding:6px 10px;margin-top:6px;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY PO</th><th>SUDAH DITERIMA</th><th>SISA</th><th>HARGA BELI</th><th>TERIMA SEKARANG</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 <button id="penerimaanSaveBtn" class="checkout-btn" style="width:100%;margin-top:12px;" onclick="receivePenerimaanItems(${p.id})"><i class="fas fa-check"></i> Simpan Penerimaan</button>

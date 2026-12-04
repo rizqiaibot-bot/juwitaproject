@@ -1,0 +1,69 @@
+// TES rekap hutang ke supplier (Data Pembelian, index.html). Fungsi diekstrak dari index.html asli.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const HTML = fs.readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+
+function ambilFungsi(nama) {
+  const awal = HTML.indexOf("function " + nama + "(");
+  assert.notEqual(awal, -1, "tidak ditemukan: " + nama);
+  let i = HTML.indexOf("{", awal), dalam = 0;
+  for (; i < HTML.length; i++) {
+    if (HTML[i] === "{") dalam++;
+    else if (HTML[i] === "}" && --dalam === 0) break;
+  }
+  return HTML.slice(awal, i + 1);
+}
+
+const ctx = {};
+vm.createContext(ctx);
+vm.runInContext(ambilFungsi("beliRekapHutang"), ctx);
+
+const PO = [
+  { id: 1, supplier_id: 7, purchase_date: "2026-12-02", payment_status: "Belum", receiving_status: "Diterima" },
+  { id: 2, supplier_id: 7, purchase_date: "2026-12-04", payment_status: "Sebagian", receiving_status: "Diterima" },
+  { id: 3, supplier_id: 9, purchase_date: "2026-12-05", payment_status: "Belum", receiving_status: "Belum" },
+  { id: 4, supplier_id: 9, purchase_date: "2026-11-20", payment_status: "Lunas", receiving_status: "Diterima" },
+];
+const TOTAL = { 1: 1000, 2: 500, 3: 2000, 4: 99999 };
+const totalOf = (p) => TOTAL[p.id];
+const dateOf = (p) => p.purchase_date;
+
+test("hanya PO belum lunas (Belum + Sebagian) yang dihitung", () => {
+  const r = ctx.beliRekapHutang(PO, totalOf, dateOf, "2026-12-05");
+  assert.equal(r.total, 3500);
+  assert.equal(r.count, 3);
+  assert.equal(r.rows.length, 2);
+});
+
+test("per supplier: urut total terbesar, PO terlama + umur hari, PO belum diterima", () => {
+  const r = ctx.beliRekapHutang(PO, totalOf, dateOf, "2026-12-05");
+  assert.equal(r.rows[0].supplier_id, 9);
+  assert.equal(r.rows[0].total, 2000);
+  assert.equal(r.rows[0].belumTerima, 1);
+  assert.equal(r.rows[0].umur, 0);
+  assert.equal(r.rows[1].supplier_id, 7);
+  assert.equal(r.rows[1].count, 2);
+  assert.equal(r.rows[1].oldest, "2026-12-02");
+  assert.equal(r.rows[1].umur, 3);
+  assert.equal(r.rows[1].belumTerima, 0);
+});
+
+test("kosong / semua lunas -> nol, tanggal rusak tidak membuat error", () => {
+  assert.equal(ctx.beliRekapHutang([], totalOf, dateOf, "2026-12-05").total, 0);
+  const r = ctx.beliRekapHutang([{ id: 9, supplier_id: 1, purchase_date: null, payment_status: "Belum" }], () => 10, dateOf, "2026-12-05");
+  assert.equal(r.total, 10);
+  assert.equal(r.rows[0].oldest, "");
+  assert.equal(r.rows[0].umur, null);
+});
+
+test("kartu, filter Belum Lunas, dan catatan PO ada di index.html", () => {
+  assert.match(HTML, /id="beliHutangNilai"/);
+  assert.match(HTML, /onclick="openBeliHutang\(\)"/);
+  assert.match(HTML, /<option value="belum-lunas">/);
+  assert.match(HTML, /beliPayFilter === "belum-lunas"/);
+  assert.match(HTML, /renderBeliHutangKartu\(\);/);
+  assert.equal((HTML.match(/\$\{p\.notes \?/g) || []).length, 2, "catatan PO tampil di detail PO & penerimaan");
+});
