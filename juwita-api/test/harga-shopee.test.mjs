@@ -82,6 +82,7 @@ test("mode hidup: hanya channel yang berbeda dikirim; gagal -> harga dikembalika
 test("mode hidup: paket / listing ganda dilewati, data janggal ditahan, batas kiriman dipatuhi", async () => {
   const baris = [produk({ product_id: 1, n1: 2, n2: 2 }), produk({ product_id: 2, ok1: 0, ok2: 0 }), produk({ product_id: 3, modal: 0 }),
     produk({ product_id: 4 }), produk({ product_id: 5 }), produk({ product_id: 6 })];
+  baris.splice(3, 0, produk({ product_id: 9, retail: false }));
   const pool = poolPalsu({ mode: "hidup", baris });
   const dikirim = [];
   const h = await sapu({ pool, syncPriceOne: async (id) => { dikirim.push(id); return { ok: true }; }, batas: 2, jedaMs: 0 });
