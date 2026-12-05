@@ -12,6 +12,7 @@
       "langkah": [
         "Buka menu POS. Kotak \"Scan Barcode\" di atas sudah siap dipakai.",
         "Scan barcode barang. Barang langsung masuk ke Keranjang di sebelah kanan.",
+        "Muncul jendela \"Barcode dipakai beberapa barang\"? Klik barang yang SAMA dengan kemasan di tangan (lihat nama & harga), lalu lapor admin agar barcode-nya dibetulkan.",
         "Barang tanpa barcode: ketik namanya di kotak yang sama, lalu klik barangnya di daftar (atau tekan Enter).",
         "Ubah jumlah dengan tombol + dan - di keranjang. Jumlah banyak: klik angkanya, lalu ketik jumlahnya.",
         "Salah barang? Klik tombol tempat sampah merah di baris barang itu.",
@@ -245,7 +246,8 @@
         "Belum ada: buka Katalog > Tambah Produk.",
         "Isi Nama Produk lengkap dengan ukuran (contoh: Sosis Ayam 500 gr), pilih Kategori dan Supplier.",
         "Isi Harga Modal / Beli dan Harga Jual (angka saja, tanpa titik). Isi Stok Awal 0 bila barangnya akan masuk lewat PO/Penerimaan.",
-        "Di kotak Barcode Kemasan, klik lalu scan barcode di bungkus barang. Barang timbang (dijual per kg): isi PLU / Kode Timbangan sesuai timbangan.",
+        "Di kotak Barcode Kemasan, klik lalu scan barcode di bungkus barang. Barang timbang (dijual per kg): isi PLU / Kode Timbangan sesuai timbangan. Barang tanpa barcode: biarkan kosong.",
+        "Muncul tulisan merah \"Barcode ini sudah dipakai: ...\"? Berarti barangnya sudah ada: batalkan, lalu ubah produk lama itu saja (jangan dibuat dua).",
         "Bila bisa: isi Berat (gram) dan pilih Foto Produk dari HP.",
         "Klik Simpan Produk. Coba scan barangnya di POS untuk memastikan langsung muncul."
       ],
