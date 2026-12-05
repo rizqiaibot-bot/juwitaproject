@@ -7563,6 +7563,9 @@
             ov.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:12px;";
             ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
             const before = Number(p.stock) || 0;
+            // Stok yang DILIHAT staf saat form dibuka. Poll 15 dtk mengganti p.stock diam-diam; hitung fisik
+            // tetap dihitung dari angka ini, agar perubahan selama form terbuka selalu ditanyakan (409 stok_berubah).
+            ov.dataset.dasar = String(before);
             ov.innerHTML = `<div style="background:var(--bg-card,#fff);width:100%;max-width:420px;border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,0.25);">
                 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;">
                     ${itemCell(p, { size: 48 })}
@@ -7626,8 +7629,8 @@
             const raw = (document.getElementById("stokEditQty")?.value || "").trim().replace(",", ".");
             const ket = (document.getElementById("stokEditReason")?.value || "").trim();
             if (!p) return { error: "Produk tidak ditemukan" };
-            const before = Number(p.stock) || 0;
             if (jenis === "rusak") {
+                const before = Number(p.stock) || 0;
                 if (!/^\d+(?:\.\d{1,6})?$/.test(raw) || !(Number(raw) > 0)) return { error: "Isi jumlah barang yang dibuang (lebih dari 0)." };
                 const after = Math.round((before - Number(raw)) * 1e6) / 1e6;
                 if (after < 0) return { error: "Jumlah dibuang lebih besar dari stok sekarang (" + formatStockQty(before) + "). Hitung fisik dulu bila stok salah." };
@@ -7635,6 +7638,8 @@
             }
             if (!/^\d+(?:\.\d{1,6})?$/.test(raw)) return { error: "Stok baru harus angka 0 atau lebih (maks. 6 desimal)." };
             if (jenis === "lainnya" && !ket) return { error: "Alasan wajib diisi." };
+            const dasar = ov && ov.dataset.dasar !== undefined && ov.dataset.dasar !== "" ? Number(ov.dataset.dasar) : NaN;
+            const before = Number.isFinite(dasar) ? dasar : (Number(p.stock) || 0);
             const after = Number(raw);
             const diff = Math.round((after - before) * 1e6) / 1e6;
             if (diff === 0) return { error: "Stok baru sama dengan stok sekarang." };
@@ -7671,22 +7676,40 @@
                     });
                 };
                 let res = await kirim(d);
-                // Stok server berubah sejak dilihat (penjualan/penerimaan di sela): selisih lama akan membuat
+                // Stok server berubah sejak form dibuka (penjualan/penerimaan di sela): selisih lama akan membuat
                 // stok akhir != angka hitungan. Hitung ulang dari stok terbaru dan minta konfirmasi (sekali).
-                if (res.status === 409 && res.data && res.data.error === "stok_berubah" && Number.isFinite(Number(res.data.stock_now))) {
-                    const lama = d.before;
-                    d.p.stock = Number(res.data.stock_now);
+                const stokBerubah = function (r) {
+                    return r.status === 409 && r.data && r.data.error === "stok_berubah" && Number.isFinite(Number(r.data.stock_now));
+                };
+                const pakaiStokTerbaru = function (r) {
+                    d.p.stock = Number(r.data.stock_now);
+                    const ov = document.getElementById("stokEditModal");
+                    if (ov) ov.dataset.dasar = String(d.p.stock);
                     const elB = document.getElementById("stokEditBefore");
                     if (elB) elB.textContent = formatStockQty(d.p.stock);
                     renderMonitorStok();
                     if (typeof renderCatalogTable === "function") renderCatalogTable();
+                };
+                if (stokBerubah(res)) {
+                    const lama = d.before;
+                    pakaiStokTerbaru(res);
+                    const daftar = Array.isArray(res.data.perubahan) && res.data.perubahan.length
+                        ? "\n" + res.data.perubahan.slice(0, 3).map(function (t) { return "• " + String(t); }).join("\n") : "";
                     const d2 = stokEditDelta();
                     if (d2.error) { showToast("Stok sudah berubah dari " + formatStockQty(lama) + " menjadi " + formatStockQty(d.p.stock) + ". " + d2.error, "error"); return; }
                     if (!confirm("Stok " + (d.p.name || "#" + d.p.id) + " sudah berubah dari " + formatStockQty(lama) + " menjadi " + formatStockQty(d2.before) +
-                        " sejak form dibuka (ada penjualan/penerimaan).\nTetap jadikan stok " + formatStockQty(d2.after) + "?")) return;
+                        " sejak form dibuka:" + daftar +
+                        "\n\nOK = Anda menghitung rak SESUDAH perubahan itu -> stok jadi " + formatStockQty(d2.after) + "." +
+                        "\nBatal = barang keluar/masuk SETELAH Anda menghitung -> tidak disimpan, hitung ulang raknya.")) return;
                     if (!konfirmasiLonjakanStok(d2.before, d2.after)) return;
                     d = d2;
                     res = await kirim(d);
+                    // Berubah lagi di sela konfirmasi: tampilkan stok terbaru, staf cek lalu Simpan lagi.
+                    if (stokBerubah(res)) {
+                        pakaiStokTerbaru(res);
+                        showToast("Stok berubah lagi menjadi " + formatStockQty(d.p.stock) + ". Periksa lalu tekan Simpan lagi.", "error");
+                        return;
+                    }
                 }
                 if (!res.ok) {
                     const msg = (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status);

@@ -52,6 +52,35 @@ export function stokDasarBasi(stokDasar, stokKini, kategori) {
   return Math.abs(a - b) > 1e-9;
 }
 
+// 409 stok_berubah: mutasi terakhir produk (maks. 3, 60 menit) agar staf bisa menilai apakah
+// hitungannya dibuat SESUDAH perubahan itu (OK, stok = angka hitungan) atau SEBELUMNYA
+// (barang terjual setelah dihitung -> Batal, hitung ulang). Tinjau 5 Des 12.40.
+export const SQL_PERUBAHAN_TERAKHIR = `SELECT created_at, type, quantity::text AS quantity,
+    qty_before::text AS qty_before, qty_after::text AS qty_after, source
+  FROM stock_mutations
+  WHERE product_id = $1 AND created_at > now() - interval '60 minutes'
+  ORDER BY id DESC LIMIT 3`;
+
+// Baris DB -> ["12.31 POS: ORD-20261205-07 (10 → 9)", ...] (jam WIB, sumber dipendekkan).
+export function ringkasPerubahan(rows) {
+  return (Array.isArray(rows) ? rows : []).map(function (r) {
+    const t = r.created_at == null ? new Date(NaN) : new Date(r.created_at);
+    let jam = "";
+    if (!Number.isNaN(t.getTime())) {
+      const w = new Date(t.getTime() + 7 * 3600 * 1000);
+      jam = String(w.getUTCHours()).padStart(2, "0") + "." + String(w.getUTCMinutes()).padStart(2, "0");
+    }
+    let sumber = String(r.source || "").replace(/^Penyesuaian Stok \((?:IN|OUT)\) - /, "").replace(/\s*\(Monitor Stok\)/, "").trim();
+    if (sumber.length > 50) sumber = sumber.slice(0, 49) + "…";
+    const a = Number(r.qty_before), b = Number(r.qty_after), q = Number(r.quantity);
+    const angka = r.qty_before != null && r.qty_after != null && Number.isFinite(a) && Number.isFinite(b)
+      ? fmt(a) + " → " + fmt(b)
+      : (r.type === "IN" ? "+" : r.type === "OUT" ? "−" : "") + (Number.isFinite(q) ? fmt(q) : "?");
+    return [jam, sumber || "?", "(" + angka + ")"].filter(Boolean).join(" ");
+  });
+}
+function fmt(n) { return String(Math.round(n * 1e6) / 1e6).replace(".", ","); }
+
 // Mutasi yang dihitung sebagai barang rusak: format baru + alasan lama yang
 // jelas menyebut exp/ED/rusak/busuk/rijek/kedaluwarsa (3 baris 3-5 Des, mis. "ED" oleh Dika 5 Des).
 // \\m / \\M = awal / akhir kata (regex PostgreSQL), agar nama "Basir" tidak terhitung "basi".
