@@ -15617,13 +15617,19 @@
         function bantuanSaring(daftar, opsi) {
             const o = opsi || {};
             const kata = String(o.kata || "").toLowerCase().split(/\s+/).filter(Boolean);
-            return (Array.isArray(daftar) ? daftar : []).filter(function (t) {
+            const hasil = (Array.isArray(daftar) ? daftar : []).filter(function (t) {
                 if (!t || !t.judul) return false;
                 if (o.halaman && !(Array.isArray(t.halaman) && t.halaman.indexOf(o.halaman) !== -1)) return false;
                 if (!kata.length) return true;
                 const teks = [t.judul, t.ringkas, t.bagian, (t.kata_kunci || []).join(" "), (t.langkah || []).join(" ")].join(" ").toLowerCase();
                 return kata.every(function (k) { return teks.indexOf(k) !== -1; });
             });
+            if (!kata.length) return hasil;
+            // Urut: yang cocok di judul / kata kunci / ringkas lebih dulu (dulu "salah pilih" membuka kasir-dasar
+            // karena hanya disebut di langkahnya, padahal ada tutorial khusus). Seri = urutan asli.
+            const kuat = (t) => [t.judul, t.ringkas, (t.kata_kunci || []).join(" ")].join(" ").toLowerCase();
+            const skor = (t) => { const k2 = kuat(t); return (k2.indexOf(kata.join(" ")) !== -1 ? 10 : 0) + kata.filter(k => k2.indexOf(k) !== -1).length; };
+            return hasil.map((t, i) => ({ t, i, s: skor(t) })).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.t);
         }
 
         // Kelompokkan per bagian, urutan bagian = urutan kemunculan pertama.

@@ -48,6 +48,16 @@ test("saring per halaman & kata kunci (semua kata wajib ada)", () => {
   assert.equal(ctx.bantuanSaring(null, {}).length, 0);
 });
 
+test("hasil cari: cocok di judul/kata kunci lebih dulu, seri = urutan asli", () => {
+  const D = [
+    { id: "dasar", judul: "Transaksi kasir", langkah: ["Pastikan tidak salah pilih metode bayar"] },
+    { id: "lain", judul: "Diskon", langkah: ["salah pilih barang? hapus"] },
+    { id: "khusus", judul: "Kasir salah pilih metode bayar", kata_kunci: ["qris"] },
+  ];
+  assert.deepEqual(Array.from(ctx.bantuanSaring(D, { kata: "salah pilih" }), t => t.id), ["khusus", "dasar", "lain"]);
+  assert.deepEqual(Array.from(ctx.bantuanSaring(D, { kata: "" }), t => t.id), ["dasar", "lain", "khusus"]);
+});
+
 test("kelompok per bagian, urutan kemunculan pertama", () => {
   const g = ctx.bantuanKelompok(ctx.bantuanSaring(CONTOH, {}));
   assert.deepEqual(Array.from(g, x => x.bagian), ["Kasir", "Gudang"]);
