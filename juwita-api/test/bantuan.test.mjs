@@ -96,3 +96,27 @@ test("cari tulisan label Proses Pesanan -> tutorial prioritas-kurir paling atas"
   assert.match(t.catatan, /6 jam/);
   assert.match(HTML, /sisa < 6 \* 3600000/);
 });
+
+test("mulai-di-sini: paling atas di menu Bantuan, tidak merebut hasil cari umum, tampilan yang dirujuk masih ada", () => {
+  assert.equal(DATA.tutorial[0].id, "mulai-di-sini"); // bagian pertama = "Mulai di sini"
+  const t = DATA.tutorial[0];
+  assert.deepEqual(t.halaman, []); // bukan tutorial halaman tertentu (tombol ? tetap membuka tutorial halaman itu)
+  assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "login" })[0]?.id, "mulai-di-sini");
+  for (const k of ["keluar", "uang keluar", "masuk", "barang masuk", "produk baru", "reset password"]) {
+    assert.notEqual(ctx.bantuanSaring(DATA.tutorial, { kata: k })[0]?.id, "mulai-di-sini", "kata: " + k);
+  }
+  const s = t.langkah.join(" ") + " " + t.catatan;
+  assert.match(HTML, /id="phoneLoginHp"/); assert.match(HTML, /id="phoneLoginPassToggle"/);
+  assert.match(HTML, /id="mobileToggleBtn"/);
+  assert.match(HTML, /Versi baru Juwita One tersedia/); assert.match(s, /Versi baru Juwita One tersedia/);
+  assert.match(HTML, />Muat Ulang</);
+  assert.match(HTML, /btn\.textContent = "Logout";\s*btn\.onclick = doLogout;/); // chip kanan atas
+  assert.match(HTML, /posMenuClose\(\);doLogout\(\)/); // Menu kasir > Logout
+  assert.match(HTML, /Sesi login \(JWT\) berlaku 12 jam/); assert.match(s, /12 jam/);
+  assert.match(HTML, /isi keranjang tidak hilang/);
+  // judul tutorial yang disebut di daftar baca hari pertama masih ada
+  for (const j of ["Transaksi kasir", "Bayar QRIS, EDC, Transfer", "Salah input setelah transaksi", "Tutup buku", "Proses pesanan Shopee",
+    "urutan prioritas kurir", "Barang datang", "koreksi stok", "Barang rusak", "Tambah produk", "Hutang ke supplier", "Pengeluaran"]) {
+    assert.ok(DATA.tutorial.some(x => x.judul.toLowerCase().includes(j.toLowerCase())), "judul tidak ada: " + j);
+  }
+});
