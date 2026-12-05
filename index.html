@@ -6112,6 +6112,14 @@
             };
         }
 
+        // 151 produk punya barcode iPOS "20xxxxxxxxxxx" (13 digit, mis. Sumpit 2000000001579) yang bentuknya sama dengan
+        // barcode timbangan Precio. Dulu selalu dibaca sebagai timbangan -> "PLU 00000 tidak ditemukan", produk tak bisa di-scan.
+        // Barcode yang tercatat persis di produk didahulukan; selain itu baru ditafsirkan sebagai timbangan.
+        function precioBilaBukanBarcodeProduk(code, list) {
+            if (produkDenganBarcode(code, list).length) return null;
+            return parsePrecioBarcode(code);
+        }
+
         // Tambah item timbang ke cart: quantity = jumlah unit (scan), weightKg = total berat (kg).
         // Harga total dihitung dari weightKg × harga/kg (DB). Scan kedua produk yang sama
         // dijumlahkan unit & beratnya (satu baris, tidak duplikat).
@@ -13873,8 +13881,8 @@
                     const val = this.value.trim();
                     if (!val) return;
 
-                    // Barcode timbangan Precio LP → tambah item timbang
-                    const precio = parsePrecioBarcode(val);
+                    // Barcode timbangan Precio LP → tambah item timbang (kecuali barcode itu tercatat persis di produk)
+                    const precio = precioBilaBukanBarcodeProduk(val, products);
                     if (precio) {
                         if (!(precio.weightKg > 0)) {
                             showToast("Barcode timbangan Precio invalid (berat tidak valid)");

@@ -102,3 +102,20 @@ test("produk baru tanpa barcode tidak diberi barcode acak 899...", () => {
   assert.doesNotMatch(HTML, /"899" \+ String\(Math\.floor\(Math\.random/);
   assert.match(HTML, /barcode: barcode \|\| null,/);
 });
+
+// Tinjau 5 Des: 151 produk punya barcode iPOS "20..." 13 digit (bentuk barcode timbangan Precio).
+// Dulu scan selalu dibaca sebagai timbangan -> "PLU 00000 tidak ditemukan" (contoh uji 2000000001579 pun gagal).
+test("barcode produk berawalan 20 tidak dibaca sebagai barcode timbangan; barcode timbangan asli tetap terbaca", () => {
+  const c = {};
+  vm.createContext(c);
+  vm.runInContext([ambilFungsi("normBarcode"), ambilFungsi("produkDenganBarcode"), ambilFungsi("parsePrecioBarcode"),
+    ambilFungsi("precioBilaBukanBarcodeProduk")].join("\n"), c);
+  const list = [{ id: 122, barcode: "2000000001579" }, { id: 172, barcode: "2000000001579" }, { id: 9, plu: "10022", barcode: null }];
+  assert.equal(c.precioBilaBukanBarcodeProduk("2000000001579", list), null);
+  assert.equal(c.produkDenganBarcode("2000000001579", list).length, 2, "lanjut ke jendela pilih barcode kembar");
+  const t = c.precioBilaBukanBarcodeProduk("2010022002409", list);
+  assert.equal(t.plu, "10022");
+  assert.equal(t.weightGrams, 240);
+  const scan = HTML.slice(HTML.indexOf('getElementById("scanInput").addEventListener("keydown"'));
+  assert.match(scan.slice(0, 600), /precioBilaBukanBarcodeProduk\(val, products\)/);
+});
