@@ -287,7 +287,7 @@
         "Bila bisa: isi Berat (gram) dan pilih Foto Produk dari HP.",
         "Klik Simpan Produk. Coba scan barangnya di POS untuk memastikan langsung muncul."
       ],
-      "catatan": "Kolom Integrasi Shopee biarkan KOSONG kecuali diminta admin: salah isi bisa mengubah stok listing Shopee lain. Stok Awal hanya untuk barang yang memang sudah ada di rak dan tidak tercatat di PO; kalau diisi lalu PO-nya juga diterima, stok jadi dobel.",
+      "catatan": "Kolom Integrasi Shopee biarkan KOSONG kecuali diminta admin: salah isi bisa mengubah stok listing Shopee lain. Stok Awal hanya untuk barang yang memang sudah ada di rak dan tidak tercatat di PO; kalau diisi lalu PO-nya juga diterima, stok jadi dobel. Stok Awal 100 atau lebih: aplikasi minta konfirmasi, cek lagi angkanya (berat pakai koma, contoh 22,565). Mengubah stok barang yang SUDAH ada: pakai Gudang > Monitor Stok > ikon pensil (lihat tutorial 'Stok di aplikasi beda dengan fisik'), jangan lewat Edit Produk.",
       "gambar": "/tutorial/tambah-produk.jpg",
       "video": null,
       "pdf": null,
