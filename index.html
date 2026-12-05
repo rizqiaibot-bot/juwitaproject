@@ -1597,6 +1597,20 @@
         .btn-secondary:hover {
             background: var(--border-hover);
         }
+        /* Tombol aksi utama (Simpan Koreksi). Dulu tanpa gaya: tampil abu-abu polos
+           sementara Batal di sebelahnya ungu mencolok -> kasir mudah salah klik. */
+        .btn-primary {
+            background: var(--success, #10b981);
+            color: #fff;
+            border: none;
+            padding: 12px 18px;
+            border-radius: var(--radius-md);
+            font-weight: 700;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        .btn-primary:hover { filter: brightness(0.95); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }
+        .btn-primary:disabled { opacity: 0.6; cursor: wait; }
 
         /* ===== STOCK OPNAME ===== */
         .opname-card {
@@ -10495,6 +10509,9 @@
             if (bulanSel && !bulanSel.dataset.init) {
                 bulanSel.dataset.init = "1";
                 bulanSel.innerHTML = REKAP_BULAN_NAMES.map((n, i) => '<option value="' + i + '">' + n + '</option>').join("");
+                // Buka di bulan berjalan. Dulu "!bulanSel.value" tidak pernah benar (opsi pertama "0" = Januari
+                // sudah terpilih otomatis) -> Rekap Bulanan selalu terbuka di Januari dan tampak kosong.
+                bulanSel.value = String(now.m);
             }
             const tahunSel = document.getElementById("rekapPenjualanTahun");
             if (tahunSel) {
@@ -11503,7 +11520,7 @@
                     <input type="text" id="posKoreksiAlasan" class="form-control" maxlength="300" placeholder="Contoh: kasir salah ketik qty, pembeli ambil 1">
                     <div id="posKoreksiPreview" style="font-weight:700;"></div>
                     <div style="display:flex;gap:8px;">
-                        <button class="close-modal-btn" style="flex:1;" onclick="loadOrderDetail('${escHtml(st.order.orderid)}')">Batal</button>
+                        <button class="btn-secondary" style="flex:1;" onclick="loadOrderDetail('${escHtml(st.order.orderid)}')">Batal</button>
                         <button class="btn-primary" id="posKoreksiSimpan" style="flex:1;" onclick="submitPosKoreksi()"><i class="fas fa-check"></i> Simpan Koreksi</button>
                     </div>
                 </div>`;
