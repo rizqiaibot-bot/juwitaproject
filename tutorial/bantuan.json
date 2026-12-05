@@ -262,9 +262,9 @@
         "Buka menu Pembelian > Data Pembelian. Kartu merah Hutang ke Supplier = total PO yang belum lunas. Klik kartunya.",
         "Jendela Hutang ke Supplier: total per supplier dan PO terlama (umur 14 hari ke atas berwarna merah). Klik Lihat PO di supplier yang mau dibayar.",
         "Daftar PO tersaring otomatis: supplier itu + Status Bayar Belum Lunas. Klik nomor PO yang dibayar.",
-        "Sudah membayar supplier? Klik Tandai Lunas. Status Bayar jadi Lunas dan PO hilang dari hutang."
+        "Sudah membayar supplier? Klik Tandai Lunas, cek nomor PO dan nominal di pertanyaan yang muncul, lalu klik OK. Status Bayar jadi Lunas, PO hilang dari hutang, dan di Catatan PO tercatat siapa yang menandai dan kapan."
       ],
-      "catatan": "Tandai Lunas langsung tersimpan tanpa pertanyaan: salah klik, buka PO-nya lagi lalu klik Tandai Belum Lunas. Tandai Lunas hanya mengubah status PO, tidak mencatat uang keluar di Akuntansi. PO berstatus Sebagian dihitung penuh karena pembayaran sebagian belum bisa dicatat. Tombol Tandai Lunas hanya muncul untuk pengguna yang punya menu Pembelian.",
+      "catatan": "Salah tandai? Buka PO-nya lagi lalu klik Tandai Belum Lunas (ikut tercatat di Catatan PO). Tandai Lunas hanya mengubah status PO, tidak mencatat uang keluar di Akuntansi. PO berstatus Sebagian dihitung penuh karena pembayaran sebagian belum bisa dicatat. Tombol Tandai Lunas hanya muncul untuk pengguna yang punya menu Pembelian.",
       "gambar": "/tutorial/hutang-supplier.jpg",
       "video": null,
       "pdf": null,
