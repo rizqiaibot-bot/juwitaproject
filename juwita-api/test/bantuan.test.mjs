@@ -82,3 +82,17 @@ test("tombol ?, menu Bantuan, tombol bar kasir ada", () => {
   assert.match(HTML, /class="pb-btn" onclick="bukaBantuan\(\)"/);
   assert.match(HTML, /classList\.toggle\("bantuan-login", !!currentUser\)/);
 });
+
+test("cari tulisan label Proses Pesanan -> tutorial prioritas-kurir paling atas", () => {
+  // Staf mengetik tulisan yang mereka lihat di label (pqBatasTeks): "Atur pickup dalam ...", "Lewat batas kirim ...".
+  assert.match(HTML, /"Atur pickup dalam "/);
+  assert.match(HTML, /"Lewat batas kirim "/);
+  for (const k of ["batas kirim", "atur pickup", "lewat batas kirim", "terlambat", "telat kirim", "pickup"]) {
+    assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: k })[0]?.id, "prioritas-kurir", "kata: " + k);
+  }
+  const t = DATA.tutorial.find(x => x.id === "prioritas-kurir");
+  assert.match(t.catatan, /2 jam/); // ambang merah = 2 jam di pqBatasTeks
+  assert.match(HTML, /sisa < 2 \* 3600000/);
+  assert.match(t.catatan, /6 jam/);
+  assert.match(HTML, /sisa < 6 \* 3600000/);
+});

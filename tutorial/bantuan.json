@@ -215,7 +215,7 @@
       "judul": "Proses pesanan: urutan prioritas kurir & catatan pembeli",
       "ringkas": "Pesanan mana yang dikerjakan duluan, dan arti warna label.",
       "halaman": ["proses-pesanan"],
-      "kata_kunci": ["shopee", "antrean", "kurir", "instant", "sameday", "catatan", "packing"],
+      "kata_kunci": ["shopee", "antrean", "kurir", "instant", "sameday", "catatan", "packing", "batas kirim", "pickup", "atur pickup", "lewat batas", "terlambat", "telat kirim", "hitung mundur"],
       "langkah": [
         "Buka Gudang > Proses Pesanan. Antrean otomatis diurutkan prioritas kurir: yang paling atas dikerjakan duluan.",
         "MERAH = Instant Prioritas. Paling cepat, dahulukan.",
@@ -223,10 +223,11 @@
         "KUNING = Sameday, ABU-ABU = Reguler (JNE dll). Terakhir.",
         "Kotak kuning = catatan pembeli dari Shopee (contoh: TOLONG POTONG 10). Baca sebelum mengambil barang."
       ],
+      "catatan": "Label \"Atur pickup dalam ...\" = sisa waktu batas kirim Shopee. Merah = kurang dari 2 jam: kerjakan segera. Merah muda = kurang dari 6 jam. \"Lewat batas kirim\" (merah tua) = sudah terlambat, kabari admin.",
       "gambar": "/tutorial/prioritas-kurir.jpg",
       "video": null,
       "pdf": null,
-      "diperbarui": "4 Des 2026"
+      "diperbarui": "5 Des 2026"
     },
     {
       "id": "terima-barang-po",
@@ -303,7 +304,7 @@
       "langkah": [
         "Hitung dulu barangnya secara fisik (rak + gudang + yang belum dipacking).",
         "Buka Gudang > Monitor Stok. Cari barang di kotak cari (nama, SKU, atau scan barcode).",
-        "Mau tahu kenapa angkanya beda? Klik nama barang untuk melihat Riwayat stok (masuk, keluar, penyesuaian, dan sumbernya).",
+        "Mau tahu kenapa angkanya beda? Klik nama barang untuk melihat Riwayat stok (masuk, keluar, penyesuaian, sumbernya, dan siapa yang mengubah: tulisan \"oleh <nama>\" pada perubahan manual seperti koreksi stok, edit produk, dan terima PO; penjualan kasir/Shopee tidak memakai tulisan ini).",
         "Klik ikon pensil di samping angka stok.",
         "Jenis perubahan biarkan Hitung fisik. Isi Stok baru = hasil hitung fisik. Berat/desimal pakai koma, contoh 22,565.",
         "Keterangan boleh kosong (contoh: salah hitung kemarin). Cek baris perubahannya (contoh 10 -> 8, -2), lalu klik Simpan. Stok Shopee ikut diperbarui."
