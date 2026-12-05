@@ -36,3 +36,16 @@ test("rincianRefund: tanpa refund -> null", () => {
   assert.equal(rincianRefund([{ item_id: 1, harga: 1000 }], 0), null);
   assert.equal(rincianRefund([], -5000), null);
 });
+
+// Data live 261202SVX0CQ38 (tinjau 5 Des 09.40): refund penuh -> escrow 0 & order_selling_price 0.
+// Potongan harus 0 (bukan seluruh harga), barangnya keluar lewat rincianRefund (frac 1).
+test("refund penuh: potongan 0, barang dikeluarkan utuh lewat refund", () => {
+  const inc = { order_original_price: 42400, order_seller_discount: 42400, seller_return_refund: -42400,
+    buyer_total_amount: 3400, estimated_shipping_fee: 16500, escrow_amount: 0, order_selling_price: 0 };
+  const r = rincianPotongan(inc);
+  assert.equal(r.total_potongan, 0);
+  assert.equal(r.penghasilan, 0);
+  assert.deepEqual(r.potongan, []);
+  assert.deepEqual(rincianRefund([{ item_id: 41121339024, harga: 42400, qty: 2 }], inc.seller_return_refund),
+    { nilai: 42400, barang: [{ item_id: 41121339024, frac: 1 }] });
+});

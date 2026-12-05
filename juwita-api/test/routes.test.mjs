@@ -120,6 +120,12 @@ class FakePool {
     if (sql.includes("FROM app_users WHERE id = $1")) {
       return { rows: USERS[params[0]] ? [USERS[params[0]]] : [] };
     }
+    // GET /api/data/<tabel>?select=... (pilihan kolom).
+    if (/^SELECT [a-z_, ]+ FROM (products|app_users)( WHERE [a-z_]+ = \$1)?( ORDER BY [a-z_]+ (ASC|DESC))? LIMIT \$\d+ OFFSET \$\d+$/.test(sql)) {
+      captured.dataSelect = { sql, params };
+      if (sql.includes("kolom_salah")) { const e = new Error("column \"kolom_salah\" does not exist"); e.code = "42703"; throw e; }
+      return { rows: [{ id: 1, stock: 5 }] };
+    }
     if (sql.includes("SELECT now() AS now")) {
       return { rows: [{ now: new Date().toISOString() }] };
     }
@@ -209,6 +215,21 @@ class FakePool {
     if (sql.includes("INSERT INTO stock_mutations")) {
       captured.stockMutation = params;
       return { rows: [] };
+    }
+    if (sql.includes("FROM accounting_transactions t LEFT JOIN app_users u")) {
+      captured.riwayat = { sql, params };
+      return { rows: [
+        { id: 2, type: "OUT", amount: 150000, akun_dari: 1, akun_ke: null, dicatat_oleh: "Nabila" },
+        { id: 1, type: "POS_SALE", amount: 20000, akun_dari: null, akun_ke: 1, dicatat_oleh: null },
+      ] };
+    }
+    if (sql.startsWith("UPDATE accounting_transactions SET")) {
+      captured.accUpdate = { sql, params };
+      return { rows: [{ id: 5 }], rowCount: 1 };
+    }
+    if (sql.startsWith("INSERT INTO accounting_transactions (")) {
+      captured.accInsert = { sql, params };
+      return { rows: [{ id: 99 }] };
     }
     throw new Error("UNEXPECTED_QUERY: " + sql.slice(0, 140));
   }
@@ -453,6 +474,11 @@ class FakePool {
           captured.purchaseUpdate = params;
           return { rows: [] };
         }
+        if (sql.includes("FROM stock_mutations WHERE product_id = $1 AND created_at > now() - interval '60 minutes'")) {
+          captured.perubahanParams = params;
+          if (captured.perubahanGagal) throw new Error("boom");
+          return { rows: [{ created_at: new Date("2026-12-05T05:31:00Z"), type: "OUT", quantity: "2", qty_before: "9", qty_after: "7", source: "POS: ORD-20261205-07" }] };
+        }
         if (sql.includes("INSERT INTO warehouse_opname")) {
           return { rows: [{ id: "OPN-TEST", zone: params[0], officer: params[1], status: "open" }] };
         }
@@ -671,6 +697,7 @@ test("PATCH stok mencatat histori terminal tanpa antrean Shopee", async () => {
   assert.doesNotMatch(captured.mutationSql, /'pending'/, "tidak boleh membuat antrean");
   assert.equal(captured.mutation[2], "OUT");
   assert.equal(captured.mutation[3], 3);
+  assert.equal(captured.mutation[6], "Perubahan Stok - oleh Pembelian Test"); // pelaku tercatat (dulu tanpa nama)
   assert.equal(captured.mutationStatusUpdate, undefined, "tidak ada antrean yang diubah");
 });
 
@@ -1004,7 +1031,7 @@ test("Gudang menerima PO: stok, modal, item, status, dan mutasi konsisten", asyn
   assert.equal(captured.mutation[2], 3);
   assert.equal(captured.mutation[3], 7);
   assert.equal(captured.mutation[4], 10);
-  assert.equal(captured.mutation[5], "Penerimaan PO PO-5");
+  assert.equal(captured.mutation[5], "Penerimaan PO PO-5 - oleh Gudang Test"); // pelaku tercatat (dulu tanpa nama: 164 baris 4 hari)
   assert.deepEqual(captured.purchaseUpdate, ["Sebagian", "5"]);
   assert.deepEqual(captured.tx, ["BEGIN", "COMMIT"]);
 });
@@ -1299,6 +1326,39 @@ test("Penyesuaian stok berkurang: satu transaksi dan satu mutasi", async () => {
   assert.equal(r.data.data.stock_after, 5);
   assert.equal(captured.mutationCount, 1);
   assert.deepEqual(captured.tx, ["BEGIN", "COMMIT"]);
+});
+
+test("Penyesuaian stok Monitor Stok: stok_dasar beda dgn server -> 409 stok_berubah tanpa mutasi; sama/rusak -> lanjut", async () => {
+  captured.mutationCount = 0;
+  captured.tx = [];
+  const basi = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 2, kategori: "fisik", reason: "", dari: "monitor_stok", stok_dasar: 9,
+  });
+  assert.equal(basi.status, 409);
+  assert.equal(basi.data.error, "stok_berubah");
+  assert.equal(basi.data.stock_now, 7);
+  assert.deepEqual(basi.data.perubahan, ["12.31 POS: ORD-20261205-07 (9 → 7)"]);
+  assert.deepEqual(captured.perubahanParams, ["1"]);
+  assert.equal(captured.mutationCount, 0);
+  assert.deepEqual(captured.tx, ["BEGIN", "ROLLBACK"]);
+  // Gagal membaca riwayat tidak menggagalkan 409 (daftar kosong).
+  captured.perubahanGagal = true;
+  const basi2 = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 2, kategori: "fisik", reason: "", dari: "monitor_stok", stok_dasar: 9,
+  });
+  captured.perubahanGagal = false;
+  assert.equal(basi2.status, 409);
+  assert.deepEqual(basi2.data.perubahan, []);
+  assert.equal(captured.mutationCount, 0);
+  const pas = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 2, kategori: "fisik", reason: "", dari: "monitor_stok", stok_dasar: "7",
+  });
+  assert.equal(pas.status, 200);
+  const rusak = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 1, kategori: "rusak", reason: "busuk", dari: "monitor_stok", stok_dasar: 9,
+  });
+  assert.equal(rusak.status, 200);
+  assert.equal(captured.mutationCount, 2);
 });
 
 test("Penyesuaian stok menolak jumlah nol/negatif dan stok akhir negatif", async () => {
@@ -1608,4 +1668,90 @@ test("Revisi PO menolak data tidak sah (qty diterima > qty, ganti produk, harga 
   });
   assert.equal(swap.status, 400);
   assert.equal(swap.data.error, "product_change_not_allowed");
+});
+
+test("riwayat akuntansi: perlu akses akuntansi, saring per tanggal WIB + ringkasan", async () => {
+  assert.equal((await call("/api/akuntansi/riwayat?dari=2026-12-04", "GET", "pos-id")).status, 403);
+  assert.equal((await call("/api/akuntansi/riwayat?dari=4-12-2026", "GET", "owner-id")).status, 400);
+  const r = await call("/api/akuntansi/riwayat?dari=2026-12-04&sampai=2026-12-04&jenis=manual&akun=CASH", "GET", "owner-id");
+  assert.equal(r.status, 200);
+  assert.deepEqual(captured.riwayat.params, ["2026-12-04", "2026-12-04", "CASH"]);
+  assert.match(captured.riwayat.sql, /AT TIME ZONE 'Asia\/Jakarta'/);
+  assert.match(captured.riwayat.sql, /t\.type <> 'POS_SALE'/);
+  assert.equal(r.data.data[0].dicatat_oleh, "Nabila");
+  assert.deepEqual(r.data.ringkas, { jumlah: 2, masuk: 20000, keluar: 150000, pindah: 0 });
+  assert.equal(r.data.terpotong, false);
+});
+
+test("uang keluar banyak sekaligus: created_by diisi dari sesi, bukan dari klien", async () => {
+  delete captured.accInsert;
+  const rows = [
+    { type: "OUT", keterangan: "GAJI SONI", amount: 150000, akun_dari: 1, akun_ke: null, created_by: null },
+    { type: "OUT", keterangan: "LISTRIK", amount: 400000, akun_dari: 1, akun_ke: null, created_by: "palsu" },
+  ];
+  const r = await call("/api/data/accounting_transactions", "POST", "owner-id", rows);
+  assert.equal(r.status, 200);
+  const cols = captured.accInsert.sql.match(/\(([^)]*)\) VALUES/)[1].split(",").map((c) => c.trim());
+  const iCb = cols.indexOf("created_by");
+  assert.ok(iCb >= 0);
+  assert.equal(captured.accInsert.params[iCb], "owner-id");
+  assert.equal(captured.accInsert.params[cols.length + iCb], "owner-id");
+});
+
+test("ubah transaksi akuntansi: created_by dari klien diabaikan (pencatat tidak bisa diganti)", async () => {
+  delete captured.accUpdate;
+  const r = await call("/api/data/accounting_transactions?id=5", "PATCH", "owner-id", { keterangan: "LISTRIK", amount: 400000, created_by: "palsu" });
+  assert.equal(r.status, 200);
+  assert.ok(captured.accUpdate, "UPDATE dijalankan");
+  assert.doesNotMatch(captured.accUpdate.sql, /created_by/);
+  assert.ok(!captured.accUpdate.params.includes("palsu"));
+});
+
+test("Penyesuaian stok jenis Rusak/Kedaluwarsa: alasan baku, wajib keluar; laporan hanya Persediaan/Pembelian/owner", async () => {
+  const rusak = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 1, kategori: "rusak", reason: " busuk ", dari: "monitor_stok",
+  });
+  assert.equal(rusak.status, 200);
+  assert.equal(rusak.data.data.source, "Penyesuaian Stok (OUT) - Barang rusak/kedaluwarsa: busuk (Monitor Stok) - oleh Persediaan Test");
+  const masuk = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "in", quantity: 1, kategori: "rusak", reason: "",
+  });
+  assert.equal(masuk.status, 400);
+  const lain = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "in", quantity: 1, kategori: "lainnya", reason: "",
+  });
+  assert.equal(lain.status, 400);
+  const ditolak = await call("/api/persediaan/barang-rusak?dari=2026-12-01", "GET", "penjualan-id");
+  assert.equal(ditolak.status, 403);
+  const salah = await call("/api/persediaan/barang-rusak?dari=2026-13-01", "GET", "persediaan-id");
+  assert.equal(salah.status, 400);
+});
+
+test("GET /api/data/products?select=id,stock: hanya kolom itu (Monitor Stok), kolom salah/terlarang = 400, tanpa select tetap semua", async () => {
+  delete captured.dataSelect;
+  const r = await call("/api/data/products?select=id,stock&order=id&dir=asc&limit=5000&offset=0", "GET", "katalog-id");
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.data, [{ id: 1, stock: 5 }]);
+  assert.match(captured.dataSelect.sql, /^SELECT id, stock FROM products ORDER BY id ASC LIMIT \$1 OFFSET \$2$/);
+  assert.deepEqual(captured.dataSelect.params, [5000, 0]); // "select" bukan saringan
+  // Saringan + select bersamaan (cari id terbesar / cek pesanan offline).
+  const r2 = await call("/api/data/products?id=7&select=id", "GET", "katalog-id");
+  assert.equal(r2.status, 200);
+  assert.match(captured.dataSelect.sql, /^SELECT id FROM products WHERE id = \$1 LIMIT/);
+  assert.equal(captured.dataSelect.params[0], "7");
+  assert.equal((await call("/api/data/products?select=id;drop", "GET", "katalog-id")).status, 400);
+  assert.equal((await call("/api/data/products?select=kolom_salah", "GET", "katalog-id")).status, 400);
+  assert.equal((await call("/api/data/app_users?select=id,password_hash", "GET", "owner-id")).status, 400);
+  // app_users: kolom baca dibatasi daftar, select tak bisa keluar dari daftar itu.
+  assert.equal((await call("/api/data/app_users?select=id,full_name", "GET", "owner-id")).status, 200);
+  assert.match(captured.dataSelect.sql, /^SELECT id, full_name FROM app_users/);
+  assert.equal((await call("/api/data/products?select=id", "GET")).status, 401);
+});
+
+test("Produk baru dengan stok awal: mutasi 'Produk Baru' mencatat siapa yang membuat", async () => {
+  resetDeleteFake();
+  delete captured.mutation;
+  const r = await call("/api/data/products", "POST", "katalog-id", { id: 2, name: "Baru", category: "Test", price: 1000, stock: 10 });
+  assert.equal(r.status, 200);
+  assert.equal(captured.mutation[6], "Produk Baru - oleh Katalog Test");
 });

@@ -1597,6 +1597,20 @@
         .btn-secondary:hover {
             background: var(--border-hover);
         }
+        /* Tombol aksi utama (Simpan Koreksi). Dulu tanpa gaya: tampil abu-abu polos
+           sementara Batal di sebelahnya ungu mencolok -> kasir mudah salah klik. */
+        .btn-primary {
+            background: var(--success, #10b981);
+            color: #fff;
+            border: none;
+            padding: 12px 18px;
+            border-radius: var(--radius-md);
+            font-weight: 700;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        .btn-primary:hover { filter: brightness(0.95); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }
+        .btn-primary:disabled { opacity: 0.6; cursor: wait; }
 
         /* ===== STOCK OPNAME ===== */
         .opname-card {
@@ -1820,7 +1834,7 @@
             display: flex;
             flex-direction: column;
             gap: 10px;
-            z-index: 1100;
+            z-index: 10060; /* di atas modal (10000) */
         }
         .toast {
             background: var(--text-primary);
@@ -2197,6 +2211,7 @@
             overflow-y: auto;
             align-items: flex-start;
             padding: 12px;
+            z-index: 10000; /* di atas menu navigasi lengket (9998): judul & tombol tutup modal tidak tertutup menu */
         }
         .modal-card {
             margin: auto;
@@ -2635,6 +2650,16 @@
             <div id="rekapRangeInfo" style="font-size:0.72rem;color:var(--text-muted);margin:0 0 12px;">Transaksi pertama: - &middot; Terakhir: -</div>
             <div style="margin:-6px 0 12px;"><button class="aksi-btn" onclick="openPosKoreksiRiwayat('')" title="Daftar koreksi transaksi POS: siapa, kapan, alasan"><i class="fas fa-clock-rotate-left"></i> Riwayat Koreksi POS</button></div>
             <div class="table-wrapper"><table><thead><tr><th>CHANNEL</th><th>OMZET</th><th>TRANSAKSI</th><th id="rekapThItem">ITEM</th><th id="rekapThModal">MODAL</th><th id="rekapThPotongan">POTONGAN SHOPEE</th><th id="rekapThPacking">PACKING</th><th id="rekapThKaryawan">KARYAWAN</th><th id="rekapThLaba">LABA</th></tr></thead><tbody id="rekapTableBody"><tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Memuat data...</td></tr></tbody></table></div>
+            <div id="rekapOpsNote" style="display:none;font-size:0.72rem;color:var(--text-muted);margin:6px 0 0;">Tutup buku jam 23.00: transaksi jam 23.00&ndash;23.59 masuk rekap hari berikutnya.</div>
+            <!-- ===== RINCIAN PER HARI — mode Bulanan ===== -->
+            <div id="rekapPerHariSection" style="margin-top:20px;display:none;">
+                <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-calendar-days" style="color:var(--primary);margin-right:6px;"></i>Rincian per Hari <small style="font-weight:600;color:var(--text-muted);">(klik tanggal untuk membuka rekap Harian)</small></div>
+                <div class="table-wrapper" style="max-height:520px;overflow:auto;"><table>
+                    <thead id="rekapPerHariHead"></thead>
+                    <tbody id="rekapPerHariBody"></tbody>
+                </table></div>
+                <div style="font-size:0.72rem;color:var(--text-muted);margin-top:-14px;">Potongan + biaya = potongan Shopee + packing + karyawan Shopee. Tutup buku jam 23.00: transaksi 23.00&ndash;23.59 masuk hari berikutnya.</div>
+            </div>
             <!-- ===== PENGELUARAN KAS TUNAI (Laci Kasir) — mode Harian ===== -->
             <div id="rekapKasSection" style="margin-top:20px;display:none;">
                 <div style="font-size:0.9rem;font-weight:800;margin-bottom:10px;color:var(--text-primary);"><i class="fas fa-cash-register" style="color:var(--primary);margin-right:6px;"></i>Kas Tunai (Laci Kasir) untuk Tutup Buku</div>
@@ -3115,6 +3140,7 @@
                     <option value="aman">Aman</option>
                 </select>
                 <span id="stokRingkas" class="stok-ringkas"></span>
+                <button type="button" class="btn-secondary" onclick="openBarangRusak()" style="padding:8px 14px;margin-left:auto;" title="Daftar & nilai barang yang dibuang karena rusak / kedaluwarsa"><i class="fas fa-trash-can"></i> Barang Rusak</button>
             </div>
             <div class="table-wrapper"><table><thead><tr><th>PRODUK</th><th class="hide-m">KATEGORI</th><th>STOK</th><th>STATUS</th></tr></thead><tbody id="stokTableBody"></tbody></table></div>
             <div id="stokPager" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;">
@@ -4092,11 +4118,27 @@
                 <button class="checkout-btn" style="width:auto;padding:9px 16px;font-size:0.78rem;background:var(--danger);" onclick="accShowForm('OUT')"><i class="fas fa-arrow-up"></i> Uang Keluar</button>
                 <button class="checkout-btn" style="width:auto;padding:9px 16px;font-size:0.78rem;background:var(--primary);" onclick="accShowForm('TRANSFER')"><i class="fas fa-arrows-left-right"></i> Transfer Antar Akun</button>
                 <button class="checkout-btn" style="width:auto;padding:9px 16px;font-size:0.78rem;background:#f59e0b;" onclick="accShowForm('PIUTANG')"><i class="fas fa-hand-holding-usd"></i> Pembayaran Piutang</button>
+                <button class="checkout-btn" style="width:auto;padding:9px 16px;font-size:0.78rem;background:#7c3aed;" onclick="accRutinBuka()" title="Pengeluaran yang dicatat hampir tiap hari (gaji harian, listrik, galon, dll) disimpan sekaligus"><i class="fas fa-list-check"></i> Pengeluaran Rutin</button>
             </div>
 
             <div id="accFormPanel" class="form-card" style="display:none;"></div>
 
             <div style="font-size:0.9rem;font-weight:800;margin:10px 0;color:var(--text-primary);"><i class="fas fa-clock-rotate-left" style="color:var(--primary);margin-right:6px;"></i>Riwayat Transaksi</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:8px;">
+                <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Dari</label><input type="date" id="accFDari" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()" /></div>
+                <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Sampai</label><input type="date" id="accFSampai" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()" /></div>
+                <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Jenis</label><select id="accFJenis" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()">
+                    <option value="manual" selected>Semua kecuali Penjualan POS</option>
+                    <option value="keluar">Uang Keluar</option>
+                    <option value="masuk">Uang Masuk</option>
+                    <option value="pindah">Transfer / Pembayaran Piutang</option>
+                    <option value="pos">Penjualan POS</option>
+                    <option value="semua">Semua</option>
+                </select></div>
+                <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Akun</label><select id="accFAkun" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()"><option value="">Semua akun</option></select></div>
+                <button class="close-modal-btn" style="width:auto;padding:7px 12px;font-size:0.75rem;margin:0;" onclick="accFilterHariIni()">Hari ini</button>
+            </div>
+            <div id="accRingkas" style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:8px;"></div>
             <div class="table-wrapper"><table>
                 <thead><tr><th>TANGGAL</th><th>AKUN</th><th>MASUK</th><th>KELUAR</th><th>KETERANGAN</th><th>AKSI</th></tr></thead>
                 <tbody id="accHistoryBody"><tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted);">Belum ada transaksi.</td></tr></tbody>
@@ -4406,10 +4448,14 @@
         // ke API lokal (PostgreSQL lokal). Tanpa dependency cloud eksternal.
         // ============================================================
         function makeLocalDb() {
+            // Bila server menolak ?select= (500, mis. web ter-deploy lebih dulu), jangan coba lagi 10 menit:
+            // Monitor Stok menyegarkan tiap 15 detik, tanpa ini tiap tarikan jadi 2 permintaan.
+            let selectMatiSampai = 0;
             function qsOf(state) {
                 const q = [];
                 for (const k in state.filters) q.push(encodeURIComponent(k) + "=" + encodeURIComponent(state.filters[k]));
                 if (state.order) { q.push("order=" + encodeURIComponent(state.order.col)); q.push("dir=" + state.order.dir); }
+                if (state.mode === "select" && state.cols) q.push("select=" + encodeURIComponent(state.cols));
                 if (state.range) { q.push("limit=" + (state.range.to - state.range.from + 1)); q.push("offset=" + state.range.from); }
                 else if (state.limit != null) q.push("limit=" + state.limit);
                 return q.length ? ("?" + q.join("&")) : "";
@@ -4417,7 +4463,11 @@
             function from(table) {
                 const state = { mode: "select", filters: {}, order: null, range: null, limit: null, data: null, single: null };
                 const b = {};
-                b.select = function () { return b; };
+                // .select("id,stock") = hanya kolom itu (dulu diabaikan: Monitor Stok tetap menarik semua kolom).
+                b.select = function (cols) {
+                    if (state.mode === "select" && typeof cols === "string" && cols.trim() && cols.trim() !== "*") state.cols = cols.replace(/\s+/g, "");
+                    return b;
+                };
                 b.insert = function (rows) { state.mode = "insert"; state.data = rows; return b; };
                 b.update = function (data) { state.mode = "update"; state.data = data; return b; };
                 b.delete = function () { state.mode = "delete"; return b; };
@@ -4436,7 +4486,16 @@
                 if (state.mode === "insert") res = await apiFetch("/api/data/" + table, { method: "POST", body: state.data });
                 else if (state.mode === "update") res = await apiFetch("/api/data/" + table + qsOf(state), { method: "PATCH", body: state.data });
                 else if (state.mode === "delete") res = await apiFetch("/api/data/" + table + qsOf(state), { method: "DELETE", body: {} });
-                else res = await apiFetch("/api/data/" + table + qsOf(state));
+                else {
+                    if (state.cols && Date.now() < selectMatiSampai) state.cols = null;
+                    res = await apiFetch("/api/data/" + table + qsOf(state));
+                    // Server lama (belum kenal ?select=) membaca "select" sebagai saringan -> 500: ulangi tanpa pilihan kolom.
+                    if (!res.ok && res.status === 500 && state.cols) {
+                        state.cols = null;
+                        res = await apiFetch("/api/data/" + table + qsOf(state));
+                        if (res.ok) selectMatiSampai = Date.now() + 10 * 60 * 1000;
+                    }
+                }
                 if (!res.ok) return { data: null, error: { message: (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status) } };
                 let data = (res.data && res.data.data) ? res.data.data : null;
                 if (state.single === "maybe") data = (Array.isArray(data) && data.length) ? data[0] : null;
@@ -4818,6 +4877,29 @@
                 "Angkanya sudah benar?\nUntuk berat/desimal pakai KOMA, mis. 22,565 kg.");
         }
 
+        // Edit Produk: stok hanya dikirim bila kotak Stok benar-benar diubah. Dulu selalu dikirim
+        // (angka saat form dibuka) -> penjualan POS/Shopee yang terjadi sementara itu "dibatalkan"
+        // diam-diam saat menyimpan nama/barcode, dan produk berstok minus gagal disimpan.
+        // false = tidak diubah, null = tidak valid, { stok } = kirim stok baru.
+        function stokProdukDiubah(awal, nilai) {
+            const t = String(nilai == null ? "" : nilai).trim();
+            const a = String(awal == null ? "" : awal).trim();
+            if (t === a) return false;
+            const n = Number(t);
+            if (t === "" || !Number.isFinite(n) || n < 0) return null;
+            if (a !== "" && Number(a) === n) return false;
+            return { stok: n };
+        }
+
+        // Edit Produk, stok SENGAJA diubah: nilai yang ditulis adalah angka mutlak. Bila stok di server sudah
+        // berubah sejak form dibuka (penjualan POS/Shopee, penerimaan PO), menyimpan akan menghapus perubahan itu.
+        // true = basi (perlu konfirmasi). Stok server tak terbaca -> false (perilaku lama).
+        function stokBasiEditProduk(awal, sekarang) {
+            if (awal == null || String(awal).trim() === "" || sekarang == null || String(sekarang).trim() === "") return false;
+            const a = Number(awal), s = Number(sekarang);
+            return Number.isFinite(a) && Number.isFinite(s) && Math.abs(a - s) > 1e-9;
+        }
+
         function isValidStockAdjustmentQty(raw) {
             const text = String(raw == null ? "" : raw).trim();
             if (!/^\d+(?:\.\d{1,6})?$/.test(text)) return false;
@@ -5163,7 +5245,9 @@
             while (true) {
                 const { data, error } = await sb
                     .from('orders')
-                    .select('orderid,date,channel,customer,total,paystatus,wmsstatus,courier,resi,shop_id,picked_at,picked_by,packed_at,packed_by,shipped_at,shipped_by,payment_method,bayar,kembalian,kasir')
+                    // Semua kolom: dulu daftar kolom di sini diabaikan (server selalu kirim *), dan layar memakai
+                    // order_time/diskon/subtotal yang tidak ada di daftar itu. Hemat hanya ~7%, risiko besar.
+                    .select('*')
                     .order('orderid', { ascending: true })
                     .range(from, from + 4999);
                 if (error) return { data: null, error };
@@ -5184,7 +5268,7 @@
             while (true) {
                 const { data, error } = await sb
                     .from('order_items')
-                    .select('id,orderid,product_id,product_name,qty,price,subtotal')
+                    .select('*') // idem: perilaku sama seperti sebelum ?select= dikenal server
                     .order('id', { ascending: true })
                     .range(from, from + 4999);
                 if (error) return { data: null, error };
@@ -6070,6 +6154,14 @@
             };
         }
 
+        // 151 produk punya barcode iPOS "20xxxxxxxxxxx" (13 digit, mis. Sumpit 2000000001579) yang bentuknya sama dengan
+        // barcode timbangan Precio. Dulu selalu dibaca sebagai timbangan -> "PLU 00000 tidak ditemukan", produk tak bisa di-scan.
+        // Barcode yang tercatat persis di produk didahulukan; selain itu baru ditafsirkan sebagai timbangan.
+        function precioBilaBukanBarcodeProduk(code, list) {
+            if (produkDenganBarcode(code, list).length) return null;
+            return parsePrecioBarcode(code);
+        }
+
         // Tambah item timbang ke cart: quantity = jumlah unit (scan), weightKg = total berat (kg).
         // Harga total dihitung dari weightKg × harga/kg (DB). Scan kedua produk yang sama
         // dijumlahkan unit & beratnya (satu baris, tidak duplikat).
@@ -6914,7 +7006,8 @@
                 return (fmtOrderDate(b) || "").localeCompare(fmtOrderDate(a) || "");
             });
             // Total Rp hasil filter (pesanan Batal tidak dihitung).
-            penjualanTotalRp = filtered.reduce((s, o) => s + (o.payStatus === "Batal" ? 0 : (Number(o.total) || 0)), 0);
+            // Aturan batal SAMA dengan Rekap (rekapBukanBatal: status bayar ATAU gudang "Batal") supaya angkanya cocok.
+            penjualanTotalRp = filtered.reduce((s, o) => s + (rekapBukanBatal(o) ? (Number(o.total) || 0) : 0), 0);
             renderPenjualanPage();
         }
 
@@ -7218,7 +7311,7 @@
             if (stockLabel) stockLabel.textContent = "Stok Awal";
             ["newProdName","newProdSKU","newProdModal","newProdPrice","newProdStock","newProdLength","newProdWidth","newProdHeight","newProdWeight","newProdBarcode","newProdPLU","newProdShopeeId","newProdShopeeSku","newProdShopee2Id"].forEach(id => {
                 const el = document.getElementById(id);
-                if (el) { el.value = ""; el.disabled = false; }
+                if (el) { el.value = ""; el.disabled = false; if (el.dataset) delete el.dataset.awal; }
             });
             shopeeItemIdsLoaded = {};
             cekBarcodeFormProduk();
@@ -7263,7 +7356,7 @@
             const sg = document.getElementById("stockFieldGroup");
             if (sg) sg.style.display = canEditProductStock() ? "" : "none";
             const stockInput = document.getElementById("newProdStock");
-            if (stockInput) stockInput.value = (p.stock != null) ? p.stock : "";
+            if (stockInput) { stockInput.value = (p.stock != null) ? p.stock : ""; stockInput.dataset.awal = stockInput.value; }
             const stockLabel = document.getElementById("stockFieldLabel");
             if (stockLabel) stockLabel.textContent = "Stok Saat Ini";
             // Pre-fill foto bila sudah ada.
@@ -7470,38 +7563,87 @@
             ov.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:12px;";
             ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
             const before = Number(p.stock) || 0;
+            // Stok yang DILIHAT staf saat form dibuka. Poll 15 dtk mengganti p.stock diam-diam; hitung fisik
+            // tetap dihitung dari angka ini, agar perubahan selama form terbuka selalu ditanyakan (409 stok_berubah).
+            ov.dataset.dasar = String(before);
             ov.innerHTML = `<div style="background:var(--bg-card,#fff);width:100%;max-width:420px;border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,0.25);">
                 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;">
                     ${itemCell(p, { size: 48 })}
                     <button type="button" class="aksi-btn" onclick="document.getElementById('stokEditModal').remove()" aria-label="Tutup"><i class="fas fa-times"></i></button>
                 </div>
-                <div style="font-size:0.85rem;margin-bottom:10px;">Stok sekarang: <strong>${formatStockQty(before)}</strong></div>
-                <div class="form-group"><label>Stok baru (hasil hitung fisik)</label>
+                <div style="font-size:0.85rem;margin-bottom:10px;">Stok sekarang: <strong id="stokEditBefore">${formatStockQty(before)}</strong></div>
+                <div class="form-group"><label>Jenis perubahan</label>
+                    <div id="stokEditJenis" style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button type="button" class="aksi-btn" data-jenis="fisik" onclick="stokEditPilihJenis('fisik')"><i class="fas fa-clipboard-check"></i> Hitung fisik</button>
+                        <button type="button" class="aksi-btn" data-jenis="rusak" onclick="stokEditPilihJenis('rusak')"><i class="fas fa-trash-can"></i> Rusak / Kedaluwarsa</button>
+                        <button type="button" class="aksi-btn" data-jenis="lainnya" onclick="stokEditPilihJenis('lainnya')"><i class="fas fa-pen"></i> Lainnya</button>
+                    </div></div>
+                <div class="form-group"><label id="stokEditQtyLabel">Stok baru (hasil hitung fisik)</label>
                     <input type="number" id="stokEditQty" class="form-control" min="0" step="any" value="${before < 0 ? 0 : before}" oninput="stokEditPreview()" /></div>
-                <div class="form-group"><label>Alasan</label>
-                    <input type="text" id="stokEditReason" class="form-control" maxlength="500" value="Koreksi stok fisik" oninput="stokEditPreview()" /></div>
+                <div class="form-group"><label id="stokEditReasonLabel">Keterangan (boleh kosong)</label>
+                    <input type="text" id="stokEditReason" class="form-control" maxlength="200" value="" oninput="stokEditPreview()" /></div>
                 <div id="stokEditInfo" style="font-size:0.8rem;margin:8px 0 12px;"></div>
                 <button type="button" id="stokEditSubmit" class="checkout-btn" onclick="submitStokEdit()"><i class="fas fa-check"></i> Simpan</button>
             </div>`;
             document.body.appendChild(ov);
-            stokEditPreview();
+            stokEditPilihJenis("fisik");
+        }
+
+        // Jenis perubahan stok (5 Des 2026). Rusak/Kedaluwarsa = isi JUMLAH yang dibuang
+        // (selalu mengurangi stok) dan masuk laporan Barang Rusak. Dulu barang rijek
+        // sampai dicatat sebagai penjualan piutang agar stoknya keluar.
+        const STOK_JENIS = {
+            fisik: { qty: "Stok baru (hasil hitung fisik)", ket: "Keterangan (boleh kosong)", ph: "mis. hitung ulang rak depan" },
+            rusak: { qty: "Jumlah yang dibuang (rusak / kedaluwarsa)", ket: "Sebabnya (boleh kosong)", ph: "mis. busuk, exp 3 Des, kemasan sobek, rijek" },
+            lainnya: { qty: "Stok baru", ket: "Alasan (wajib)", ph: "mis. pindah stok induk ke kemasan, sampel" },
+        };
+        function stokEditPilihJenis(jenis) {
+            const ov = document.getElementById("stokEditModal");
+            if (!ov || !STOK_JENIS[jenis]) return;
+            const lama = ov.dataset.jenis;
+            ov.dataset.jenis = jenis;
+            ov.querySelectorAll("#stokEditJenis [data-jenis]").forEach(function (b) {
+                const aktif = b.dataset.jenis === jenis;
+                b.style.background = aktif ? "var(--primary-gradient)" : "";
+                b.style.color = aktif ? "#fff" : "";
+                b.setAttribute("aria-pressed", aktif ? "true" : "false");
+            });
+            const t = STOK_JENIS[jenis];
+            document.getElementById("stokEditQtyLabel").textContent = t.qty;
+            document.getElementById("stokEditReasonLabel").textContent = t.ket;
+            document.getElementById("stokEditReason").placeholder = t.ph;
             const inp = document.getElementById("stokEditQty");
-            if (inp) { inp.focus(); inp.select(); }
+            const p = productById(Number(ov.dataset.pid));
+            const before = p ? (Number(p.stock) || 0) : 0;
+            // Ganti arti kotak angka: rusak = jumlah dibuang, lainnya = stok baru.
+            if ((jenis === "rusak") !== (lama === "rusak") || !lama) inp.value = jenis === "rusak" ? "" : String(before < 0 ? 0 : before);
+            stokEditPreview();
+            inp.focus(); inp.select();
         }
 
         // Hitung arah & jumlah penyesuaian dari stok baru. null = tidak valid.
         function stokEditDelta() {
-            const p = productById(Number(document.getElementById("stokEditModal")?.dataset.pid));
-            const raw = (document.getElementById("stokEditQty")?.value || "").trim();
-            const reason = (document.getElementById("stokEditReason")?.value || "").trim();
+            const ov = document.getElementById("stokEditModal");
+            const p = productById(Number(ov?.dataset.pid));
+            const jenis = (ov && ov.dataset.jenis) || "fisik";
+            const raw = (document.getElementById("stokEditQty")?.value || "").trim().replace(",", ".");
+            const ket = (document.getElementById("stokEditReason")?.value || "").trim();
             if (!p) return { error: "Produk tidak ditemukan" };
+            if (jenis === "rusak") {
+                const before = Number(p.stock) || 0;
+                if (!/^\d+(?:\.\d{1,6})?$/.test(raw) || !(Number(raw) > 0)) return { error: "Isi jumlah barang yang dibuang (lebih dari 0)." };
+                const after = Math.round((before - Number(raw)) * 1e6) / 1e6;
+                if (after < 0) return { error: "Jumlah dibuang lebih besar dari stok sekarang (" + formatStockQty(before) + "). Hitung fisik dulu bila stok salah." };
+                return { p, before, after, jenis, ket, direction: "out", qty: String(Number(raw)) };
+            }
             if (!/^\d+(?:\.\d{1,6})?$/.test(raw)) return { error: "Stok baru harus angka 0 atau lebih (maks. 6 desimal)." };
-            if (!reason) return { error: "Alasan wajib diisi." };
-            const before = Number(p.stock) || 0;
+            if (jenis === "lainnya" && !ket) return { error: "Alasan wajib diisi." };
+            const dasar = ov && ov.dataset.dasar !== undefined && ov.dataset.dasar !== "" ? Number(ov.dataset.dasar) : NaN;
+            const before = Number.isFinite(dasar) ? dasar : (Number(p.stock) || 0);
             const after = Number(raw);
             const diff = Math.round((after - before) * 1e6) / 1e6;
             if (diff === 0) return { error: "Stok baru sama dengan stok sekarang." };
-            return { p, before, after, reason, direction: diff > 0 ? "in" : "out", qty: String(Math.abs(diff)) };
+            return { p, before, after, jenis, ket, direction: diff > 0 ? "in" : "out", qty: String(Math.abs(diff)) };
         }
 
         function stokEditPreview() {
@@ -7511,21 +7653,64 @@
             const d = stokEditDelta();
             btn.disabled = !!d.error;
             if (d.error) { info.textContent = d.error; info.style.color = "var(--danger)"; return; }
-            info.textContent = formatStockQty(d.before) + " → " + formatStockQty(d.after) + " (" + (d.direction === "in" ? "+" : "−") + formatStockQty(d.qty) + "). Stok Shopee ikut diperbarui.";
+            let teks = formatStockQty(d.before) + " → " + formatStockQty(d.after) + " (" + (d.direction === "in" ? "+" : "−") + formatStockQty(d.qty) + "). Stok Shopee ikut diperbarui.";
+            if (d.jenis === "rusak") {
+                const modal = Number(d.p.modal) || 0;
+                teks += modal > 0 ? " Nilai kerugian ± Rp" + Math.round(modal * Number(d.qty)).toLocaleString("id-ID") + " (harga modal)." : " Modal produk belum diisi, nilai kerugian tidak terhitung.";
+            }
+            info.textContent = teks;
             info.style.color = "var(--text-primary)";
         }
 
         async function submitStokEdit() {
-            const d = stokEditDelta();
+            let d = stokEditDelta();
             if (d.error) { showToast(d.error, "error"); return; }
             if (!konfirmasiLonjakanStok(d.before, d.after)) return;
             const btn = document.getElementById("stokEditSubmit");
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
             try {
-                const res = await apiFetch("/api/persediaan/stock-adjustments", {
-                    method: "POST",
-                    body: { product_id: d.p.id, direction: d.direction, quantity: d.qty, reason: d.reason + " (Monitor Stok)" }
-                });
+                const kirim = function (x) {
+                    return apiFetch("/api/persediaan/stock-adjustments", {
+                        method: "POST",
+                        body: { product_id: x.p.id, direction: x.direction, quantity: x.qty, kategori: x.jenis, reason: x.ket, dari: "monitor_stok", stok_dasar: x.before }
+                    });
+                };
+                let res = await kirim(d);
+                // Stok server berubah sejak form dibuka (penjualan/penerimaan di sela): selisih lama akan membuat
+                // stok akhir != angka hitungan. Hitung ulang dari stok terbaru dan minta konfirmasi (sekali).
+                const stokBerubah = function (r) {
+                    return r.status === 409 && r.data && r.data.error === "stok_berubah" && Number.isFinite(Number(r.data.stock_now));
+                };
+                const pakaiStokTerbaru = function (r) {
+                    d.p.stock = Number(r.data.stock_now);
+                    const ov = document.getElementById("stokEditModal");
+                    if (ov) ov.dataset.dasar = String(d.p.stock);
+                    const elB = document.getElementById("stokEditBefore");
+                    if (elB) elB.textContent = formatStockQty(d.p.stock);
+                    renderMonitorStok();
+                    if (typeof renderCatalogTable === "function") renderCatalogTable();
+                };
+                if (stokBerubah(res)) {
+                    const lama = d.before;
+                    pakaiStokTerbaru(res);
+                    const daftar = Array.isArray(res.data.perubahan) && res.data.perubahan.length
+                        ? "\n" + res.data.perubahan.slice(0, 3).map(function (t) { return "• " + String(t); }).join("\n") : "";
+                    const d2 = stokEditDelta();
+                    if (d2.error) { showToast("Stok sudah berubah dari " + formatStockQty(lama) + " menjadi " + formatStockQty(d.p.stock) + ". " + d2.error, "error"); return; }
+                    if (!confirm("Stok " + (d.p.name || "#" + d.p.id) + " sudah berubah dari " + formatStockQty(lama) + " menjadi " + formatStockQty(d2.before) +
+                        " sejak form dibuka:" + daftar +
+                        "\n\nOK = Anda menghitung rak SESUDAH perubahan itu -> stok jadi " + formatStockQty(d2.after) + "." +
+                        "\nBatal = barang keluar/masuk SETELAH Anda menghitung -> tidak disimpan, hitung ulang raknya.")) return;
+                    if (!konfirmasiLonjakanStok(d2.before, d2.after)) return;
+                    d = d2;
+                    res = await kirim(d);
+                    // Berubah lagi di sela konfirmasi: tampilkan stok terbaru, staf cek lalu Simpan lagi.
+                    if (stokBerubah(res)) {
+                        pakaiStokTerbaru(res);
+                        showToast("Stok berubah lagi menjadi " + formatStockQty(d.p.stock) + ". Periksa lalu tekan Simpan lagi.", "error");
+                        return;
+                    }
+                }
                 if (!res.ok) {
                     const msg = (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status);
                     showToast("Gagal mengubah stok: " + msg, "error");
@@ -7547,6 +7732,70 @@
         }
         window.openStokEdit = openStokEdit;
         window.stokEditPreview = stokEditPreview;
+        window.stokEditPilihJenis = stokEditPilihJenis;
+
+        // Laporan Barang Rusak / Kedaluwarsa (5 Des 2026): dari edit stok jenis "Rusak / Kedaluwarsa"
+        // (+ alasan lama yang menyebut exp/rusak). Nilai = jumlah x modal produk saat ini.
+        async function openBarangRusak(dari, sampai) {
+            const hariIni = wibDate();
+            dari = dari || hariIni.slice(0, 8) + "01";
+            sampai = sampai || hariIni;
+            let ov = document.getElementById("barangRusakModal");
+            if (!ov) {
+                ov = document.createElement("div");
+                ov.id = "barangRusakModal";
+                ov.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.55);display:flex;align-items:flex-end;justify-content:center;padding:0;";
+                ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+                document.body.appendChild(ov);
+            }
+            const rp = function (n) { return "Rp" + Math.round(Number(n) || 0).toLocaleString("id-ID"); };
+            const fmtN = function (n) { return Number(n || 0).toLocaleString("id-ID", { maximumFractionDigits: 3 }); };
+            const shell = function (inner) {
+                return `<div style="background:var(--bg-card,#fff);width:100%;max-width:820px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;box-shadow:0 -8px 30px rgba(0,0,0,0.25);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+                        <h3 style="margin:0;font-size:1.05rem;"><i class="fas fa-trash-can" style="color:var(--danger);"></i> Barang Rusak / Kedaluwarsa</h3>
+                        <button type="button" class="aksi-btn" onclick="document.getElementById('barangRusakModal').remove()" aria-label="Tutup"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:0.8rem;">
+                        <input type="date" id="brDari" class="filter-control" value="${escHtml(dari)}" style="max-width:160px;" />
+                        <span>s.d.</span>
+                        <input type="date" id="brSampai" class="filter-control" value="${escHtml(sampai)}" style="max-width:160px;" />
+                        <button type="button" class="aksi-btn" onclick="openBarangRusak(document.getElementById('brDari').value, document.getElementById('brSampai').value)"><i class="fas fa-search"></i> Tampilkan</button>
+                    </div>
+                    ${inner}
+                    <div style="font-size:0.7rem;color:var(--text-muted);margin-top:10px;line-height:1.5;">Mencatat barang rusak: Monitor Stok &gt; pensil di kolom stok &gt; <strong>Rusak / Kedaluwarsa</strong> &gt; isi jumlah yang dibuang. JANGAN dicatat sebagai penjualan (omzet & piutang jadi salah). Nilai = jumlah x modal produk saat ini.</div>
+                </div>`;
+            };
+            ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--text-muted);">Memuat...</div>');
+            const res = await apiFetch("/api/persediaan/barang-rusak?dari=" + encodeURIComponent(dari) + "&sampai=" + encodeURIComponent(sampai));
+            if (!document.getElementById("barangRusakModal")) return;
+            const d = res.ok && res.data && res.data.data;
+            if (!d) {
+                const pesan = { rentang_terlalu_panjang: "Rentang maksimal 3 bulan.", rentang_terbalik: "Tanggal awal setelah tanggal akhir.", tanggal_tidak_valid: "Tanggal tidak valid." };
+                ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--danger);">' + escHtml(pesan[res.data && res.data.error] || ("Gagal memuat (HTTP " + res.status + ").")) + '</div>');
+                return;
+            }
+            if (!d.baris.length) {
+                ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--text-muted);">Tidak ada barang rusak tercatat pada tanggal ini.</div>');
+                return;
+            }
+            const ringkas = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                    <div class="stat-card" style="flex:1;min-width:150px;padding:10px 12px;border:1px solid var(--border-color);border-radius:var(--radius-md);background:var(--bg-primary);"><div style="font-size:0.7rem;color:var(--text-muted);">NILAI KERUGIAN (MODAL)</div><div style="font-size:1.2rem;font-weight:800;color:var(--danger);">${rp(d.total_nilai)}</div></div>
+                    <div class="stat-card" style="flex:1;min-width:150px;padding:10px 12px;border:1px solid var(--border-color);border-radius:var(--radius-md);background:var(--bg-primary);"><div style="font-size:0.7rem;color:var(--text-muted);">KALI DICATAT / JENIS BARANG</div><div style="font-size:1.2rem;font-weight:800;">${d.baris.length} / ${d.per_produk.length}</div></div>
+                </div>` + (d.tanpa_modal ? `<div style="font-size:0.75rem;color:var(--warning,#d97706);margin-bottom:8px;"><i class="fas fa-triangle-exclamation"></i> ${d.tanpa_modal} catatan dari produk tanpa modal (nilai Rp0). Isi modal di Pricing &gt; Harga Belanja.</div>` : "") + (d.terpotong ? `<div style="font-size:0.75rem;color:var(--danger);margin-bottom:8px;"><i class="fas fa-triangle-exclamation"></i> Catatan terlalu banyak, hanya ${d.baris.length} terbaru yang dihitung. Persempit tanggalnya.</div>` : "");
+            const perProduk = d.per_produk.map(function (x) {
+                return `<tr><td>${escHtml(x.product_name || "#" + x.product_id)}</td><td style="text-align:right;">${fmtN(x.qty)}</td><td style="text-align:right;">${x.kali}</td><td style="text-align:right;font-weight:700;">${rp(x.nilai)}</td></tr>`;
+            }).join("");
+            const rinci = d.baris.map(function (b) {
+                return `<tr><td style="white-space:nowrap;">${escHtml(fmtWIB(b.created_at))}</td><td>${escHtml(b.product_name || "#" + b.product_id)}</td><td style="text-align:right;">${fmtN(b.qty)}</td><td style="text-align:right;">${rp(b.nilai)}</td><td>${escHtml(b.keterangan || "-")}</td><td>${escHtml(b.oleh || "-")}</td></tr>`;
+            }).join("");
+            ov.innerHTML = shell(ringkas + `
+                <div style="font-weight:700;font-size:0.85rem;margin:4px 0 6px;">Per barang (kerugian terbesar dulu)</div>
+                <div class="table-wrapper" style="margin-bottom:12px;"><table style="min-width:420px;"><thead><tr><th>BARANG</th><th style="text-align:right;">JUMLAH</th><th style="text-align:right;">KALI</th><th style="text-align:right;">NILAI</th></tr></thead><tbody>${perProduk}</tbody></table></div>
+                <div style="font-weight:700;font-size:0.85rem;margin:4px 0 6px;">Rincian</div>
+                <div class="table-wrapper" style="margin-bottom:0;"><table style="min-width:620px;"><thead><tr><th>WAKTU (WIB)</th><th>BARANG</th><th style="text-align:right;">JUMLAH</th><th style="text-align:right;">NILAI</th><th>SEBAB</th><th>OLEH</th></tr></thead><tbody>${rinci}</tbody></table></div>`);
+        }
+        window.openBarangRusak = openBarangRusak;
         window.submitStokEdit = submitStokEdit;
 
         // Status stok: Habis (<= 0), Menipis (< minimal), Aman.
@@ -10091,10 +10340,14 @@
             const minta = ids.filter(function (id) { return !rekapPotonganDiminta[id]; });
             if (!minta.length) return;
             minta.forEach(function (id) { rekapPotonganDiminta[id] = Date.now(); });
-            const res = await apiFetch("/api/shopee-potongan/ringkas", { method: "POST", body: { order_ids: minta } });
-            if (!res.ok || !res.data || !res.data.data) { minta.forEach(function (id) { delete rekapPotonganDiminta[id]; }); return; }
-            Object.assign(rekapPotonganShopee, res.data.data);
-            Object.assign(rekapRefundShopee, res.data.refund || {});
+            // Rekap Bulanan bisa ribuan pesanan: kirim per 2.000 (batas server 5.000 id / 256 KB).
+            for (let i = 0; i < minta.length; i += 2000) {
+                const bagian = minta.slice(i, i + 2000);
+                const res = await apiFetch("/api/shopee-potongan/ringkas", { method: "POST", body: { order_ids: bagian } });
+                if (!res.ok || !res.data || !res.data.data) { minta.slice(i).forEach(function (id) { delete rekapPotonganDiminta[id]; }); break; }
+                Object.assign(rekapPotonganShopee, res.data.data);
+                Object.assign(rekapRefundShopee, res.data.refund || {});
+            }
             // Pesanan yang belum ada datanya boleh ditanya lagi 3 menit kemudian (data baru masuk tiap 5 menit).
             minta.forEach(function (id) { if (!(id in rekapPotonganShopee)) rekapPotonganDiminta[id] = Date.now() - 57 * 60000; });
             const page = document.getElementById("page-rekap-penjualan");
@@ -10121,6 +10374,54 @@
                 '<tr style="font-weight:800;background:var(--bg-primary);"><td>TOTAL</td><td>' + fmt(t.qty) + '</td><td>' + fmt(t.omzet) +
                 '</td><td></td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.potongan) + (t.omzet > 0 && t.potongan ? ' (' + (t.potongan * 100 / t.omzet).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)' : '') + '</td><td>' + fmt(t.omzet - t.modal - t.potongan) + '</td></tr>';
         }
+        // Rincian per Hari (mode Bulanan). Klik baris = buka rekap Harian tanggal itu.
+        let rekapPerHariRows = [];
+        let rekapPerHariLabels = [];
+        function rekapPerHariHead() {
+            const pendek = function (l) { return l === "POS" ? "POS" : l.slice(0, 8); };
+            return '<tr><th>TANGGAL</th><th>TRX</th>' + rekapPerHariLabels.map(function (l) { return '<th>' + escHtml(pendek(l)) + '</th>'; }).join('') +
+                '<th>TOTAL OMZET</th><th>MODAL</th><th>POTONGAN + BIAYA</th><th>LABA</th></tr>';
+        }
+        function rekapPerHariRowsHtml(klik) {
+            const fmt = n => Number(Math.round(n || 0)).toLocaleString('id-ID');
+            const kol = 6 + rekapPerHariLabels.length;
+            if (!rekapPerHariRows.length) return '<tr><td colspan="' + kol + '" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada transaksi pada periode ini</td></tr>';
+            const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+            const t = { transaksi: 0, omzet: 0, modal: 0, biaya: 0, laba: 0, perLabel: {} };
+            const baris = rekapPerHariRows.map(function (h) {
+                const p = h.tanggal.split("-");
+                const hari = HARI[new Date(h.tanggal + "T00:00:00Z").getUTCDay()] || "";
+                const biaya = h.potongan + h.packing + h.karyawan;
+                t.transaksi += h.transaksi; t.omzet += h.omzet; t.modal += h.modal; t.biaya += biaya; t.laba += h.laba;
+                rekapPerHariLabels.forEach(function (l) { t.perLabel[l] = (t.perLabel[l] || 0) + (h.perLabel[l] || 0); });
+                return '<tr' + (klik ? ' style="cursor:pointer;" title="Buka rekap Harian tanggal ini" onclick="rekapBukaHarian(\'' + h.tanggal + '\')"' : '') + '>' +
+                    '<td>' + (klik ? '<strong style="color:var(--primary);">' : '<strong>') + hari + ' ' + p[2] + '/' + p[1] + '</strong></td>' +
+                    '<td>' + h.transaksi + '</td>' +
+                    rekapPerHariLabels.map(function (l) { return '<td>' + fmt(h.perLabel[l] || 0) + '</td>'; }).join('') +
+                    '<td><strong>' + fmt(h.omzet) + '</strong></td><td>' + fmt(h.modal) + '</td><td>' + fmt(biaya) + '</td>' +
+                    '<td>' + (h.laba < 0 ? '<b style="color:var(--danger);">' + fmt(h.laba) + '</b>' : fmt(h.laba)) + '</td></tr>';
+            }).join('');
+            return baris + '<tr style="font-weight:800;background:var(--bg-primary);"><td>TOTAL</td><td>' + t.transaksi + '</td>' +
+                rekapPerHariLabels.map(function (l) { return '<td>' + fmt(t.perLabel[l] || 0) + '</td>'; }).join('') +
+                '<td>' + fmt(t.omzet) + '</td><td>' + fmt(t.modal) + '</td><td>' + fmt(t.biaya) + '</td><td>' + fmt(t.laba) + '</td></tr>';
+        }
+        function renderRekapPerHari() {
+            const head = document.getElementById("rekapPerHariHead");
+            if (head) head.innerHTML = rekapPerHariHead();
+            const body = document.getElementById("rekapPerHariBody");
+            if (body) body.innerHTML = rekapPerHariRowsHtml(true);
+        }
+        function rekapBukaHarian(tanggal) {
+            const mode = document.getElementById("rekapPeriodeMode");
+            const tgl = document.getElementById("rekapTanggal");
+            if (!mode || !tgl) return;
+            mode.value = "hari";
+            tgl.value = tanggal;
+            rekapPeriodeModeChange();
+            const page = document.getElementById("page-rekap-penjualan");
+            if (page && page.scrollIntoView) page.scrollIntoView({ block: "start" });
+        }
+
         function renderRekapProduk() {
             const body = document.getElementById("rekapProdukBody");
             if (body) body.innerHTML = rekapProdukRowsHtml();
@@ -10184,8 +10485,10 @@
                 if (ac.error) throw new Error(ac.error.message);
                 const cash = (ac.data || []).find(function (a) { return a.code === "CASH"; });
                 if (!cash) throw new Error("akun Laci Kasir (CASH) tidak ditemukan");
-                const tx = await sb.from("accounting_transactions").select("*").order("trx_date", { ascending: false }).limit(1000);
-                if (tx.error) throw new Error(tx.error.message);
+                // Per tanggal di server (dulu 1.000 transaksi terakhir = ±3 hari: tanggal lama jadi kosong).
+                const res = await apiFetch("/api/akuntansi/riwayat?dari=" + encodeURIComponent(tanggal) + "&sampai=" + encodeURIComponent(tanggal) + "&jenis=manual&akun=CASH");
+                if (!res.ok) throw new Error(res.status === 403 ? "forbidden" : ((res.data && res.data.error) || ("HTTP " + res.status)));
+                const tx = { data: (res.data && res.data.data) || [] };
                 const names = {};
                 (ac.data || []).forEach(function (a) { names[a.id] = a.name; });
                 const rows = (tx.data || []).filter(function (t) {
@@ -10324,6 +10627,14 @@
             const rowsHtml = function (id) { const el = document.getElementById(id); return el && el.innerHTML ? el.innerHTML : ""; };
             const esc = function (s) { return String(s == null ? "" : s); };
 
+            // Cetak/PDF Harian channel POS cukup ringkasan s.d. Per Kasir (1-2 halaman;
+            // dulu ±20 halaman; permintaan Dika 5 Des 12.49 "rekap harian POS").
+            // Rincian per Produk & Detail Transaksi tetap di layar. Channel lain
+            // (Semua/Shopee/Jati Kramat) tetap dicetak lengkap: laba per produk.
+            const cetakRinci = showDetail && rekapChannelValue() !== "pos";
+            // Channel Shopee 1/2: cetak cukup s.d. Rincian per Produk (TOTAL);
+            // Detail Transaksi tidak dicetak (permintaan Dika 5 Des 13.09).
+            const cetakTrx = cetakRinci && ["s1", "s2"].indexOf(rekapChannelValue()) < 0;
             // Baris detail transaksi untuk CETAK: SEMUA transaksi periode (bukan
             // hanya halaman aktif di layar). Markup sama dengan layar supaya CSS
             // print .rp-detail tetap berlaku.
@@ -10366,17 +10677,21 @@
                 '<div class="rp-summary">' +
                     '<div>Total Omzet: <span>' + txt("rekapOmzet") + '</span></div>' +
                     '<div>Total Transaksi: <span>' + txt("rekapTransaksi") + '</span></div>' +
-                    (showDetail ? '<div>Item Terjual: <span>' + txt("rekapItem") + '</span></div>' +
-                        '<div>Total Modal: <span>' + txt("rekapModal") + '</span></div>' +
-                        '<div>Potongan Shopee: <span>' + txt("rekapPotongan") + '</span></div>' +
-                        '<div>Biaya Packing: <span>' + txt("rekapPacking") + '</span></div>' +
-                        '<div>Biaya Karyawan Shopee: <span>' + txt("rekapKaryawan") + '</span></div>' +
-                        '<div>Laba Kotor: <span>' + txt("rekapLaba") + '</span></div>' : '') +
+                    '<div>Item Terjual: <span>' + txt("rekapItem") + '</span></div>' +
+                    '<div>Total Modal: <span>' + txt("rekapModal") + '</span></div>' +
+                    '<div>Potongan Shopee: <span>' + txt("rekapPotongan") + '</span></div>' +
+                    '<div>Biaya Packing: <span>' + txt("rekapPacking") + '</span></div>' +
+                    '<div>Biaya Karyawan Shopee: <span>' + txt("rekapKaryawan") + '</span></div>' +
+                    '<div>Laba Kotor: <span>' + txt("rekapLaba") + '</span></div>' +
                 '</div>' +
                 '<h3>Ringkasan Channel</h3>' +
                 '<table class="rp-lebar"><thead><tr><th>Channel</th><th>Omzet</th><th>Transaksi</th>' +
-                    (showDetail ? '<th>Item</th><th>Modal</th><th>Potongan Shopee</th><th>Packing</th><th>Karyawan</th><th>Laba</th>' : '') + '</tr></thead>' +
+                    '<th>Item</th><th>Modal</th><th>Potongan Shopee</th><th>Packing</th><th>Karyawan</th><th>Laba</th></tr></thead>' +
                 '<tbody>' + rowsHtml("rekapTableBody") + '</tbody></table>' +
+                (!showDetail
+                    ? '<h3>Rincian per Hari (tutup buku 23.00)</h3>' +
+                      '<table class="rp-lebar"><thead>' + rekapPerHariHead() + '</thead><tbody>' + rekapPerHariRowsHtml(false) + '</tbody></table>'
+                    : '') +
                 (showDetail
                     ? '<h3>Breakdown Pembayaran POS</h3>' +
                       '<table><thead><tr><th>Metode</th><th>Nominal</th></tr></thead><tbody>' + payRows + '</tbody></table>' +
@@ -10392,11 +10707,15 @@
                         : '') +
                       '<h3>Per Kasir (POS)</h3>' +
                       '<table class="rp-lebar"><thead><tr><th>Kasir</th><th>Trx</th><th>Omzet</th><th>Cash</th><th>QRIS</th><th>EDC</th><th>Transfer</th><th>Piutang</th></tr></thead>' +
-                      '<tbody>' + rowsHtml("rekapKasirBody") + '</tbody></table>' +
-                      '<h3>Rincian per Produk (Laba = Omzet - Modal - Potongan Shopee)</h3>' +
+                      '<tbody>' + rowsHtml("rekapKasirBody") + '</tbody></table>'
+                    : '') +
+                (cetakRinci
+                    ? '<h3>Rincian per Produk (Laba = Omzet - Modal - Potongan Shopee)</h3>' +
                       '<table><thead><tr><th>Produk</th><th>Qty</th><th>Omzet</th><th>Modal/pcs</th><th>Modal</th><th>Potongan Shopee</th><th>Laba</th></tr></thead>' +
-                      '<tbody>' + rekapProdukRowsHtml() + '</tbody></table>' +
-                      '<h3>Detail Transaksi</h3>' +
+                      '<tbody>' + rekapProdukRowsHtml() + '</tbody></table>'
+                    : '') +
+                (cetakTrx
+                    ? '<h3>Detail Transaksi</h3>' +
                       '<table class="rp-detail"><thead><tr><th>Order ID</th><th>Channel</th><th>Tanggal &amp; Jam</th><th>Total</th><th>Status</th></tr></thead>' +
                       '<tbody>' + detailRowsHtml() + '</tbody></table>'
                     : '');
@@ -10494,6 +10813,9 @@
             if (bulanSel && !bulanSel.dataset.init) {
                 bulanSel.dataset.init = "1";
                 bulanSel.innerHTML = REKAP_BULAN_NAMES.map((n, i) => '<option value="' + i + '">' + n + '</option>').join("");
+                // Buka di bulan berjalan. Dulu "!bulanSel.value" tidak pernah benar (opsi pertama "0" = Januari
+                // sudah terpilih otomatis) -> Rekap Bulanan selalu terbuka di Januari dan tampak kosong.
+                bulanSel.value = String(now.m);
             }
             const tahunSel = document.getElementById("rekapPenjualanTahun");
             if (tahunSel) {
@@ -10528,7 +10850,7 @@
         }
 
         // Order dalam periode terpilih. Bulanan = rentang bulan WIB (YYYY-MM);
-        // Harian = satu tanggal WIB (dengan tutup buku 23:00 seperti sebelumnya).
+        // Harian = satu tanggal WIB (tutup buku 23:00: transaksi 23.00+ masuk hari berikutnya, rekapTanggalOps).
         // Filter channel Rekap Penjualan (permintaan Dika 1 Des): Semua / POS / Shopee 1 / Shopee 2.
         // Pelanggan khusus yang ditandai di Rekap (Dika 4 Des 08.43): badge ungu + filter sendiri,
         // supaya kerugian/laba 0 ke pelanggan ini cepat terlihat. Tambah nama lain di daftar ini bila perlu.
@@ -10567,12 +10889,7 @@
             if (rekapPenjualanMode === "hari") {
                 const dateEl = document.getElementById("rekapTanggal");
                 const date = (dateEl && dateEl.value) ? dateEl.value : now.date;
-                return ordersData.filter(function (o) {
-                    const shown = fmtOrderDate(o) || o.date || "";
-                    if (shown.slice(0, 10) !== date) return false;
-                    const hh = parseInt(shown.slice(11, 13), 10);
-                    return !isNaN(hh) && hh < 23;
-                });
+                return ordersData.filter(function (o) { return rekapTanggalOps(o) === date; });
             }
             const bEl = document.getElementById("rekapPenjualanBulan");
             const yEl = document.getElementById("rekapPenjualanTahun");
@@ -10580,9 +10897,22 @@
             const y = (yEl && yEl.value) || now.y;
             const ym = y + "-" + String((Number.isInteger(b) ? b : now.m) + 1).padStart(2, "0");
             return ordersData.filter(function (o) {
-                const shown = fmtOrderDate(o) || o.date || "";
-                return shown.slice(0, 7) === ym;   // rentang bulan WIB; pergantian tahun otomatis
+                return rekapTanggalOps(o).slice(0, 7) === ym;   // rentang bulan WIB; pergantian tahun otomatis
             });
+        }
+
+        // Tanggal tutup buku (WIB) sebuah order. Tutup buku harian jam 23.00: transaksi
+        // 23.00-23.59 masuk rekap HARI BERIKUTNYA. Dulu transaksi 23.00+ dibuang dari rekap
+        // Harian dan tidak masuk tanggal mana pun (1-4 Des: 21 pesanan Shopee ±Rp1,9 jt + 4 nota POS).
+        function rekapTanggalOps(o) {
+            const shown = String(fmtOrderDate(o) || (o && o.date) || "");
+            const tgl = shown.slice(0, 10);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return tgl;
+            const hh = parseInt(shown.slice(11, 13), 10);
+            if (isNaN(hh) || hh < 23) return tgl;
+            const d = new Date(tgl + "T00:00:00Z");
+            d.setUTCDate(d.getUTCDate() + 1);
+            return d.toISOString().slice(0, 10);
         }
 
         function rekapPenjualanPeriodLabel() {
@@ -10606,14 +10936,16 @@
             // Mode Bulanan = ringkasan global saja: tanpa kolom ITEM dan tanpa
             // rincian transaksi berhalaman. Rincian + item terjual ada di mode Harian.
             const showDetail = rekapPenjualanMode === "hari";
-            const itemCard = document.getElementById("rekapItemCard");
-            if (itemCard) itemCard.style.display = showDetail ? "" : "none";
-            const thItem = document.getElementById("rekapThItem");
-            if (thItem) thItem.style.display = showDetail ? "" : "none";
-            ["rekapModalCard", "rekapPotonganCard", "rekapPackingCard", "rekapKaryawanCard", "rekapLabaCard", "rekapThModal", "rekapThPotongan", "rekapThPacking", "rekapThKaryawan", "rekapThLaba"].forEach(function (id) {
+            // Modal, potongan Shopee, biaya & laba kotor tampil di KEDUA mode (owner butuh laba
+            // sebulan, 5 Des); Bulanan ditambah tabel Rincian per Hari.
+            ["rekapItemCard", "rekapThItem", "rekapModalCard", "rekapPotonganCard", "rekapPackingCard", "rekapKaryawanCard", "rekapLabaCard", "rekapThModal", "rekapThPotongan", "rekapThPacking", "rekapThKaryawan", "rekapThLaba"].forEach(function (id) {
                 const el = document.getElementById(id);
-                if (el) el.style.display = showDetail ? "" : "none";
+                if (el) el.style.display = "";
             });
+            const perHariSection = document.getElementById("rekapPerHariSection");
+            if (perHariSection) perHariSection.style.display = showDetail ? "none" : "";
+            const opsNote = document.getElementById("rekapOpsNote");
+            if (opsNote) opsNote.style.display = showDetail ? "" : "none";
             const detailSection = document.getElementById("rekapDetailSection");
             if (detailSection) detailSection.style.display = showDetail ? "" : "none";
             const detailPager = document.getElementById("rekapDetailPager");
@@ -10675,20 +11007,31 @@
 
             const groupOrder = ["POS", "Shopee 1 — Juwita Fresh and Frozen", "Shopee 2 — Juwita Frozen Food"];
             const channelAgg = {};
+            // Rincian per Hari (mode Bulanan): per tanggal tutup buku.
+            const hariAgg = {};
             periodOrders.forEach(function (o) {
                 const label = channelKeyOf(o);
                 if (!label) return;
-                const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0, modal: 0, potongan: 0, packing: 0 });
+                const r = channelAgg[label] || (channelAgg[label] = { omzet: 0, transaksi: 0, item: 0, modal: 0, potongan: 0, packing: 0, hari: {} });
                 const tot = Number(o.total) || 0;
                 const rf = o.channel === "Shopee" ? rekapRefundShopee[o.orderId] : null;
-                r.omzet += rf ? Math.max(0, tot - (Number(rf.nilai) || 0)) : tot;
+                const omzet = rf ? Math.max(0, tot - (Number(rf.nilai) || 0)) : tot;
+                const modal = Math.round(modalByOrder[o.orderId] || 0);
+                // Potongan Shopee per pesanan (shopee_escrow) - Dika 3 Des 22.35.
+                const potongan = o.channel === "Shopee" ? Math.round(Number(rekapPotonganShopee[o.orderId]) || 0) : 0;
+                // Biaya packing Rp2.000 per pesanan Shopee (1 resi) - Dika 4 Des 07.18.
+                const packing = o.channel === "Shopee" ? REKAP_BIAYA_PACKING : 0;
+                r.omzet += omzet;
                 r.transaksi += 1;
                 r.item += itemQtyByOrder[o.orderId] || 0;
-                r.modal += Math.round(modalByOrder[o.orderId] || 0);
-                // Potongan Shopee per pesanan (shopee_escrow) - Dika 3 Des 22.35.
-                if (o.channel === "Shopee") r.potongan += Math.round(Number(rekapPotonganShopee[o.orderId]) || 0);
-                // Biaya packing Rp2.000 per pesanan Shopee (1 resi) - Dika 4 Des 07.18.
-                if (o.channel === "Shopee") r.packing += REKAP_BIAYA_PACKING;
+                r.modal += modal;
+                r.potongan += potongan;
+                r.packing += packing;
+                const tgl = rekapTanggalOps(o);
+                r.hari[tgl] = true;
+                const h = hariAgg[tgl] || (hariAgg[tgl] = { tanggal: tgl, transaksi: 0, omzet: 0, modal: 0, potongan: 0, packing: 0, perLabel: {} });
+                h.transaksi += 1; h.omzet += omzet; h.modal += modal; h.potongan += potongan; h.packing += packing;
+                h.perLabel[label] = (h.perLabel[label] || 0) + omzet;
             });
 
             // Breakdown per channel (POS / Shopee 1 / Shopee 2) selalu ditampilkan,
@@ -10700,9 +11043,10 @@
                 if (chv === "s2") return label.indexOf("Shopee 2") === 0;
                 return true;
             }).map(function (label) {
-                const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0, modal: 0, potongan: 0, packing: 0 };
-                // Biaya karyawan tetap per toko Shopee per hari (hanya mode Harian).
-                const karyawan = showDetail && label.indexOf("Shopee") === 0 ? REKAP_BIAYA_KARYAWAN_SHOPEE : 0;
+                const r = channelAgg[label] || { omzet: 0, transaksi: 0, item: 0, modal: 0, potongan: 0, packing: 0, hari: {} };
+                // Biaya karyawan tetap per toko Shopee per hari. Bulanan: x jumlah hari toko itu ada pesanan.
+                const karyawan = label.indexOf("Shopee") !== 0 ? 0
+                    : REKAP_BIAYA_KARYAWAN_SHOPEE * (showDetail ? 1 : Object.keys(r.hari).length);
                 return { label: label, omzet: r.omzet, transaksi: r.transaksi, item: r.item, modal: r.modal, potongan: r.potongan, packing: r.packing, karyawan: karyawan };
             });
 
@@ -10762,8 +11106,8 @@
             const modalNote = document.getElementById("rekapModalNote");
             if (modalNote) {
                 const kosong = Object.keys(tanpaModal);
-                modalNote.style.display = showDetail ? "" : "none";
-                modalNote.textContent = "Modal = harga modal produk saat ini x qty. Laba kotor = omzet - modal - potongan Shopee - biaya packing (Rp" + fmt(REKAP_BIAYA_PACKING) + " x pesanan Shopee) - biaya karyawan (Rp" + fmt(REKAP_BIAYA_KARYAWAN_SHOPEE) + " per toko Shopee per hari)." +
+                modalNote.style.display = "";
+                modalNote.textContent = "Modal = harga modal produk saat ini x qty. Laba kotor = omzet - modal - potongan Shopee - biaya packing (Rp" + fmt(REKAP_BIAYA_PACKING) + " x pesanan Shopee) - biaya karyawan (Rp" + fmt(REKAP_BIAYA_KARYAWAN_SHOPEE) + " per toko Shopee per hari" + (showDetail ? "" : ", dihitung pada hari yang ada pesanannya") + ")." +
                     (kosong.length ? " " + kosong.length + " barang belum ada harga modal (dihitung 0, laba jadi lebih besar): " +
                         kosong.slice(0, 5).join(", ") + (kosong.length > 5 ? ", ..." : "") : "");
             }
@@ -10789,9 +11133,9 @@
 
             const tbody = document.getElementById("rekapTableBody");
             if (tbody) {
-                const colspan = showDetail ? 9 : 3;
-                const itemTd = function (n) { return showDetail ? '<td>' + fmt(n) + '</td>' : ''; };
-                const labaTd = function (r) { return showDetail ? '<td>' + fmt(r.modal) + '</td><td>' + fmt(r.potongan) + persenPot(r.potongan, r.omzet) + '</td><td>' + fmt(r.packing) + '</td><td>' + fmt(r.karyawan) + '</td><td>' + fmt(r.omzet - r.modal - r.potongan - r.packing - r.karyawan) + '</td>' : ''; };
+                const colspan = 9;
+                const itemTd = function (n) { return '<td>' + fmt(n) + '</td>'; };
+                const labaTd = function (r) { return '<td>' + fmt(r.modal) + '</td><td>' + fmt(r.potongan) + persenPot(r.potongan, r.omzet) + '</td><td>' + fmt(r.packing) + '</td><td>' + fmt(r.karyawan) + '</td><td>' + fmt(r.omzet - r.modal - r.potongan - r.packing - r.karyawan) + '</td>'; };
                 if (!periodOrders.length) {
                     tbody.innerHTML = '<tr><td colspan="' + colspan + '" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada transaksi pada periode ini</td></tr>';
                 } else {
@@ -10809,6 +11153,18 @@
                         ${labaTd({ omzet: totalOmzet, modal: totalModal, potongan: totalPotongan, packing: totalPacking, karyawan: totalKaryawan })}
                     </tr>`;
                 }
+            }
+
+            if (!showDetail) {
+                const labelShopee = rows.map(function (r) { return r.label; }).filter(function (l) { return l.indexOf("Shopee") === 0; });
+                rekapPerHariRows = Object.values(hariAgg).sort(function (a, b) { return a.tanggal.localeCompare(b.tanggal); }).map(function (h) {
+                    const tokoAktif = labelShopee.filter(function (l) { return h.perLabel[l] != null; }).length;
+                    h.karyawan = REKAP_BIAYA_KARYAWAN_SHOPEE * tokoAktif;
+                    h.laba = h.omzet - h.modal - h.potongan - h.packing - h.karyawan;
+                    return h;
+                });
+                rekapPerHariLabels = rows.map(function (r) { return r.label; });
+                renderRekapPerHari();
             }
 
             // Detail khusus POS (breakdown pembayaran + per kasir) = bagian
@@ -11502,7 +11858,7 @@
                     <input type="text" id="posKoreksiAlasan" class="form-control" maxlength="300" placeholder="Contoh: kasir salah ketik qty, pembeli ambil 1">
                     <div id="posKoreksiPreview" style="font-weight:700;"></div>
                     <div style="display:flex;gap:8px;">
-                        <button class="close-modal-btn" style="flex:1;" onclick="loadOrderDetail('${escHtml(st.order.orderid)}')">Batal</button>
+                        <button class="btn-secondary" style="flex:1;" onclick="loadOrderDetail('${escHtml(st.order.orderid)}')">Batal</button>
                         <button class="btn-primary" id="posKoreksiSimpan" style="flex:1;" onclick="submitPosKoreksi()"><i class="fas fa-check"></i> Simpan Koreksi</button>
                     </div>
                 </div>`;
@@ -13476,12 +13832,37 @@
                         updates.modal = modal;
                     }
                     if (canEditProductStock()) {
-                        const stockValue = parseFloat(document.getElementById("newProdStock").value);
-                        if (!isFinite(stockValue)) {
-                            showToast("Stok harus berupa angka");
+                        const stockEl = document.getElementById("newProdStock");
+                        const ubahStok = stokProdukDiubah(stockEl.dataset.awal, stockEl.value);
+                        if (ubahStok === null) {
+                            showToast("Stok harus berupa angka 0 atau lebih");
                             return;
                         }
-                        updates.stock = stockValue;
+                        if (ubahStok) {
+                            let dasarStok = stockEl.dataset.awal;
+                            let stokKini = null;
+                            try {
+                                const cek = await sb.from('products').select('*').eq('id', editingProductId).maybeSingle();
+                                if (!cek.error && cek.data) stokKini = cek.data.stock;
+                            } catch (e) { stokKini = null; }
+                            if (stokBasiEditProduk(dasarStok, stokKini)) {
+                                // Data lokal ikut basi: tanpa ini "buka Edit lagi" menampilkan angka lama yang sama.
+                                const prodLokal = products.find(x => String(x.id) === String(editingProductId));
+                                // Gambar ulang tabel: poll Monitor Stok membandingkan dengan data lokal, jadi tanpa ini angka lama tetap tampil.
+                                if (prodLokal) { prodLokal.stock = stokKini; renderMonitorStok(); renderCatalogTable(); }
+                                if (!confirm("Stok " + name + " sudah berubah dari " + formatStockQty(Number(dasarStok)) + " menjadi " + formatStockQty(Number(stokKini)) +
+                                    " sejak form ini dibuka (ada penjualan/penerimaan).\nTetap ubah stok menjadi " + formatStockQty(ubahStok.stok) + "?\n\n" +
+                                    "Pilih Batal untuk memuat stok terbaru ke form (belum disimpan). Untuk hitung fisik lebih aman lewat Monitor Stok.")) {
+                                    stockEl.value = String(Number(stokKini));
+                                    stockEl.dataset.awal = stockEl.value;
+                                    showToast("Stok di form diperbarui ke angka terbaru: " + formatStockQty(Number(stokKini)) + ". Belum disimpan.");
+                                    return;
+                                }
+                                dasarStok = stokKini;
+                            }
+                            if (!konfirmasiLonjakanStok(dasarStok, ubahStok.stok)) return;
+                            updates.stock = ubahStok.stok;
+                        }
                     }
                     // Hanya kirim foto bila pengguna memilih foto baru; jika tidak,
                     // field imageicon tidak disentuh agar foto lama tetap tersimpan.
@@ -13507,6 +13888,7 @@
 
                 // ADD MODE
                 if (!name || isNaN(modal) || isNaN(price) || isNaN(stock)) { showToast("Isi semua field wajib"); return; }
+                if (!konfirmasiLonjakanStok(0, stock)) return;
                 // Seed hanya untuk SKU cadangan bila kosong (SKU tidak unique-constrained di DB).
                 const seedId = products.length ? Math.max(...products.map(p => p.id)) + 1 : 1;
                 const finalSku = sku || ("SKU" + String(seedId).padStart(4, "0"));
@@ -13622,8 +14004,8 @@
                     const val = this.value.trim();
                     if (!val) return;
 
-                    // Barcode timbangan Precio LP → tambah item timbang
-                    const precio = parsePrecioBarcode(val);
+                    // Barcode timbangan Precio LP → tambah item timbang (kecuali barcode itu tercatat persis di produk)
+                    const precio = precioBilaBukanBarcodeProduk(val, products);
                     if (precio) {
                         if (!(precio.weightKg > 0)) {
                             showToast("Barcode timbangan Precio invalid (berat tidak valid)");
@@ -13697,7 +14079,7 @@
                     if (wmProduct && kg > 0) wmAdd();
                 }
             });
-            document.getElementById("wmAdd").addEventListener("click", wmAdd);
+            // #wmAdd sudah punya onclick="wmAdd()"; dulu dipasang lagi di sini -> klik sekali jalan 2x (toast merah "Pilih produk dahulu" setelah berhasil).
 
             // --- CART BUTTONS ---
             document.getElementById("clearCartBtn").addEventListener("click", function() { cart = [];
@@ -14236,7 +14618,8 @@
                 '<td>' + akun + '</td>' +
                 '<td style="color:var(--success);font-weight:700;">' + masuk + '</td>' +
                 '<td style="color:var(--danger);font-weight:700;">' + keluar + '</td>' +
-                '<td>' + escHtml(t.keterangan || "") + ' <span style="opacity:.6;font-size:.7rem;">[' + label + ']</span></td>' +
+                '<td>' + escHtml(t.keterangan || "") + ' <span style="opacity:.6;font-size:.7rem;">[' + label + ']</span>' +
+                    (t.dicatat_oleh ? ' <span style="opacity:.6;font-size:.7rem;white-space:nowrap;"><i class="fas fa-user"></i> ' + escHtml(t.dicatat_oleh) + '</span>' : '') + '</td>' +
                 '<td>' + aksi + '</td>' +
                 '</tr>';
         }
@@ -14253,7 +14636,7 @@
             const body = document.getElementById("accHistoryBody");
             if (body) {
                 if (!txns.length) {
-                    body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted);">Belum ada transaksi.</td></tr>';
+                    body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted);">Tidak ada transaksi pada tanggal/jenis ini.</td></tr>';
                 } else {
                     body.innerHTML = txns.map(accHistoryRow).join("");
                 }
@@ -14322,18 +14705,252 @@
             } catch (e) {
                 console.warn("Akuntansi load akun error:", e && e.message);
             }
+            accFilterIsiAkun();
+            const f = accFilterNilai();
             try {
+                // Riwayat disaring di server per tanggal WIB (dulu: 200 transaksi terakhir,
+                // tenggelam oleh ±300 Penjualan POS per hari).
                 const [balRes, txRes] = await Promise.all([
                     sb.from("v_account_balance").select("*").order("sort_order"),
-                    sb.from("accounting_transactions").select("*").order("trx_date", { ascending: false }).limit(200)
+                    apiFetch("/api/akuntansi/riwayat?" + accRiwayatQs(f))
                 ]);
                 if (balRes.error) throw new Error(balRes.error.message);
-                if (txRes.error) throw new Error(txRes.error.message);
-                accTxns = txRes.data || [];
-                renderAccountingUI(balRes.data || [], txRes.data || []);
+                if (!txRes.ok) {
+                    // Saldo tetap tampil; riwayat dikosongkan + alasan (dulu: layar diam, riwayat tanggal lama tetap tampil).
+                    accTxns = [];
+                    renderAccountingUI(balRes.data || [], accTxns);
+                    accRenderGagal((txRes.data && txRes.data.error) || ("HTTP " + txRes.status));
+                    return;
+                }
+                accTxns = (txRes.data && txRes.data.data) || [];
+                renderAccountingUI(balRes.data || [], accTxns);
+                accRenderRingkas(txRes.data && txRes.data.ringkas, txRes.data && txRes.data.terpotong);
             } catch (e) {
                 console.warn("Akuntansi load data error:", e && e.message);
             }
+        }
+
+        // ===== Pengeluaran Rutin =====
+        // Bukti 2-4 Des: tiap malam ±20 uang keluar laci yang SAMA (gaji harian per orang, listrik,
+        // tabungan outlet, internet, galon, kotak amal) diketik satu per satu (±25 menit).
+        // Daftar diambil dari riwayat 8 hari: keterangan yang muncul >= 2 hari lain = rutin.
+        // Hari operasional = jam WIB dikurangi 4 jam (catatan jam 01.00 ikut malam sebelumnya).
+        const ACC_RUTIN_GESER_JAM = 4;
+        function accOpTanggal(iso) {
+            const d = new Date(new Date(iso).getTime() + (7 - ACC_RUTIN_GESER_JAM) * 3600000);
+            return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+        }
+        function accJamWib(iso) {
+            const d = new Date(new Date(iso).getTime() + 7 * 3600000);
+            if (isNaN(d.getTime())) return 0;
+            let j = d.getUTCHours() + d.getUTCMinutes() / 60;
+            if (j < ACC_RUTIN_GESER_JAM) j += 24; // 01.00 = lanjutan shift malam
+            return j;
+        }
+        function accRutinKunci(k) {
+            return String(k || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+        }
+        function accRutinShift(jam) { return jam < 17 ? "pagi" : "malam"; }
+        function accRutinDaftar(rows, kasId, sekarangIso) {
+            const hariIni = accOpTanggal(sekarangIso);
+            const shiftNow = accRutinShift(accJamWib(sekarangIso));
+            const grup = {};
+            (rows || []).forEach(function (t) {
+                if (t.type !== "OUT" || t.ref_type || Number(t.akun_dari) !== Number(kasId)) return;
+                const kunci = accRutinKunci(t.keterangan);
+                if (!kunci) return;
+                const g = grup[kunci] || (grup[kunci] = { kunci: kunci, hari: {}, jam: [], akhir: null });
+                const tgl = accOpTanggal(t.trx_date);
+                g.hari[tgl] = true;
+                if (tgl !== hariIni) g.jam.push(accJamWib(t.trx_date));
+                if (!g.akhir || String(t.trx_date) > String(g.akhir.trx_date)) g.akhir = t;
+            });
+            const hasil = [];
+            Object.keys(grup).forEach(function (k) {
+                const g = grup[k];
+                const sudah = !!g.hari[hariIni];
+                const hariLain = Object.keys(g.hari).filter(function (d) { return d !== hariIni; }).length;
+                if (hariLain < 2) return;
+                const jam = g.jam.slice().sort(function (a, b) { return a - b; });
+                const jamBiasa = jam[Math.floor(jam.length / 2)];
+                const shift = accRutinShift(jamBiasa);
+                hasil.push({
+                    kunci: k, keterangan: String(g.akhir.keterangan || "").trim(), amount: Number(g.akhir.amount) || 0,
+                    hari: hariLain, jamBiasa: jamBiasa, shift: shift, sudah: sudah, centang: !sudah && shift === shiftNow
+                });
+            });
+            hasil.sort(function (a, b) { return a.jamBiasa - b.jamBiasa || a.kunci.localeCompare(b.kunci); });
+            return hasil;
+        }
+        function accRutinJamTeks(j) {
+            const jj = Math.floor(j) % 24, mm = Math.round((j - Math.floor(j)) * 60);
+            return String(jj).padStart(2, "0") + "." + String(Math.min(mm, 59)).padStart(2, "0");
+        }
+
+        let accRutinData = [];
+        async function accRutinBuka() {
+            const panel = document.getElementById("accFormPanel");
+            if (!panel) return;
+            if (accAccounts.length === 0) await loadAccounting();
+            const kas = accAccounts.find(function (a) { return a.code === "CASH"; });
+            if (!kas) { showToast("Akun Laci Kasir tidak ditemukan"); return; }
+            panel.innerHTML = '<div style="padding:10px;color:var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> Memuat pengeluaran rutin...</div>';
+            panel.style.display = "block";
+            const hariIni = String(wibDate()).slice(0, 10);
+            const dari = new Date(Date.parse(hariIni + "T00:00:00Z") - 8 * 86400000).toISOString().slice(0, 10);
+            const res = await apiFetch("/api/akuntansi/riwayat?dari=" + dari + "&sampai=" + hariIni + "&jenis=keluar&akun=CASH");
+            if (!res.ok) { panel.innerHTML = ""; panel.style.display = "none"; showToast("Gagal memuat riwayat: " + ((res.data && res.data.error) || res.status)); return; }
+            accRutinData = accRutinDaftar((res.data && res.data.data) || [], kas.id, new Date().toISOString());
+            let html = '<div style="font-weight:800;margin-bottom:6px;"><i class="fas fa-list-check" style="color:#7c3aed;"></i> Pengeluaran Rutin dari Laci Kasir</div>' +
+                '<div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:10px;line-height:1.5;">Diambil dari uang keluar yang dicatat minimal 2 hari dalam seminggu terakhir. Centang yang memang dibayar sekarang, ubah nominal bila beda, lalu Simpan sekali. Yang sudah dicatat hari ini tidak dicentang supaya tidak dobel.</div>';
+            if (!accRutinData.length) {
+                html += '<div style="padding:12px;color:var(--text-muted);">Belum ada pengeluaran rutin (keterangan yang sama minimal 2 hari).</div>' +
+                    '<button class="close-modal-btn" style="margin-top:8px;" onclick="accCloseForm()">Tutup</button>';
+                panel.innerHTML = html;
+                return;
+            }
+            html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
+                '<button class="close-modal-btn" style="width:auto;padding:6px 10px;font-size:0.72rem;margin:0;" onclick="accRutinCentang(\'pagi\')">Centang shift pagi</button>' +
+                '<button class="close-modal-btn" style="width:auto;padding:6px 10px;font-size:0.72rem;margin:0;" onclick="accRutinCentang(\'malam\')">Centang shift malam</button>' +
+                '<button class="close-modal-btn" style="width:auto;padding:6px 10px;font-size:0.72rem;margin:0;background:var(--text-muted);" onclick="accRutinCentang(\'\')">Kosongkan</button></div>' +
+                '<div class="table-wrapper"><table><thead><tr><th></th><th>KETERANGAN</th><th>NOMINAL (Rp)</th><th>BIASANYA</th></tr></thead><tbody>';
+            accRutinData.forEach(function (r, i) {
+                html += '<tr' + (r.sudah ? ' style="opacity:.55;"' : '') + '>' +
+                    '<td><input type="checkbox" id="accRtC' + i + '"' + (r.centang ? ' checked' : '') + ' onchange="accRutinTotal()" /></td>' +
+                    '<td><input type="text" id="accRtK' + i + '" class="form-control" style="padding:5px 8px;min-width:160px;" value="' + accEscAttr(r.keterangan) + '" />' +
+                    (r.sudah ? '<div style="font-size:0.68rem;color:var(--danger);font-weight:700;">Sudah dicatat hari ini</div>' : '') + '</td>' +
+                    '<td><input type="text" inputmode="numeric" id="accRtN' + i + '" class="form-control" style="padding:5px 8px;width:110px;text-align:right;" value="' + r.amount + '" oninput="accRutinTotal()" /></td>' +
+                    '<td style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">' + r.hari + ' hari, jam ' + accRutinJamTeks(r.jamBiasa) + '</td></tr>';
+            });
+            html += '</tbody></table></div>' +
+                '<div id="accRutinTotal" style="font-weight:700;margin:10px 0;"></div>' +
+                '<div style="display:flex;gap:10px;"><button class="checkout-btn" style="flex:1;" id="accRutinSimpanBtn" onclick="accRutinSimpan()">Simpan</button>' +
+                '<button class="close-modal-btn" style="flex:1;background:var(--text-muted);margin:0;" onclick="accCloseForm()">Batal</button></div>';
+            panel.innerHTML = html;
+            accRutinTotal();
+            panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        function accRutinCentang(shift) {
+            accRutinData.forEach(function (r, i) {
+                const c = document.getElementById("accRtC" + i);
+                if (c) c.checked = !!shift && r.shift === shift && !r.sudah;
+            });
+            accRutinTotal();
+        }
+        function accRutinPilihan() {
+            const out = [];
+            accRutinData.forEach(function (r, i) {
+                const c = document.getElementById("accRtC" + i);
+                if (!c || !c.checked) return;
+                const k = String((document.getElementById("accRtK" + i) || {}).value || "").trim();
+                const n = parseInt(String((document.getElementById("accRtN" + i) || {}).value || "").replace(/\D/g, ""), 10) || 0;
+                out.push({ keterangan: k, amount: n, sudah: r.sudah });
+            });
+            return out;
+        }
+        function accRutinTotal() {
+            const el = document.getElementById("accRutinTotal");
+            if (!el) return;
+            const p = accRutinPilihan();
+            const tot = p.reduce(function (s, x) { return s + x.amount; }, 0);
+            el.textContent = p.length + " dipilih · Total " + accFmtRp(tot);
+            const b = document.getElementById("accRutinSimpanBtn");
+            if (b) b.textContent = p.length ? ("Simpan " + p.length + " pengeluaran") : "Simpan";
+        }
+        async function accRutinSimpan() {
+            if (accSaving) return;
+            const kas = accAccounts.find(function (a) { return a.code === "CASH"; });
+            const p = accRutinPilihan();
+            if (!kas) { showToast("Akun Laci Kasir tidak ditemukan"); return; }
+            if (!p.length) { showToast("Belum ada yang dicentang"); return; }
+            if (p.some(function (x) { return !x.amount; })) { showToast("Ada nominal kosong/0 pada baris yang dicentang"); return; }
+            if (p.some(function (x) { return !x.keterangan; })) { showToast("Ada keterangan kosong pada baris yang dicentang"); return; }
+            const tot = p.reduce(function (s, x) { return s + x.amount; }, 0);
+            const dobel = p.filter(function (x) { return x.sudah; }).length;
+            if (!confirm("Simpan " + p.length + " uang keluar dari Laci Kasir, total " + accFmtRp(tot) + "?" +
+                (dobel ? "\n\nPERHATIAN: " + dobel + " di antaranya SUDAH dicatat hari ini." : ""))) return;
+            const payload = p.map(function (x) {
+                return { type: "OUT", keterangan: x.keterangan, amount: x.amount, akun_dari: kas.id, akun_ke: null };
+            });
+            accSaving = true;
+            try {
+                const { error } = await sb.from("accounting_transactions").insert(payload);
+                if (error) throw new Error(error.message);
+                accCloseForm();
+                showToast(p.length + " pengeluaran tersimpan (" + accFmtRp(tot) + ")");
+                loadAccounting();
+            } catch (e) {
+                // Bisa jadi tersimpan di server tapi jawaban putus (sinyal): muat ulang daftar supaya
+                // tanda "Sudah dicatat hari ini" terbaru tampil sebelum menekan Simpan lagi (cegah dobel).
+                showToast("Gagal simpan: " + ((e && e.message) ? e.message : "gagal") + ". Daftar dimuat ulang, cek tanda 'Sudah dicatat hari ini' sebelum simpan lagi.");
+                accSaving = false;
+                accRutinBuka();
+                loadAccounting();
+            } finally {
+                accSaving = false;
+            }
+        }
+
+        function accRiwayatQs(f) {
+            let qs = "dari=" + encodeURIComponent(f.dari) + "&sampai=" + encodeURIComponent(f.sampai) + "&jenis=" + encodeURIComponent(f.jenis);
+            if (f.akun) qs += "&akun=" + encodeURIComponent(f.akun);
+            return qs;
+        }
+
+        // Nilai filter riwayat; tanggal kosong/terbalik dibetulkan ke hari ini.
+        function accFilterNilai() {
+            const hariIni = String(wibDate()).slice(0, 10);
+            const g = function (id) { const el = document.getElementById(id); return el ? el.value : ""; };
+            let dari = g("accFDari") || hariIni, sampai = g("accFSampai") || dari;
+            if (sampai < dari) sampai = dari;
+            const elD = document.getElementById("accFDari"), elS = document.getElementById("accFSampai");
+            if (elD && !elD.value) elD.value = dari;
+            if (elS && !elS.value) elS.value = sampai;
+            return { dari: dari, sampai: sampai, jenis: g("accFJenis") || "manual", akun: g("accFAkun") || "" };
+        }
+
+        function accFilterIsiAkun() {
+            const sel = document.getElementById("accFAkun");
+            if (!sel || sel.options.length > 1 || !accAccounts.length) return;
+            accAccounts.forEach(function (a) {
+                const o = document.createElement("option");
+                o.value = a.code; o.textContent = a.name;
+                sel.appendChild(o);
+            });
+        }
+
+        function accFilterUbah() { loadAccounting(); }
+
+        function accFilterHariIni() {
+            const hariIni = String(wibDate()).slice(0, 10);
+            const elD = document.getElementById("accFDari"), elS = document.getElementById("accFSampai");
+            if (elD) elD.value = hariIni;
+            if (elS) elS.value = hariIni;
+            loadAccounting();
+        }
+
+        function accRenderGagal(kode) {
+            const pesan = {
+                rentang_terlalu_panjang: "Rentang tanggal maksimal 62 hari. Persempit tanggal Dari/Sampai.",
+                rentang_terbalik: "Tanggal Sampai lebih awal dari Dari.",
+                tanggal_tidak_valid: "Tanggal tidak valid.",
+                forbidden: "Perlu akses menu Akuntansi untuk melihat riwayat."
+            }[kode] || ("Riwayat gagal dimuat (" + kode + "). Coba lagi.");
+            const el = document.getElementById("accRingkas");
+            if (el) el.innerHTML = '<span style="color:var(--danger);font-weight:700;">' + escHtml(pesan) + '</span>';
+            const body = document.getElementById("accHistoryBody");
+            if (body) body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--danger);">' + escHtml(pesan) + '</td></tr>';
+        }
+
+        function accRenderRingkas(r, terpotong) {
+            const el = document.getElementById("accRingkas");
+            if (!el) return;
+            if (!r) { el.textContent = ""; return; }
+            let h = '<strong>' + r.jumlah + '</strong> transaksi · Masuk <strong style="color:var(--success);">' + accFmtRp(r.masuk) +
+                '</strong> · Keluar <strong style="color:var(--danger);">' + accFmtRp(r.keluar) + '</strong>';
+            if (r.pindah) h += ' · Pindah antar akun ' + accFmtRp(r.pindah);
+            if (terpotong) h += ' <span style="color:var(--danger);">(terlalu banyak, persempit tanggal)</span>';
+            el.innerHTML = h;
         }
         // ============================================================
         // MODUL PEMBELIAN (PO) — suppliers / purchases / purchase_items
@@ -14940,7 +15557,11 @@
                 const d = (Number(it.qty_received) || 0) - (Number(it.qty_received_old) || 0);
                 if (d) lines.push("- " + it.product_name + ": " + (d > 0 ? "+" : "") + d);
             }
-            const msg = "Simpan revisi PO " + poNumber + "?\n\n" + (lines.length
+            // Status bayar juga bisa diubah dari form revisi: tampilkan di konfirmasi + catat jejak seperti Tandai Lunas.
+            const bayarBerubah = payStatus !== (p.payment_status || "Belum");
+            const msg = "Simpan revisi PO " + poNumber + "?\n\n"
+                + (bayarBerubah ? "Status bayar: " + (p.payment_status || "Belum") + " -> " + payStatus + "\n\n" : "")
+                + (lines.length
                 ? "Stok akan dikoreksi:\n" + lines.slice(0, 12).join("\n") + (lines.length > 12 ? "\n... (+" + (lines.length - 12) + " lagi)" : "")
                 : "Stok tidak berubah (hanya data PO/harga).");
             if (!confirm(msg)) return;
@@ -14962,6 +15583,11 @@
                 if (!res.ok) {
                     const code = res.data && res.data.error;
                     throw new Error(code === "po_number_taken" ? ("No PO " + poNumber + " sudah dipakai") : (code || ("HTTP " + res.status)));
+                }
+                if (bayarBerubah) {
+                    const notes = beliCatatanBayar(p.notes, payStatus, currentUserName(), wibDate(), wibTime());
+                    const { error: errNote } = await sb.from('purchases').update({ notes }).eq('id', id);
+                    if (errNote) showToast("Revisi tersimpan, tapi jejak status bayar gagal dicatat: " + errNote.message);
                 }
                 const changes = (res.data && res.data.data && res.data.data.stock_changes) || [];
                 for (const c of changes) {
@@ -15057,7 +15683,7 @@
                     <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Bayar:</strong> ${beliStatusBadge(p.payment_status)} &nbsp;&nbsp; <strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)}</div>
                     <div><strong>Total:</strong> Rp ${total.toLocaleString('id-ID')} &nbsp;&nbsp; (${receivedTotal}/${totalQty} item diterima)</div>
-                    ${p.notes ? `<div><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
+                    ${p.notes ? `<div style="white-space:pre-line;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY</th><th>DITERIMA</th><th>HARGA BELI</th><th>SUBTOTAL</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 ${getMenuPermissions('pembelian') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
@@ -15071,12 +15697,28 @@
             document.getElementById("beliDetailModal").classList.add("active");
         }
 
+        // Jejak ubah status bayar ditambahkan ke catatan PO, mis. "[Lunas 2026-12-05 09.55 oleh Dika]".
+        function beliCatatanBayar(notesLama, status, nama, tgl, jam) {
+            const label = status === 'Lunas' ? 'Lunas' : status === 'Sebagian' ? 'Bayar sebagian' : 'Batal lunas';
+            const baris = "[" + label + " " + tgl + " " + String(jam || '').replace(':', '.') + " oleh " + (nama || '-') + "]";
+            const lama = String(notesLama || '').trim();
+            return lama ? lama + "\n" + baris : baris;
+        }
+
         async function beliSetPayStatus(id, status) {
             const p = purchasesData.find(x => Number(x.id) === Number(id));
             if (!p) return;
-            const { error } = await sb.from('purchases').update({ payment_status: status }).eq('id', id);
+            // Satu klik dulu langsung mengubah hutang puluhan juta tanpa jejak (tinjau 5 Des): minta konfirmasi + catat siapa/kapan.
+            const nominal = "Rp " + beliTotalOf(p).toLocaleString('id-ID');
+            const tanya = status === 'Lunas'
+                ? "Tandai PO " + p.po_number + " (" + beliSupplierName(p.supplier_id) + ", " + nominal + ") sudah LUNAS dibayar?"
+                : "Kembalikan PO " + p.po_number + " (" + nominal + ") ke BELUM LUNAS?";
+            if (!confirm(tanya)) return;
+            const notes = beliCatatanBayar(p.notes, status, currentUserName(), wibDate(), wibTime());
+            const { error } = await sb.from('purchases').update({ payment_status: status, notes }).eq('id', id);
             if (error) { showToast("Gagal ubah status bayar: " + error.message); return; }
             p.payment_status = status;
+            p.notes = notes;
             showToast("PO " + p.po_number + ": status bayar " + status);
             renderDataPembelian();
             openBeliDetail(id);
@@ -15153,7 +15795,7 @@
                     <div><strong>Supplier:</strong> ${escHtml(beliSupplierName(p.supplier_id))}</div>
                     <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)} &nbsp;&nbsp; <strong>Total:</strong> Rp ${total.toLocaleString('id-ID')}</div>
-                    ${p.notes ? `<div style="background:#fff7ed;border-left:3px solid #f59e0b;padding:6px 10px;margin-top:6px;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
+                    ${p.notes ? `<div style="background:#fff7ed;border-left:3px solid #f59e0b;padding:6px 10px;margin-top:6px;white-space:pre-line;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY PO</th><th>SUDAH DITERIMA</th><th>SISA</th><th>HARGA BELI</th><th>TERIMA SEKARANG</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 <button id="penerimaanSaveBtn" class="checkout-btn" style="width:100%;margin-top:12px;" onclick="receivePenerimaanItems(${p.id})"><i class="fas fa-check"></i> Simpan Penerimaan</button>
@@ -15510,7 +16152,7 @@
 
     <!-- ===== MODAL PENERIMAAN (GUDANG) ===== -->
     <div class="modal-overlay" id="penerimaanDetailModal" onclick="if(event.target===this)closePenerimaanDetail()">
-        <div class="modal-card" style="max-width:680px;width:min(94vw,680px);text-align:left;max-height:90vh;overflow-y:auto;">
+        <div class="modal-card" style="max-width:880px;width:min(96vw,880px);text-align:left;max-height:90vh;overflow-y:auto;">
             <div id="penerimaanDetailContent"></div>
         </div>
     </div>
@@ -15569,6 +16211,7 @@
         .bn-detail li { margin-bottom: 8px; line-height: 1.45; font-size: 0.92rem; }
         .bn-detail .bn-ringkas { color: var(--text-secondary); font-size: 0.85rem; margin: 0 0 8px; }
         .bn-detail .bn-catatan { background: var(--warning-light, #fef3c7); border-radius: 10px; padding: 8px 12px; font-size: 0.82rem; margin-bottom: 10px; }
+        .bn-detail .bn-ket-gambar { font-size: 0.72rem; color: var(--text-muted); margin: -4px 0 8px; }
         .bn-aksi { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
         .bn-aksi a, .bn-aksi button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--border-color);
             background: var(--bg-card); color: var(--text-primary); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; text-decoration: none; }
@@ -15598,13 +16241,26 @@
         function bantuanSaring(daftar, opsi) {
             const o = opsi || {};
             const kata = String(o.kata || "").toLowerCase().split(/\s+/).filter(Boolean);
-            return (Array.isArray(daftar) ? daftar : []).filter(function (t) {
+            const hasil = (Array.isArray(daftar) ? daftar : []).filter(function (t) {
                 if (!t || !t.judul) return false;
                 if (o.halaman && !(Array.isArray(t.halaman) && t.halaman.indexOf(o.halaman) !== -1)) return false;
                 if (!kata.length) return true;
                 const teks = [t.judul, t.ringkas, t.bagian, (t.kata_kunci || []).join(" "), (t.langkah || []).join(" ")].join(" ").toLowerCase();
                 return kata.every(function (k) { return teks.indexOf(k) !== -1; });
             });
+            if (!kata.length) return hasil;
+            // Urut: yang cocok di judul / kata kunci / ringkas lebih dulu (dulu "salah pilih" membuka kasir-dasar
+            // karena hanya disebut di langkahnya, padahal ada tutorial khusus). Seri = urutan asli.
+            // Tambahan: kata UTUH (+1; "po" tidak lagi kalah oleh "pos"/"potongan") dan kata di JUDUL (+2;
+            // dulu "shopee" membuka Tutup buku dan "rusak" membuka Koreksi stok karena seri di ringkas/kata kunci).
+            const kuat = (t) => [t.judul, t.ringkas, (t.kata_kunci || []).join(" ")].join(" ").toLowerCase();
+            const utuh = (s, k) => new RegExp("(^|[^a-z0-9])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z0-9])").test(s);
+            const skor = (t) => {
+                const k2 = kuat(t), j = String(t.judul).toLowerCase();
+                return (k2.indexOf(kata.join(" ")) !== -1 ? 10 : 0) + kata.reduce((n, k) =>
+                    n + (k2.indexOf(k) !== -1 ? 1 : 0) + (utuh(k2, k) ? 1 : 0) + (j.indexOf(k) !== -1 ? 2 : 0), 0);
+            };
+            return hasil.map((t, i) => ({ t, i, s: skor(t) })).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.t);
         }
 
         // Kelompokkan per bagian, urutan bagian = urutan kemunculan pertama.
@@ -15698,15 +16354,39 @@
                 let h = '<div class="bn-detail">';
                 if (t.ringkas) h += '<p class="bn-ringkas">' + esc(t.ringkas) + '</p>';
                 if (video) h += '<video controls playsinline preload="metadata" src="' + esc(video) + '"' + (gambar ? ' poster="' + esc(gambar) + '"' : '') + '></video>';
-                else if (gambar) h += '<a href="' + esc(gambar) + '" target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img src="' + esc(gambar) + '" alt="' + esc(t.judul) + '" loading="lazy"></a>';
+                else if (gambar) h += '<a href="' + esc(gambar) + '" target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img src="' + esc(gambar) + '" alt="' + esc(t.judul) + '" loading="lazy"></a><div class="bn-ket-gambar">Angka merah di gambar = nomor langkah di bawah. Klik gambar untuk memperbesar.</div>';
                 if (Array.isArray(t.langkah) && t.langkah.length) h += '<ol>' + t.langkah.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join("") + '</ol>';
                 if (t.catatan) h += '<div class="bn-catatan"><i class="fas fa-lightbulb"></i> ' + esc(t.catatan) + '</div>';
                 h += '<div class="bn-aksi">';
                 if (video && gambar) h += '<a href="' + esc(gambar) + '" target="_blank" rel="noopener"><i class="fas fa-image"></i> Gambar langkah</a>';
                 if (pdf) h += '<a href="' + esc(pdf) + '" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> PDF (cetak)</a>';
+                else h += '<button type="button" onclick="bantuanCetak(\'' + esc(t.id) + '\')"><i class="fas fa-print"></i> Cetak / PDF</button>';
                 h += '<button type="button" onclick="bantuanKeDaftar()"><i class="fas fa-list"></i> Tutorial lain</button></div>';
                 if (t.diperbarui) h += '<div style="font-size:0.7rem;color:var(--text-muted);margin-top:10px;">Diperbarui ' + esc(t.diperbarui) + '</div>';
                 isi().innerHTML = h + '</div>';
+            };
+
+            // Cetak tutorial (judul + gambar + langkah + catatan) di jendela baru; "Simpan sebagai PDF" dari dialog cetak.
+            // Selalu sama dengan teks terbaru di bantuan.json, jadi tidak perlu berkas PDF terpisah.
+            window.bantuanCetak = function (id) {
+                const t = (data || []).find(function (x) { return x.id === id; });
+                if (!t) return;
+                const w = window.open("", "_blank");
+                if (!w) { showToast("Jendela cetak diblokir browser. Izinkan pop-up untuk juwita.biz.id."); return; }
+                const gambar = bantuanUrlAman(t.gambar);
+                const abs = function (u) { return new URL(u, location.origin).href; };
+                w.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + esc(t.judul) + ' - Juwita One</title>' +
+                    '<style>body{font:15px/1.55 system-ui,sans-serif;color:#111;max-width:760px;margin:24px auto;padding:0 16px}' +
+                    'h1{font-size:21px;margin:0 0 4px}.r{color:#555;margin:0 0 14px}img{width:100%;border:1px solid #ccc;border-radius:6px;margin:6px 0 12px}' +
+                    'li{margin:0 0 7px}.c{background:#fffbeb;border-left:4px solid #f59e0b;padding:8px 12px;margin-top:12px}' +
+                    '.k{font-size:12px;color:#666;margin-top:18px;border-top:1px solid #ddd;padding-top:6px}@media print{body{margin:0}}</style></head><body>' +
+                    '<h1>' + esc(t.judul) + '</h1>' + (t.ringkas ? '<p class="r">' + esc(t.ringkas) + '</p>' : '') +
+                    (gambar ? '<img src="' + esc(abs(gambar)) + '" alt="">' : '') +
+                    (Array.isArray(t.langkah) && t.langkah.length ? '<ol>' + t.langkah.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join("") + '</ol>' : '') +
+                    (t.catatan ? '<div class="c"><b>Penting:</b> ' + esc(t.catatan) + '</div>' : '') +
+                    '<div class="k">Juwita One - Bantuan' + (t.diperbarui ? ' - diperbarui ' + esc(t.diperbarui) : '') + '</div>' +
+                    '<script>window.onload=function(){setTimeout(function(){print()},300)}<\/script></body></html>');
+                w.document.close();
             };
 
             // arg "semua" = dari menu Bantuan (tanpa bagian "halaman ini" di atas).
@@ -15767,9 +16447,18 @@
             return !!awal && !!kini && awal !== kini;
         }
 
+        // Halaman yang sedang jalan lebih tua dari berkas di server? document.lastModified = Last-Modified
+        // respons halaman ini (jam lokal, presisi detik). Tanpa header -> berisi jam muat -> tidak pernah "lebih tua".
+        function halamanLebihLama(docLastModified, headerLastModified) {
+            const d = Date.parse(String(docLastModified || "")), h = Date.parse(String(headerLastModified || ""));
+            if (!isFinite(d) || !isFinite(h)) return false;
+            return h - d > 2000;
+        }
+
         (function () {
             const JEDA_CEK_MS = 3 * 60 * 1000;
             let tandaAwal = null;
+            let basi = false;
             let sudahTampil = false;
             let ditutupSampai = 0;
 
@@ -15778,18 +16467,26 @@
                     const url = location.pathname + (location.pathname.indexOf("?") === -1 ? "?" : "&") + "_v=" + Date.now();
                     const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
                     if (!res.ok) return null;
-                    return tandaVersiDariHeader(res.headers.get("last-modified"), res.headers.get("etag"));
+                    const lm = res.headers.get("last-modified");
+                    const tanda = tandaVersiDariHeader(lm, res.headers.get("etag"));
+                    return tanda ? { tanda: tanda, lm: lm } : null;
                 } catch (e) {
                     return null;
                 }
             }
 
             async function cekVersi() {
-                if (document.hidden || sudahTampil) return;
+                // Cek pertama tetap jalan walau tab tersembunyi: dulu tab yang dibuka di latar belakang mengambil
+                // tanda awal baru saat pertama dilihat -> deploy di sela itu tak pernah memunculkan spanduk.
+                if (sudahTampil || (document.hidden && tandaAwal)) return;
                 const kini = await ambilTanda();
                 if (!kini) return;
-                if (!tandaAwal) { tandaAwal = kini; return; }
-                if (versiBerubah(tandaAwal, kini) && Date.now() >= ditutupSampai) {
+                if (!tandaAwal) {
+                    tandaAwal = kini.tanda;
+                    basi = halamanLebihLama(document.lastModified, kini.lm);
+                }
+                if (document.hidden) return;
+                if ((basi || versiBerubah(tandaAwal, kini.tanda)) && Date.now() >= ditutupSampai) {
                     sudahTampil = true;
                     const bar = document.getElementById("versiBaruBar");
                     if (bar) bar.style.display = "flex";
