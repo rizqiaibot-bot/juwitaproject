@@ -1820,7 +1820,7 @@
             display: flex;
             flex-direction: column;
             gap: 10px;
-            z-index: 1100;
+            z-index: 10060; /* di atas modal (10000) */
         }
         .toast {
             background: var(--text-primary);
@@ -2197,6 +2197,7 @@
             overflow-y: auto;
             align-items: flex-start;
             padding: 12px;
+            z-index: 10000; /* di atas menu navigasi lengket (9998): judul & tombol tutup modal tidak tertutup menu */
         }
         .modal-card {
             margin: auto;
@@ -15510,7 +15511,7 @@
 
     <!-- ===== MODAL PENERIMAAN (GUDANG) ===== -->
     <div class="modal-overlay" id="penerimaanDetailModal" onclick="if(event.target===this)closePenerimaanDetail()">
-        <div class="modal-card" style="max-width:680px;width:min(94vw,680px);text-align:left;max-height:90vh;overflow-y:auto;">
+        <div class="modal-card" style="max-width:880px;width:min(96vw,880px);text-align:left;max-height:90vh;overflow-y:auto;">
             <div id="penerimaanDetailContent"></div>
         </div>
     </div>

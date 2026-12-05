@@ -188,7 +188,7 @@
         "Paket yang sudah diserahkan hari ini tampil di bawah: Sudah diserahkan hari ini, lengkap dengan jamnya."
       ],
       "catatan": "Tulisan Belum ada resi? Klik Ambil resi sekarang di kartu Packing. Label merah Lewat batas kirim = paling mendesak, kerjakan dulu. Kotak cari di kanan atas bisa mencari no order, nama pembeli, atau no resi. Muncul pesan merah saat Serahkan (Status Shopee belum terupdate)? Foto layarnya dan kirim ke grup.",
-      "gambar": null,
+      "gambar": "/tutorial/pesanan-shopee-alur.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -230,7 +230,7 @@
         "Barang kurang yang datang belakangan: PO tetap di daftar dengan status Sebagian. Klik Terima lagi saat sisanya datang."
       ],
       "catatan": "JANGAN tekan Simpan Penerimaan sebelum barangnya benar-benar dicek: stok langsung bertambah. Jangan menambah stok barang yang sama lewat Monitor Stok, nanti dobel. Jumlah terima tidak bisa lebih dari PO: kalau barang datang lebih banyak atau ada barang yang tidak ada di PO, kabari di grup supaya PO-nya dibetulkan. Muncul peringatan Harga beli 0? Biasanya barang bonus; stok tetap masuk, modal lama tidak berubah.",
-      "gambar": null,
+      "gambar": "/tutorial/terima-barang-po.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
