@@ -3510,7 +3510,15 @@
 
         <div id="page-cuti" class="page-content">
             <div class="page-header"><h1>Izin dan Cuti</h1></div>
-            <div class="table-wrapper"><table><thead><tr><th>KARYAWAN</th><th>DURASI</th><th>ALASAN</th><th>STATUS</th></tr></thead><tbody><tr><td>Ahmad Hidayat</td><td>3 Hari</td><td>Acara Keluarga</td><td><span class="badge-status badge-lunas">Disetujui</span></td></tr></tbody></table></div>
+            <!-- Halaman pengajuan izin/cuti belum dibuat (dulu berisi data contoh palsu). Izin/sakit/cuti dicatat lewat Rekap Kehadiran. -->
+            <div class="form-card" style="max-width:640px;">
+                <p style="margin:0 0 10px;font-size:0.85rem;"><i class="fas fa-circle-info" style="color:var(--primary);"></i> Pengajuan izin/cuti lewat aplikasi <b>belum tersedia</b>.</p>
+                <p style="margin:0 0 14px;font-size:0.8rem;color:var(--text-secondary);">Untuk mencatat karyawan izin, sakit, atau cuti: buka <b>Rekap Kehadiran</b>, klik kotak tanggalnya, pilih <b>Absent</b>, lalu pilih jenis izin/cuti dan Simpan.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="aksi-btn" onclick="showPage('rekap-kehadiran')"><i class="fas fa-calendar-check"></i> Buka Rekap Kehadiran</button>
+                    <button type="button" class="aksi-btn" onclick="bukaBantuan()"><i class="fas fa-circle-question"></i> Cara mencatat</button>
+                </div>
+            </div>
         </div>
 
         <div id="page-jadwal-kerja" class="page-content">

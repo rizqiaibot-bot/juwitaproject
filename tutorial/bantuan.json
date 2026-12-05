@@ -275,6 +275,89 @@
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "presensi-absen",
+      "bagian": "Karyawan & Akun",
+      "judul": "Absen masuk & pulang (Presensi)",
+      "ringkas": "Setiap datang dan pulang kerja: absen dengan foto, di area toko.",
+      "halaman": ["absensi"],
+      "kata_kunci": ["absen", "absensi", "presensi", "masuk kerja", "pulang", "selfie", "foto", "kamera", "lokasi", "gps", "check-in", "check-out", "hadir"],
+      "langkah": [
+        "Klik menu Presensi (ikon kamera, di sebelah POS; di HP ada tombol Presensi). Bila HP bertanya izin kamera dan lokasi, pilih Izinkan.",
+        "Lihat kotak Lokasi Absen. Hijau \"Di dalam area toko\" = boleh absen. Merah = Anda di luar area: mendekat ke toko, lalu tekan Perbarui. Kuning = lokasi mati: nyalakan GPS/Lokasi di HP, lalu tekan Perbarui.",
+        "Tunggu kamera menyala sampai wajah terlihat. Mau pakai kamera belakang: tekan Kamera Belakang.",
+        "Saat DATANG: tekan tombol ungu Absen Masuk. Muncul tulisan \"Check-in berhasil\" dan jam masuk tampil di atas tombol.",
+        "Saat PULANG: buka Presensi lagi, tekan tombol merah Absen Pulang. Muncul \"Check-out berhasil\".",
+        "Kamera tidak mau menyala (izin ditolak / kamera rusak): tekan Lanjutkan Tanpa Foto, lalu tekan Absen Masuk atau Absen Pulang seperti biasa."
+      ],
+      "catatan": "Jam absen diambil dari server (WIB), bukan dari jam HP. Absen masuk dan pulang masing-masing hanya sekali per hari. Lupa absen, sakit, atau izin: lapor ke admin HR supaya ditandai di Rekap Kehadiran. Foto tidak bisa diambil dari galeri.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "rekap-kehadiran",
+      "bagian": "Karyawan & Akun",
+      "judul": "Rekap kehadiran bulanan + tandai izin, sakit, cuti, lembur",
+      "ringkas": "Untuk admin HR/owner: lihat siapa hadir tiap hari dan betulkan yang lupa absen.",
+      "halaman": ["rekap-kehadiran", "cuti"],
+      "kata_kunci": ["rekap", "kehadiran", "absensi", "izin", "cuti", "sakit", "alpha", "mangkir", "lembur", "telat", "terlambat", "libur", "lupa absen", "hr"],
+      "langkah": [
+        "Buka menu HR > Rekap Kehadiran. Pilih bulan dengan tombol panah kiri/kanan. Ketik nama di kotak cari bila perlu.",
+        "Baca kotak per tanggal: H hadir (ada jam masuk-pulang kecil di bawahnya), T telat, A absent, L libur, LM lembur, tanda ? = belum ada data. Kolom % = persen kehadiran bulan itu.",
+        "Untuk membetulkan satu hari: klik kotak tanggal di baris karyawan itu. Jendela Edit Absensi terbuka.",
+        "Lupa absen tapi masuk kerja: pilih Hadir (atau Terlambat). Masuk di hari libur: centang Lembur (LM).",
+        "Tidak masuk: pilih Absent, lalu pilih Jenis Izin/Cuti (Sakit dengan/tanpa surat, Izin, Cuti Tahunan, Mangkir, dll).",
+        "Klik Simpan. Salah tandai: buka lagi kotak itu, klik Hapus Record."
+      ],
+      "catatan": "Hari yang sudah ada absen foto selalu tampil H dan tidak bisa ditimpa. Minggu otomatis Libur. Jam dan Menit Lembur di jendela Edit Absensi belum ikut tersimpan; yang tersimpan hanya status dan jenis izin. Foto absen hanya bisa dilihat akun tertentu (owner/HR). Menu Izin dan Cuti belum aktif: catat izin/cuti lewat langkah di atas.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "jadwal-kerja",
+      "bagian": "Karyawan & Akun",
+      "judul": "Atur jadwal kerja karyawan (jam masuk, istirahat, pulang, libur)",
+      "ringkas": "Untuk admin HR/owner. Cukup diisi sekali per karyawan; ubah bila jadwalnya berganti.",
+      "halaman": ["jadwal-kerja"],
+      "kata_kunci": ["jadwal", "jam kerja", "shift", "istirahat", "libur", "hari libur", "masuk", "pulang", "hr"],
+      "langkah": [
+        "Buka menu HR > Jadwal Kerja. Semua karyawan aktif tampil. Banyak nama: ketik di kotak Cari nama karyawan.",
+        "Klik tombol pensil di baris karyawan yang mau diatur.",
+        "Isi Jam Masuk dan Jam Pulang, lalu Mulai Istirahat dan Selesai Istirahat. Total Jam Kerja terhitung sendiri (sudah dipotong istirahat).",
+        "Centang Hari Libur rutinnya (boleh lebih dari satu hari).",
+        "Klik Simpan. Muncul \"Jadwal kerja disimpan\" dan baris karyawan terisi."
+      ],
+      "catatan": "Karyawan baru muncul di sini setelah akunnya dibuat dan berstatus Aktif (lihat tutorial Tambah karyawan). Saat ini Rekap Kehadiran belum membaca jadwal ini untuk menentukan Telat/Libur otomatis.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kelola-akun-karyawan",
+      "bagian": "Karyawan & Akun",
+      "judul": "Tambah karyawan, atur hak menu, reset password, nonaktifkan",
+      "ringkas": "Khusus owner: membuat akun login karyawan baru dan mengatur menu yang boleh dibuka.",
+      "halaman": ["pengaturan"],
+      "kata_kunci": ["karyawan", "akun", "login", "user", "password", "sandi", "lupa password", "reset", "hak akses", "menu", "nonaktif", "keluar kerja", "pengaturan", "tambah karyawan"],
+      "langkah": [
+        "Login sebagai owner. Buka menu Pengaturan > Pengaturan Sistem. Bagian Manajemen Akun & Hak Akses Menu berisi semua akun.",
+        "Karyawan baru: klik + Tambah Karyawan. Isi Nama Lengkap, Nomor HP (08...), pilih Role / Jabatan (Kasir, Gudang, dll), dan Password (login awal), minimal 6 huruf/angka.",
+        "Centang menu yang boleh dibuka. Contoh kasir: POS (+ Penjualan bila perlu lihat riwayat). Staf gudang: Gudang, Katalog, Persediaan. Admin HR: HR. Lalu klik Simpan.",
+        "Beri tahu karyawan: login dengan Nomor HP + password tadi, secara langsung atau chat pribadi. JANGAN tulis password di grup.",
+        "Karyawan lupa password: klik Reset Password di kartu karyawan itu, ketik password baru (minimal 6), OK. Sampaikan lewat chat pribadi.",
+        "Karyawan berhenti kerja: klik Edit, ubah Status menjadi Nonaktif, Simpan. Akun tidak bisa dipakai login lagi, tapi riwayat transaksinya tetap utuh."
+      ],
+      "catatan": "Hanya owner yang bisa mengelola akun. Pilih Nonaktif, bukan Hapus, untuk karyawan yang keluar: Hapus tidak bisa dibatalkan. Hak menu baru terlihat setelah karyawan memuat ulang aplikasi atau login ulang.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
     }
   ]
 }
