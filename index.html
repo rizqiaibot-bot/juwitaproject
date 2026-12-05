@@ -4860,6 +4860,20 @@
                 "Angkanya sudah benar?\nUntuk berat/desimal pakai KOMA, mis. 22,565 kg.");
         }
 
+        // Edit Produk: stok hanya dikirim bila kotak Stok benar-benar diubah. Dulu selalu dikirim
+        // (angka saat form dibuka) -> penjualan POS/Shopee yang terjadi sementara itu "dibatalkan"
+        // diam-diam saat menyimpan nama/barcode, dan produk berstok minus gagal disimpan.
+        // false = tidak diubah, null = tidak valid, { stok } = kirim stok baru.
+        function stokProdukDiubah(awal, nilai) {
+            const t = String(nilai == null ? "" : nilai).trim();
+            const a = String(awal == null ? "" : awal).trim();
+            if (t === a) return false;
+            const n = Number(t);
+            if (t === "" || !Number.isFinite(n) || n < 0) return null;
+            if (a !== "" && Number(a) === n) return false;
+            return { stok: n };
+        }
+
         function isValidStockAdjustmentQty(raw) {
             const text = String(raw == null ? "" : raw).trim();
             if (!/^\d+(?:\.\d{1,6})?$/.test(text)) return false;
@@ -6112,6 +6126,14 @@
             };
         }
 
+        // 151 produk punya barcode iPOS "20xxxxxxxxxxx" (13 digit, mis. Sumpit 2000000001579) yang bentuknya sama dengan
+        // barcode timbangan Precio. Dulu selalu dibaca sebagai timbangan -> "PLU 00000 tidak ditemukan", produk tak bisa di-scan.
+        // Barcode yang tercatat persis di produk didahulukan; selain itu baru ditafsirkan sebagai timbangan.
+        function precioBilaBukanBarcodeProduk(code, list) {
+            if (produkDenganBarcode(code, list).length) return null;
+            return parsePrecioBarcode(code);
+        }
+
         // Tambah item timbang ke cart: quantity = jumlah unit (scan), weightKg = total berat (kg).
         // Harga total dihitung dari weightKg × harga/kg (DB). Scan kedua produk yang sama
         // dijumlahkan unit & beratnya (satu baris, tidak duplikat).
@@ -6956,7 +6978,8 @@
                 return (fmtOrderDate(b) || "").localeCompare(fmtOrderDate(a) || "");
             });
             // Total Rp hasil filter (pesanan Batal tidak dihitung).
-            penjualanTotalRp = filtered.reduce((s, o) => s + (o.payStatus === "Batal" ? 0 : (Number(o.total) || 0)), 0);
+            // Aturan batal SAMA dengan Rekap (rekapBukanBatal: status bayar ATAU gudang "Batal") supaya angkanya cocok.
+            penjualanTotalRp = filtered.reduce((s, o) => s + (rekapBukanBatal(o) ? (Number(o.total) || 0) : 0), 0);
             renderPenjualanPage();
         }
 
@@ -7260,7 +7283,7 @@
             if (stockLabel) stockLabel.textContent = "Stok Awal";
             ["newProdName","newProdSKU","newProdModal","newProdPrice","newProdStock","newProdLength","newProdWidth","newProdHeight","newProdWeight","newProdBarcode","newProdPLU","newProdShopeeId","newProdShopeeSku","newProdShopee2Id"].forEach(id => {
                 const el = document.getElementById(id);
-                if (el) { el.value = ""; el.disabled = false; }
+                if (el) { el.value = ""; el.disabled = false; if (el.dataset) delete el.dataset.awal; }
             });
             shopeeItemIdsLoaded = {};
             cekBarcodeFormProduk();
@@ -7305,7 +7328,7 @@
             const sg = document.getElementById("stockFieldGroup");
             if (sg) sg.style.display = canEditProductStock() ? "" : "none";
             const stockInput = document.getElementById("newProdStock");
-            if (stockInput) stockInput.value = (p.stock != null) ? p.stock : "";
+            if (stockInput) { stockInput.value = (p.stock != null) ? p.stock : ""; stockInput.dataset.awal = stockInput.value; }
             const stockLabel = document.getElementById("stockFieldLabel");
             if (stockLabel) stockLabel.textContent = "Stok Saat Ini";
             // Pre-fill foto bila sudah ada.
@@ -13726,12 +13749,16 @@
                         updates.modal = modal;
                     }
                     if (canEditProductStock()) {
-                        const stockValue = parseFloat(document.getElementById("newProdStock").value);
-                        if (!isFinite(stockValue)) {
-                            showToast("Stok harus berupa angka");
+                        const stockEl = document.getElementById("newProdStock");
+                        const ubahStok = stokProdukDiubah(stockEl.dataset.awal, stockEl.value);
+                        if (ubahStok === null) {
+                            showToast("Stok harus berupa angka 0 atau lebih");
                             return;
                         }
-                        updates.stock = stockValue;
+                        if (ubahStok) {
+                            if (!konfirmasiLonjakanStok(stockEl.dataset.awal, ubahStok.stok)) return;
+                            updates.stock = ubahStok.stok;
+                        }
                     }
                     // Hanya kirim foto bila pengguna memilih foto baru; jika tidak,
                     // field imageicon tidak disentuh agar foto lama tetap tersimpan.
@@ -13757,6 +13784,7 @@
 
                 // ADD MODE
                 if (!name || isNaN(modal) || isNaN(price) || isNaN(stock)) { showToast("Isi semua field wajib"); return; }
+                if (!konfirmasiLonjakanStok(0, stock)) return;
                 // Seed hanya untuk SKU cadangan bila kosong (SKU tidak unique-constrained di DB).
                 const seedId = products.length ? Math.max(...products.map(p => p.id)) + 1 : 1;
                 const finalSku = sku || ("SKU" + String(seedId).padStart(4, "0"));
@@ -13872,8 +13900,8 @@
                     const val = this.value.trim();
                     if (!val) return;
 
-                    // Barcode timbangan Precio LP → tambah item timbang
-                    const precio = parsePrecioBarcode(val);
+                    // Barcode timbangan Precio LP → tambah item timbang (kecuali barcode itu tercatat persis di produk)
+                    const precio = precioBilaBukanBarcodeProduk(val, products);
                     if (precio) {
                         if (!(precio.weightKg > 0)) {
                             showToast("Barcode timbangan Precio invalid (berat tidak valid)");
@@ -13947,7 +13975,7 @@
                     if (wmProduct && kg > 0) wmAdd();
                 }
             });
-            document.getElementById("wmAdd").addEventListener("click", wmAdd);
+            // #wmAdd sudah punya onclick="wmAdd()"; dulu dipasang lagi di sini -> klik sekali jalan 2x (toast merah "Pilih produk dahulu" setelah berhasil).
 
             // --- CART BUTTONS ---
             document.getElementById("clearCartBtn").addEventListener("click", function() { cart = [];
@@ -15425,7 +15453,11 @@
                 const d = (Number(it.qty_received) || 0) - (Number(it.qty_received_old) || 0);
                 if (d) lines.push("- " + it.product_name + ": " + (d > 0 ? "+" : "") + d);
             }
-            const msg = "Simpan revisi PO " + poNumber + "?\n\n" + (lines.length
+            // Status bayar juga bisa diubah dari form revisi: tampilkan di konfirmasi + catat jejak seperti Tandai Lunas.
+            const bayarBerubah = payStatus !== (p.payment_status || "Belum");
+            const msg = "Simpan revisi PO " + poNumber + "?\n\n"
+                + (bayarBerubah ? "Status bayar: " + (p.payment_status || "Belum") + " -> " + payStatus + "\n\n" : "")
+                + (lines.length
                 ? "Stok akan dikoreksi:\n" + lines.slice(0, 12).join("\n") + (lines.length > 12 ? "\n... (+" + (lines.length - 12) + " lagi)" : "")
                 : "Stok tidak berubah (hanya data PO/harga).");
             if (!confirm(msg)) return;
@@ -15447,6 +15479,11 @@
                 if (!res.ok) {
                     const code = res.data && res.data.error;
                     throw new Error(code === "po_number_taken" ? ("No PO " + poNumber + " sudah dipakai") : (code || ("HTTP " + res.status)));
+                }
+                if (bayarBerubah) {
+                    const notes = beliCatatanBayar(p.notes, payStatus, currentUserName(), wibDate(), wibTime());
+                    const { error: errNote } = await sb.from('purchases').update({ notes }).eq('id', id);
+                    if (errNote) showToast("Revisi tersimpan, tapi jejak status bayar gagal dicatat: " + errNote.message);
                 }
                 const changes = (res.data && res.data.data && res.data.data.stock_changes) || [];
                 for (const c of changes) {
@@ -15542,7 +15579,7 @@
                     <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Bayar:</strong> ${beliStatusBadge(p.payment_status)} &nbsp;&nbsp; <strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)}</div>
                     <div><strong>Total:</strong> Rp ${total.toLocaleString('id-ID')} &nbsp;&nbsp; (${receivedTotal}/${totalQty} item diterima)</div>
-                    ${p.notes ? `<div><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
+                    ${p.notes ? `<div style="white-space:pre-line;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY</th><th>DITERIMA</th><th>HARGA BELI</th><th>SUBTOTAL</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 ${getMenuPermissions('pembelian') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
@@ -15556,12 +15593,28 @@
             document.getElementById("beliDetailModal").classList.add("active");
         }
 
+        // Jejak ubah status bayar ditambahkan ke catatan PO, mis. "[Lunas 2026-12-05 09.55 oleh Dika]".
+        function beliCatatanBayar(notesLama, status, nama, tgl, jam) {
+            const label = status === 'Lunas' ? 'Lunas' : status === 'Sebagian' ? 'Bayar sebagian' : 'Batal lunas';
+            const baris = "[" + label + " " + tgl + " " + String(jam || '').replace(':', '.') + " oleh " + (nama || '-') + "]";
+            const lama = String(notesLama || '').trim();
+            return lama ? lama + "\n" + baris : baris;
+        }
+
         async function beliSetPayStatus(id, status) {
             const p = purchasesData.find(x => Number(x.id) === Number(id));
             if (!p) return;
-            const { error } = await sb.from('purchases').update({ payment_status: status }).eq('id', id);
+            // Satu klik dulu langsung mengubah hutang puluhan juta tanpa jejak (tinjau 5 Des): minta konfirmasi + catat siapa/kapan.
+            const nominal = "Rp " + beliTotalOf(p).toLocaleString('id-ID');
+            const tanya = status === 'Lunas'
+                ? "Tandai PO " + p.po_number + " (" + beliSupplierName(p.supplier_id) + ", " + nominal + ") sudah LUNAS dibayar?"
+                : "Kembalikan PO " + p.po_number + " (" + nominal + ") ke BELUM LUNAS?";
+            if (!confirm(tanya)) return;
+            const notes = beliCatatanBayar(p.notes, status, currentUserName(), wibDate(), wibTime());
+            const { error } = await sb.from('purchases').update({ payment_status: status, notes }).eq('id', id);
             if (error) { showToast("Gagal ubah status bayar: " + error.message); return; }
             p.payment_status = status;
+            p.notes = notes;
             showToast("PO " + p.po_number + ": status bayar " + status);
             renderDataPembelian();
             openBeliDetail(id);
@@ -15638,7 +15691,7 @@
                     <div><strong>Supplier:</strong> ${escHtml(beliSupplierName(p.supplier_id))}</div>
                     <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)} &nbsp;&nbsp; <strong>Total:</strong> Rp ${total.toLocaleString('id-ID')}</div>
-                    ${p.notes ? `<div style="background:#fff7ed;border-left:3px solid #f59e0b;padding:6px 10px;margin-top:6px;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
+                    ${p.notes ? `<div style="background:#fff7ed;border-left:3px solid #f59e0b;padding:6px 10px;margin-top:6px;white-space:pre-line;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY PO</th><th>SUDAH DITERIMA</th><th>SISA</th><th>HARGA BELI</th><th>TERIMA SEKARANG</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 <button id="penerimaanSaveBtn" class="checkout-btn" style="width:100%;margin-top:12px;" onclick="receivePenerimaanItems(${p.id})"><i class="fas fa-check"></i> Simpan Penerimaan</button>
