@@ -149,3 +149,10 @@ test("kata cari umum kasir/staf -> tutorial yang tepat paling atas (uji 90 kata,
   for (const k of ["tombol ?", "(", "a+b", "[x"]) assert.doesNotThrow(() => ctx.bantuanSaring(DATA.tutorial, { kata: k }));
   assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "tombol ?" })[0]?.id, "mulai-di-sini");
 });
+
+test("rekap-channel-kas: teks cetak sesuai isi cetakan Harian (d5770bc: berhenti di Per Kasir)", () => {
+  const t = DATA.tutorial.find(x => x.id === "rekap-channel-kas");
+  const s = t.langkah.join(" ");
+  assert.match(s, /Per Kasir/); assert.match(s, /Detail Transaksi hanya tampil di layar/);
+  assert.match(HTML, /onclick="printRekapPenjualan\(\)"[^>]*><i class="fas fa-print"><\/i> Print</);
+});
