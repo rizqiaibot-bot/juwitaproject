@@ -2942,6 +2942,7 @@
                         <i class="fas fa-search" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);"></i>
                         <input type="text" id="catalogSearch" class="form-control" style="padding-left:36px;" placeholder="Cari produk (nama, SKU, ID, barcode)..." oninput="renderCatalogTable()" />
                     </div>
+                    <button type="button" id="catalogKembarBtn" class="aksi-btn" onclick="toggleCatalogKembar()" style="display:none;padding:8px 14px;" title="Produk yang barcodenya sama dengan produk lain. Scan di kasir akan menanyakan pilihan sampai dibetulkan."><i class="fas fa-barcode"></i> <span id="catalogKembarLabel">Barcode kembar</span></button>
                     <button class="checkout-btn" onclick="resetProductForm(); showPage('tambah-produk')" style="width:auto;padding:10px 24px;"><i class="fas fa-plus-circle"></i> Tambah Produk</button>
                 </div>
             </div>
@@ -3019,6 +3020,7 @@
                             <div class="form-group">
                                 <label>Barcode Kemasan</label>
                                 <input type="text" id="newProdBarcode" class="form-control" placeholder="Scan barcode kemasan produk..." />
+                                <small id="newProdBarcodeInfo" style="display:none;font-size:0.68rem;font-weight:600;color:var(--danger, #dc2626);"></small>
                             </div>
                             <div class="form-group">
                                 <label>PLU / Kode Timbangan</label>
@@ -4218,6 +4220,17 @@
                 <button id="wmAdd" class="close-modal-btn" style="flex:2;background:var(--primary-gradient);" onclick="wmAdd()" disabled>Tambahkan ke Keranjang</button>
                 <button class="close-modal-btn" style="flex:1;background:var(--text-muted);" onclick="wmClose()">Batal</button>
             </div>
+        </div>
+    </div>
+
+    <!-- ===== MODAL PILIH PRODUK (BARCODE KEMBAR) ===== -->
+    <div class="modal-overlay" id="pilihBarcodeModal" onclick="if(event.target===this)pilihBarcodeTutup()">
+        <div class="modal-card" style="max-width:480px;width:min(92vw,480px);text-align:left;">
+            <h3 style="margin:0 0 6px;font-size:1.05rem;display:flex;align-items:center;gap:8px;"><i class="fas fa-barcode" style="color:var(--warning, #d97706);"></i> Barcode dipakai beberapa barang</h3>
+            <div id="pilihBarcodeInfo" style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px;"></div>
+            <div id="pilihBarcodeList" style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;"></div>
+            <div style="font-size:0.7rem;color:var(--text-muted);margin-top:10px;">Pilih barang yang sesuai dengan kemasan di tangan (klik/sentuh). Mohon lapor admin agar barcode dibetulkan di Daftar Produk &gt; Barcode kembar.</div>
+            <button class="close-modal-btn" style="margin-top:12px;background:var(--text-muted);" onclick="pilihBarcodeTutup()">Batal (Esc)</button>
         </div>
     </div>
 
@@ -5946,6 +5959,88 @@
             } catch (e) { /* sound optional — abaikan */ }
         }
 
+        // ===== BARCODE KEMBAR =====
+        // 5 Des: 23 barcode dipakai >1 produk (mis. Sumpit Rp11.400 & Kulit Dimsum Rp37.000). Scan kasir dulu
+        // diam-diam mengambil produk pertama -> salah barang/harga/stok. Sekarang kasir memilih.
+        function normBarcode(v) {
+            return String(v == null ? "" : v).trim();
+        }
+        function produkDenganBarcode(code, list, kecualiId) {
+            const c = normBarcode(code);
+            if (!c) return [];
+            return (list || []).filter(function (p) {
+                return p && normBarcode(p.barcode) === c && (kecualiId == null || String(p.id) !== String(kecualiId));
+            });
+        }
+        function produkBarcodeKembar(list) {
+            const peta = new Map();
+            (list || []).forEach(function (p) {
+                const c = normBarcode(p && p.barcode);
+                if (!c) return;
+                if (!peta.has(c)) peta.set(c, []);
+                peta.get(c).push(p);
+            });
+            const out = [];
+            Array.from(peta.keys()).sort().forEach(function (c) {
+                const arr = peta.get(c);
+                if (arr.length > 1) arr.slice().sort(function (a, b) { return Number(a.id) - Number(b.id); }).forEach(function (p) { out.push(p); });
+            });
+            return out;
+        }
+
+        let pilihBarcodeDaftar = [];
+        function pilihBarcodeBuka(code, daftar) {
+            pilihBarcodeDaftar = (daftar || []).slice(0, 9);
+            const info = document.getElementById("pilihBarcodeInfo");
+            if (info) info.textContent = "Barcode " + code + " tercatat untuk " + daftar.length + " barang:";
+            const el = document.getElementById("pilihBarcodeList");
+            if (el) el.innerHTML = pilihBarcodeDaftar.map(function (p, i) {
+                const stok = Number(p.stock);
+                return '<button type="button" class="aksi-btn" style="display:flex;justify-content:space-between;gap:10px;text-align:left;padding:10px 12px;width:100%;" onclick="pilihBarcodeAmbil(' + i + ')">'
+                    + '<span><strong>' + (i + 1) + '.</strong> ' + escHtml(p.name || "-") + '<br><small style="color:var(--text-muted);">Stok ' + (isFinite(stok) ? stok.toLocaleString("id-ID") : "-") + '</small></span>'
+                    + '<span style="white-space:nowrap;font-weight:700;">Rp' + (Number(posPriceOf(p)) || 0).toLocaleString("id-ID") + '</span></button>';
+            }).join("");
+            const modal = document.getElementById("pilihBarcodeModal");
+            if (modal) modal.classList.add("active");
+        }
+        function pilihBarcodeTutup() {
+            const modal = document.getElementById("pilihBarcodeModal");
+            if (modal) modal.classList.remove("active");
+            pilihBarcodeDaftar = [];
+            const s = document.getElementById("scanInput");
+            if (s) setTimeout(function () { s.focus(); }, 30);
+        }
+        function pilihBarcodeAmbil(i) {
+            const p = pilihBarcodeDaftar[i];
+            if (!p) return;
+            quickAdd(p.id);
+            showToast(p.name + " ditambahkan via scan");
+            pilihBarcodeTutup();
+        }
+        document.addEventListener("keydown", function (e) {
+            const modal = document.getElementById("pilihBarcodeModal");
+            if (!modal || !modal.classList.contains("active")) return;
+            // Tanpa pintasan angka: scanner mengetik angka cepat -> scan berikutnya bisa memilih tanpa sengaja.
+            if (e.key === "Escape") { e.preventDefault(); pilihBarcodeTutup(); }
+        });
+
+        // Form produk: beri tahu bila barcode sudah dipakai produk lain.
+        function cekBarcodeFormProduk() {
+            const inp = document.getElementById("newProdBarcode");
+            const info = document.getElementById("newProdBarcodeInfo");
+            if (!inp || !info) return [];
+            const lain = produkDenganBarcode(inp.value, products, editingProductId);
+            info.textContent = lain.length ? ("Barcode ini sudah dipakai: " + lain.map(function (p) { return p.name + " (#" + p.id + ")"; }).join(", ")) : "";
+            info.style.display = lain.length ? "" : "none";
+            return lain;
+        }
+
+        let catalogHanyaKembar = false;
+        function toggleCatalogKembar() {
+            catalogHanyaKembar = !catalogHanyaKembar;
+            renderCatalogTable();
+        }
+
         function quickAdd(id) {
             const p = products.find(p => p.id === id);
             if (!p) return;
@@ -6967,9 +7062,20 @@
             const tbody = document.getElementById("catalogTableBody");
             if (!tbody) return;
             const q = (document.getElementById("catalogSearch")?.value || "").toLowerCase().trim();
-            let list = products;
+            const kembar = produkBarcodeKembar(products);
+            const kBtn = document.getElementById("catalogKembarBtn");
+            if (kembar.length === 0) catalogHanyaKembar = false;
+            if (kBtn) {
+                kBtn.style.display = kembar.length ? "" : "none";
+                kBtn.classList.toggle("active", catalogHanyaKembar);
+                kBtn.style.background = catalogHanyaKembar ? "var(--warning, #d97706)" : "";
+                kBtn.style.color = catalogHanyaKembar ? "#fff" : "";
+            }
+            const kLbl = document.getElementById("catalogKembarLabel");
+            if (kLbl) kLbl.textContent = catalogHanyaKembar ? ("Tampilkan semua (" + kembar.length + " kembar)") : ("Barcode kembar (" + new Set(kembar.map(p => normBarcode(p.barcode))).size + ")");
+            let list = catalogHanyaKembar ? kembar : products;
             if (q) {
-                list = products.filter(p =>
+                list = list.filter(p =>
                     (p.name || "").toLowerCase().includes(q) ||
                     (p.sku || "").toLowerCase().includes(q) ||
                     String(p.id).toLowerCase().includes(q) ||
@@ -7115,6 +7221,7 @@
                 if (el) { el.value = ""; el.disabled = false; }
             });
             shopeeItemIdsLoaded = {};
+            cekBarcodeFormProduk();
             const catEl = document.getElementById("newProdCat");
             if (catEl) catEl.value = "Frozen Food";
             const supEl = document.getElementById("newProdSupplier");
@@ -7141,6 +7248,7 @@
             const supEl = document.getElementById("newProdSupplier");
             if (supEl) supEl.value = p.supplier || "";
             document.getElementById("newProdBarcode").value = p.barcode || "";
+            cekBarcodeFormProduk();
             document.getElementById("newProdPLU").value = p.plu || "";
             document.getElementById("newProdLength").value = p.length || "";
             document.getElementById("newProdWidth").value = p.width || "";
@@ -13316,6 +13424,11 @@
             });
         });
 
+        (function () {
+            const el = document.getElementById("newProdBarcode");
+            if (el) el.addEventListener("input", cekBarcodeFormProduk);
+        })();
+
         document.getElementById("addProductForm").addEventListener("submit", async function(e) {
                 e.preventDefault();
                 const name = document.getElementById("newProdName").value.trim();
@@ -13334,6 +13447,15 @@
                 const plu = document.getElementById("newProdPLU").value.trim() || null;
                 const shopee_item_id = parseInt(document.getElementById("newProdShopeeId").value) || null;
                 const shopee_sku = document.getElementById("newProdShopeeSku").value.trim() || null;
+
+                // Barcode sudah dipakai produk lain -> scan kasir harus memilih. Tanya dulu.
+                const barcodeLama = editingProductId != null ? normBarcode((products.find(x => String(x.id) === String(editingProductId)) || {}).barcode) : "";
+                if (barcode && barcode !== barcodeLama) {
+                    const lain = produkDenganBarcode(barcode, products, editingProductId);
+                    if (lain.length && !confirm("Barcode " + barcode + " sudah dipakai:\n" + lain.map(p => "- " + p.name + " (#" + p.id + ")").join("\n")
+                        + "\n\nBila ini barang yang sama, sebaiknya ubah produk lama saja (jangan dibuat dua)."
+                        + "\nBila tetap disimpan, kasir harus memilih barang setiap kali scan barcode ini.\n\nTetap simpan?")) return;
+                }
 
                 // EDIT MODE — Katalog hanya ubah master data/spesifikasi (tanpa harga jual & stok).
                 if (editingProductId != null) {
@@ -13407,7 +13529,9 @@
                     maxstock: Math.round(stock * 2),
                     supplier,
                     imageicon: pendingPhotoData || null,
-                    barcode: barcode || ("899" + String(Math.floor(Math.random() * 10000000000)).padStart(10, "0")),
+                    // Kosong bila tidak di-scan. Dulu diisi acak "899..." (mirip barcode asli Indonesia) -> 127 produk
+                    // tampak punya barcode padahal palsu, dan bisa bertabrakan dengan barcode asli.
+                    barcode: barcode || null,
                     plu,
                     shopee_item_id,
                     shopee_sku
@@ -13523,7 +13647,19 @@
                     }
 
                     let prod = products.find(p => p.id === parseInt(val)) || products.find(p => p.name
-                        .toLowerCase() === val.toLowerCase()) || products.find(p => p.barcode && p.barcode === val);
+                        .toLowerCase() === val.toLowerCase());
+                    if (!prod) {
+                        // Barcode kembar (dipakai >1 produk): kasir memilih, bukan diambil yang pertama.
+                        const samaBarcode = produkDenganBarcode(val, products);
+                        if (samaBarcode.length > 1) {
+                            this.value = "";
+                            currentSearch = "";
+                            renderProducts("", posCategory);
+                            pilihBarcodeBuka(val, samaBarcode);
+                            return;
+                        }
+                        prod = samaBarcode[0];
+                    }
                     if (!prod) {
                         const matches = products.filter(p => p.name.toLowerCase().includes(val.toLowerCase()));
                         if (matches.length > 0) prod = matches[0];
