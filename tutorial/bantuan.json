@@ -27,6 +27,108 @@
       "diperbarui": "5 Des 2026"
     },
     {
+      "id": "kasir-timbang",
+      "bagian": "Kasir",
+      "judul": "Barang timbang: scan label timbangan atau isi berat manual",
+      "ringkas": "Ayam, daging, dan barang per kg: harga dihitung dari berat.",
+      "halaman": ["pos"],
+      "kata_kunci": ["timbang", "berat", "kg", "gram", "ayam", "plu", "label", "timbangan", "manual"],
+      "langkah": [
+        "Cara utama: timbang barangnya, cetak label dari timbangan, lalu scan label itu di kotak Scan Barcode. Berat dan harga masuk otomatis.",
+        "Label rusak atau timbangan tidak mencetak? Klik tombol Input Berat di bar atas kasir (atau kartu Input Berat Manual).",
+        "Ketik PLU atau nama barangnya, lalu klik barang yang benar. Hanya barang timbang (punya PLU) yang muncul.",
+        "Isi Berat dalam KILOGRAM. Contoh: 600 gram ditulis 0,600. 1,25 kg ditulis 1,250.",
+        "Cek Subtotal yang muncul (harga per kg x berat), lalu klik Tambahkan ke Keranjang.",
+        "Di keranjang, barang timbang menampilkan Berat dan harga /kg. Scan label barang yang sama lagi = beratnya dijumlahkan di baris yang sama."
+      ],
+      "catatan": "Berat diisi dalam kg, BUKAN gram: tulis 0,600 untuk 600 gram. Kalau terketik 600, harganya jadi 600 kg. Cek Subtotal sebelum menambahkan.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kasir-diskon-harga",
+      "bagian": "Kasir",
+      "judul": "Diskon dan ubah harga di keranjang",
+      "ringkas": "Potongan per barang, potongan per nota, dan harga khusus.",
+      "halaman": ["pos"],
+      "kata_kunci": ["diskon", "potongan", "harga", "ubah harga", "promo", "nego", "grosir"],
+      "langkah": [
+        "Diskon satu barang: di keranjang, klik tulisan + Diskon di bawah nama barang. Isi potongan dalam Rupiah untuk baris itu, lalu OK. Isi 0 untuk menghapus.",
+        "Diskon seluruh nota: isi kotak Diskon di bagian bawah keranjang (Rupiah, bukan persen). Total Akhir langsung berkurang.",
+        "Ubah harga satuan (mis. harga grosir/nego): klik ikon pensil kecil di samping harga barang, ketik harga baru, OK. Harga lama tampil dicoret.",
+        "Cek Total Akhir sebelum Proses Transaksi."
+      ],
+      "catatan": "Kotak Diskon BUKAN tempat uang pembeli. Uang yang diterima diketik di kotak Bayar. Bila diskon setengah harga atau lebih, atau harga di bawah modal, aplikasi minta konfirmasi: baca dulu, tekan Batal bila salah.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kasir-bayar-nontunai",
+      "bagian": "Kasir",
+      "judul": "Bayar QRIS, EDC, Transfer, Piutang, dan bayar campuran (split)",
+      "ringkas": "Pilih cara bayar yang benar supaya kas laci dan rekening cocok.",
+      "halaman": ["pos"],
+      "kata_kunci": ["qris", "edc", "debit", "kartu", "transfer", "bank", "bca", "bri", "piutang", "hutang", "split", "campuran", "bayar"],
+      "langkah": [
+        "Klik cara bayar: QRIS, EDC (kartu), Transfer, atau Piutang. Pastikan tombolnya berwarna (aktif).",
+        "QRIS / EDC / Transfer: ketik nominal yang sama dengan Total Akhir di kotak Bayar (tombol Uang Pas hanya untuk Cash). Pastikan pembayaran sudah masuk sebelum klik Proses Transaksi.",
+        "Transfer: pilih Bank (BRI atau BCA) di bawah tombol cara bayar.",
+        "Piutang (pembeli bayar nanti): isi Nama Pelanggan di atas keranjang, pilih Piutang, lalu Proses Transaksi.",
+        "Bayar campuran, mis. sebagian tunai sebagian QRIS: centang Bayar Split. Pilih Pembayaran 1 (mis. CASH) dan isi nominalnya; Pembayaran 2 (mis. QRIS) terisi otomatis sisa total.",
+        "Split dengan Transfer: pilih bank di bawah metode itu. Lalu klik Proses Transaksi."
+      ],
+      "catatan": "Salah pilih cara bayar (mis. QRIS tercatat Cash) membuat kas laci tidak cocok saat tutup buku. Kalau terlanjur, laporkan ke admin/Dika dengan nomor transaksinya.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kasir-simpan-pesanan",
+      "bagian": "Kasir",
+      "judul": "Simpan pesanan sementara lalu lanjutkan",
+      "ringkas": "Pembeli belum selesai belanja? Simpan keranjangnya, layani pembeli lain dulu.",
+      "halaman": ["pos"],
+      "kata_kunci": ["simpan", "tahan", "hold", "pending", "lanjutkan", "antre", "keranjang"],
+      "langkah": [
+        "Isi Nama Pelanggan di atas keranjang agar mudah dikenali (boleh kosong).",
+        "Klik Simpan di pojok kanan atas Keranjang. Keranjang kosong, siap untuk pembeli lain.",
+        "Pesanan tersimpan tampil sebagai baris kuning di atas keranjang (jumlah item, total, nama, jam).",
+        "Pembeli kembali: klik Lanjutkan pada barisnya. Barang dan diskon kembali ke keranjang. Bila keranjang sedang terisi, aplikasi menawarkan menyimpannya dulu.",
+        "Pesanan batal: klik ikon tempat sampah di samping Lanjutkan."
+      ],
+      "catatan": "Pesanan tersimpan hanya ada di komputer/HP kasir ini, bukan di kasir lain. Stok belum berkurang sampai transaksi diproses.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kasir-koreksi",
+      "bagian": "Kasir",
+      "judul": "Salah input setelah transaksi: koreksi qty / ganti barang",
+      "ringkas": "Transaksi sudah diproses tapi jumlah atau barangnya salah.",
+      "halaman": ["daftar-penjualan"],
+      "kata_kunci": ["koreksi", "salah input", "salah barang", "salah qty", "refund", "kembalikan", "ralat", "transaksi", "riwayat"],
+      "langkah": [
+        "Buka menu Penjualan > Daftar Penjualan. Cari nomor transaksi (ORD-...) atau nama pelanggan di kotak cari.",
+        "Klik nomor ORD-nya. Detail Transaksi terbuka.",
+        "Klik tombol kuning Koreksi (salah input qty).",
+        "Isi Qty benar. Isi 0 untuk menghapus barang. Salah barang: isi 0 di barang yang salah, lalu cari dan tambahkan barang yang benar di bawah.",
+        "Isi Alasan koreksi (wajib). Contoh: kasir salah ketik qty, pembeli ambil 1.",
+        "Baca baris merah: Kembalikan / Tagih kekurangan ke pembeli. Selesaikan uangnya dengan pembeli, lalu klik Simpan Koreksi. Stok dan total ikut dibetulkan."
+      ],
+      "catatan": "Jangan membuat transaksi baru untuk membetulkan transaksi lama: stok jadi dobel. Semua koreksi tercatat (siapa, kapan, alasan) di Riwayat Koreksi.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
       "id": "catat-pengeluaran-laci",
       "bagian": "Kasir",
       "judul": "Catat pengeluaran dari laci kasir (mis. bensin)",
@@ -67,6 +169,30 @@
       "diperbarui": "1 Des 2026"
     },
     {
+      "id": "pesanan-shopee-alur",
+      "bagian": "Gudang & Shopee",
+      "judul": "Proses pesanan Shopee: Antrean, Ambil Barang, Packing, Serah Kurir",
+      "ringkas": "Langkah gudang dari pesanan masuk sampai paket diserahkan ke kurir.",
+      "halaman": ["proses-pesanan"],
+      "kata_kunci": ["shopee", "pesanan", "order", "antrean", "ambil", "pick", "picking", "packing", "resi", "label", "kurir", "serah", "kirim"],
+      "langkah": [
+        "Buka Gudang > Proses Pesanan. Ada 4 tab berurutan: Antrean, Ambil Barang, Packing, Serah Kurir. Angka di tab = jumlah pesanan di tahap itu.",
+        "Tab Antrean: pesanan paling atas dikerjakan duluan (kurir instan di atas). Baca kotak kuning Catatan pembeli dan label waktu Atur pickup. Klik lihat barang untuk mengintip isinya.",
+        "Klik Ambil. Pesanan pindah ke tab Ambil Barang atas nama Anda, jadi teman lain tidak mengambil pesanan yang sama.",
+        "Tab Ambil Barang: ambil barang di rak, lalu KETUK tiap barang yang sudah di tangan sampai semua tercentang (mis. 3/3). Tidak jadi? Klik Kembalikan.",
+        "Klik Selesai Ambil. Resi Shopee diminta otomatis di latar belakang, pesanan pindah ke tab Packing.",
+        "Tab Packing: klik Mulai Packing & Cetak Resi. Label resi tercetak. Kurir instan: pada saat ini driver baru dipanggil, jadi tekan saat barang memang siap dikemas.",
+        "Kemas barang, tempel resi. Perlu cetak lagi? Klik Cetak Resi atau Label Isi. Lalu klik Selesai Packing.",
+        "Tab Serah Kurir: saat kurir datang, centang paket yang diambil kurir (atau Pilih semua), lalu klik Serahkan ke Kurir. Status di Shopee ikut diperbarui.",
+        "Paket yang sudah diserahkan hari ini tampil di bawah: Sudah diserahkan hari ini, lengkap dengan jamnya."
+      ],
+      "catatan": "Tulisan Belum ada resi? Klik Ambil resi sekarang di kartu Packing. Label merah Lewat batas kirim = paling mendesak, kerjakan dulu. Kotak cari di kanan atas bisa mencari no order, nama pembeli, atau no resi. Muncul pesan merah saat Serahkan (Status Shopee belum terupdate)? Foto layarnya dan kirim ke grup.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
       "id": "prioritas-kurir",
       "bagian": "Gudang & Shopee",
       "judul": "Proses pesanan: urutan prioritas kurir & catatan pembeli",
@@ -84,6 +210,154 @@
       "video": null,
       "pdf": null,
       "diperbarui": "4 Des 2026"
+    },
+    {
+      "id": "terima-barang-po",
+      "bagian": "Pembelian & Stok",
+      "judul": "Barang datang: foto nota ke grup, lalu Simpan Penerimaan",
+      "ringkas": "Belanja dari supplier masuk ke stok tanpa input dua kali.",
+      "halaman": ["penerimaan", "data-pembelian"],
+      "kata_kunci": ["nota", "po", "pembelian", "belanja", "supplier", "terima", "penerimaan", "barang datang", "stok masuk", "tasaji"],
+      "langkah": [
+        "Barang belanja datang: foto NOTA-nya dengan jelas (semua baris terbaca), kirim ke grup WA JUWITA ONE.",
+        "Asisten membaca nota dan membuat DRAF PO, lalu membalas di grup: nomor PO, total, dan barang yang masih ragu. Jawab pertanyaannya bila ada.",
+        "Hitung dan cek barang fisiknya: jumlah, jenis, dan kondisi.",
+        "Buka Gudang > Penerimaan. Cari nomor PO tadi di daftar, klik Terima.",
+        "Kolom TERIMA SEKARANG sudah terisi sesuai PO. Bila barang yang datang kurang, ubah angkanya sesuai yang benar-benar diterima. Barang tidak datang: isi 0.",
+        "Klik Simpan Penerimaan. Stok bertambah, modal produk ikut harga beli PO, dan stok Shopee ikut diperbarui.",
+        "Barang kurang yang datang belakangan: PO tetap di daftar dengan status Sebagian. Klik Terima lagi saat sisanya datang."
+      ],
+      "catatan": "JANGAN tekan Simpan Penerimaan sebelum barangnya benar-benar dicek: stok langsung bertambah. Jangan menambah stok barang yang sama lewat Monitor Stok, nanti dobel. Jumlah terima tidak bisa lebih dari PO: kalau barang datang lebih banyak atau ada barang yang tidak ada di PO, kabari di grup supaya PO-nya dibetulkan. Muncul peringatan Harga beli 0? Biasanya barang bonus; stok tetap masuk, modal lama tidak berubah.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "tambah-produk",
+      "bagian": "Pembelian & Stok",
+      "judul": "Tambah produk baru dan barcode",
+      "ringkas": "Barang baru yang belum ada di aplikasi, supaya bisa discan di kasir.",
+      "halaman": ["tambah-produk", "daftar-produk"],
+      "kata_kunci": ["produk baru", "tambah produk", "barcode", "plu", "sku", "katalog", "barang baru", "tidak ditemukan", "foto"],
+      "langkah": [
+        "Cek dulu agar tidak dobel: buka Katalog > Daftar Produk, scan barcode barangnya di kotak cari (atau ketik namanya). Kalau sudah ada, tidak perlu dibuat.",
+        "Belum ada: buka Katalog > Tambah Produk.",
+        "Isi Nama Produk lengkap dengan ukuran (contoh: Sosis Ayam 500 gr), pilih Kategori dan Supplier.",
+        "Isi Harga Modal / Beli dan Harga Jual (angka saja, tanpa titik). Isi Stok Awal 0 bila barangnya akan masuk lewat PO/Penerimaan.",
+        "Di kotak Barcode Kemasan, klik lalu scan barcode di bungkus barang. Barang timbang (dijual per kg): isi PLU / Kode Timbangan sesuai timbangan.",
+        "Bila bisa: isi Berat (gram) dan pilih Foto Produk dari HP.",
+        "Klik Simpan Produk. Coba scan barangnya di POS untuk memastikan langsung muncul."
+      ],
+      "catatan": "Kolom Integrasi Shopee biarkan KOSONG kecuali diminta admin: salah isi bisa mengubah stok listing Shopee lain. Stok Awal hanya untuk barang yang memang sudah ada di rak dan tidak tercatat di PO; kalau diisi lalu PO-nya juga diterima, stok jadi dobel.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "koreksi-stok",
+      "bagian": "Pembelian & Stok",
+      "judul": "Stok di aplikasi beda dengan fisik: koreksi stok",
+      "ringkas": "Membetulkan angka stok satu barang setelah dihitung ulang.",
+      "halaman": ["monitor-stok"],
+      "kata_kunci": ["stok", "koreksi", "selisih", "hitung fisik", "opname", "penyesuaian", "rusak", "hilang", "minus", "riwayat stok"],
+      "langkah": [
+        "Hitung dulu barangnya secara fisik (rak + gudang + yang belum dipacking).",
+        "Buka Gudang > Monitor Stok. Cari barang di kotak cari (nama, SKU, atau scan barcode).",
+        "Mau tahu kenapa angkanya beda? Klik nama barang untuk melihat Riwayat stok (masuk, keluar, penyesuaian, dan sumbernya).",
+        "Klik ikon pensil di samping angka stok.",
+        "Isi Stok baru = hasil hitung fisik. Berat/desimal pakai koma, contoh 22,565.",
+        "Ubah Alasan bila perlu (contoh: barang rusak, salah hitung kemarin). Cek baris perubahannya (contoh 10 -> 8, -2), lalu klik Simpan. Stok Shopee ikut diperbarui."
+      ],
+      "catatan": "Barang datang dari supplier JANGAN ditambah di sini, pakai Penerimaan (PO) supaya modal dan hutang supplier tercatat. Salah transaksi kasir dibetulkan lewat Koreksi transaksi, bukan di sini. Bila stok naik sangat banyak, aplikasi minta konfirmasi: cek lagi angkanya.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "presensi-absen",
+      "bagian": "Karyawan & Akun",
+      "judul": "Absen masuk & pulang (Presensi)",
+      "ringkas": "Setiap datang dan pulang kerja: absen dengan foto, di area toko.",
+      "halaman": ["absensi"],
+      "kata_kunci": ["absen", "absensi", "presensi", "masuk kerja", "pulang", "selfie", "foto", "kamera", "lokasi", "gps", "check-in", "check-out", "hadir"],
+      "langkah": [
+        "Klik menu Presensi (ikon kamera, di sebelah POS; di HP ada tombol Presensi). Bila HP bertanya izin kamera dan lokasi, pilih Izinkan.",
+        "Lihat kotak Lokasi Absen. Hijau \"Di dalam area toko\" = boleh absen. Merah = Anda di luar area: mendekat ke toko, lalu tekan Perbarui. Kuning = lokasi mati: nyalakan GPS/Lokasi di HP, lalu tekan Perbarui.",
+        "Tunggu kamera menyala sampai wajah terlihat. Mau pakai kamera belakang: tekan Kamera Belakang.",
+        "Saat DATANG: tekan tombol ungu Absen Masuk. Muncul tulisan \"Check-in berhasil\" dan jam masuk tampil di atas tombol.",
+        "Saat PULANG: buka Presensi lagi, tekan tombol merah Absen Pulang. Muncul \"Check-out berhasil\".",
+        "Kamera tidak mau menyala (izin ditolak / kamera rusak): tekan Lanjutkan Tanpa Foto, lalu tekan Absen Masuk atau Absen Pulang seperti biasa."
+      ],
+      "catatan": "Jam absen diambil dari server (WIB), bukan dari jam HP. Absen masuk dan pulang masing-masing hanya sekali per hari. Lupa absen, sakit, atau izin: lapor ke admin HR supaya ditandai di Rekap Kehadiran. Foto tidak bisa diambil dari galeri.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "rekap-kehadiran",
+      "bagian": "Karyawan & Akun",
+      "judul": "Rekap kehadiran bulanan + tandai izin, sakit, cuti, lembur",
+      "ringkas": "Untuk admin HR/owner: lihat siapa hadir tiap hari dan betulkan yang lupa absen.",
+      "halaman": ["rekap-kehadiran", "cuti"],
+      "kata_kunci": ["rekap", "kehadiran", "absensi", "izin", "cuti", "sakit", "alpha", "mangkir", "lembur", "telat", "terlambat", "libur", "lupa absen", "hr"],
+      "langkah": [
+        "Buka menu HR > Rekap Kehadiran. Pilih bulan dengan tombol panah kiri/kanan. Ketik nama di kotak cari bila perlu.",
+        "Baca kotak per tanggal: H hadir (ada jam masuk-pulang kecil di bawahnya), T telat, A absent, L libur, LM lembur, tanda ? = belum ada data. Kolom % = persen kehadiran bulan itu.",
+        "Untuk membetulkan satu hari: klik kotak tanggal di baris karyawan itu. Jendela Edit Absensi terbuka.",
+        "Lupa absen tapi masuk kerja: pilih Hadir (atau Terlambat). Masuk di hari libur: centang Lembur (LM).",
+        "Tidak masuk: pilih Absent, lalu pilih Jenis Izin/Cuti (Sakit dengan/tanpa surat, Izin, Cuti Tahunan, Mangkir, dll).",
+        "Klik Simpan. Salah tandai: buka lagi kotak itu, klik Hapus Record."
+      ],
+      "catatan": "Hari yang sudah ada absen foto selalu tampil H dan tidak bisa ditimpa. Minggu otomatis Libur. Jam dan Menit Lembur di jendela Edit Absensi belum ikut tersimpan; yang tersimpan hanya status dan jenis izin. Foto absen hanya bisa dilihat akun tertentu (owner/HR). Menu Izin dan Cuti belum aktif: catat izin/cuti lewat langkah di atas.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "jadwal-kerja",
+      "bagian": "Karyawan & Akun",
+      "judul": "Atur jadwal kerja karyawan (jam masuk, istirahat, pulang, libur)",
+      "ringkas": "Untuk admin HR/owner. Cukup diisi sekali per karyawan; ubah bila jadwalnya berganti.",
+      "halaman": ["jadwal-kerja"],
+      "kata_kunci": ["jadwal", "jam kerja", "shift", "istirahat", "libur", "hari libur", "masuk", "pulang", "hr"],
+      "langkah": [
+        "Buka menu HR > Jadwal Kerja. Semua karyawan aktif tampil. Banyak nama: ketik di kotak Cari nama karyawan.",
+        "Klik tombol pensil di baris karyawan yang mau diatur.",
+        "Isi Jam Masuk dan Jam Pulang, lalu Mulai Istirahat dan Selesai Istirahat. Total Jam Kerja terhitung sendiri (sudah dipotong istirahat).",
+        "Centang Hari Libur rutinnya (boleh lebih dari satu hari).",
+        "Klik Simpan. Muncul \"Jadwal kerja disimpan\" dan baris karyawan terisi."
+      ],
+      "catatan": "Karyawan baru muncul di sini setelah akunnya dibuat dan berstatus Aktif (lihat tutorial Tambah karyawan). Saat ini Rekap Kehadiran belum membaca jadwal ini untuk menentukan Telat/Libur otomatis.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "kelola-akun-karyawan",
+      "bagian": "Karyawan & Akun",
+      "judul": "Tambah karyawan, atur hak menu, reset password, nonaktifkan",
+      "ringkas": "Khusus owner: membuat akun login karyawan baru dan mengatur menu yang boleh dibuka.",
+      "halaman": ["pengaturan"],
+      "kata_kunci": ["karyawan", "akun", "login", "user", "password", "sandi", "lupa password", "reset", "hak akses", "menu", "nonaktif", "keluar kerja", "pengaturan", "tambah karyawan"],
+      "langkah": [
+        "Login sebagai owner. Buka menu Pengaturan > Pengaturan Sistem. Bagian Manajemen Akun & Hak Akses Menu berisi semua akun.",
+        "Karyawan baru: klik + Tambah Karyawan. Isi Nama Lengkap, Nomor HP (08...), pilih Role / Jabatan (Kasir, Gudang, dll), dan Password (login awal), minimal 6 huruf/angka.",
+        "Centang menu yang boleh dibuka. Contoh kasir: POS (+ Penjualan bila perlu lihat riwayat). Staf gudang: Gudang, Katalog, Persediaan. Admin HR: HR. Lalu klik Simpan.",
+        "Beri tahu karyawan: login dengan Nomor HP + password tadi, secara langsung atau chat pribadi. JANGAN tulis password di grup.",
+        "Karyawan lupa password: klik Reset Password di kartu karyawan itu, ketik password baru (minimal 6), OK. Sampaikan lewat chat pribadi.",
+        "Karyawan berhenti kerja: klik Edit, ubah Status menjadi Nonaktif, Simpan. Akun tidak bisa dipakai login lagi, tapi riwayat transaksinya tetap utuh."
+      ],
+      "catatan": "Hanya owner yang bisa mengelola akun. Pilih Nonaktif, bukan Hapus, untuk karyawan yang keluar: Hapus tidak bisa dibatalkan. Hak menu baru terlihat setelah karyawan memuat ulang aplikasi atau login ulang.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
     }
   ]
 }
