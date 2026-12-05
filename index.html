@@ -3140,6 +3140,7 @@
                     <option value="aman">Aman</option>
                 </select>
                 <span id="stokRingkas" class="stok-ringkas"></span>
+                <button type="button" class="btn-secondary" onclick="openBarangRusak()" style="padding:8px 14px;margin-left:auto;" title="Daftar & nilai barang yang dibuang karena rusak / kedaluwarsa"><i class="fas fa-trash-can"></i> Barang Rusak</button>
             </div>
             <div class="table-wrapper"><table><thead><tr><th>PRODUK</th><th class="hide-m">KATEGORI</th><th>STOK</th><th>STATUS</th></tr></thead><tbody id="stokTableBody"></tbody></table></div>
             <div id="stokPager" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;">
@@ -7517,32 +7518,76 @@
                     <button type="button" class="aksi-btn" onclick="document.getElementById('stokEditModal').remove()" aria-label="Tutup"><i class="fas fa-times"></i></button>
                 </div>
                 <div style="font-size:0.85rem;margin-bottom:10px;">Stok sekarang: <strong>${formatStockQty(before)}</strong></div>
-                <div class="form-group"><label>Stok baru (hasil hitung fisik)</label>
+                <div class="form-group"><label>Jenis perubahan</label>
+                    <div id="stokEditJenis" style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button type="button" class="aksi-btn" data-jenis="fisik" onclick="stokEditPilihJenis('fisik')"><i class="fas fa-clipboard-check"></i> Hitung fisik</button>
+                        <button type="button" class="aksi-btn" data-jenis="rusak" onclick="stokEditPilihJenis('rusak')"><i class="fas fa-trash-can"></i> Rusak / Kedaluwarsa</button>
+                        <button type="button" class="aksi-btn" data-jenis="lainnya" onclick="stokEditPilihJenis('lainnya')"><i class="fas fa-pen"></i> Lainnya</button>
+                    </div></div>
+                <div class="form-group"><label id="stokEditQtyLabel">Stok baru (hasil hitung fisik)</label>
                     <input type="number" id="stokEditQty" class="form-control" min="0" step="any" value="${before < 0 ? 0 : before}" oninput="stokEditPreview()" /></div>
-                <div class="form-group"><label>Alasan</label>
-                    <input type="text" id="stokEditReason" class="form-control" maxlength="500" value="Koreksi stok fisik" oninput="stokEditPreview()" /></div>
+                <div class="form-group"><label id="stokEditReasonLabel">Keterangan (boleh kosong)</label>
+                    <input type="text" id="stokEditReason" class="form-control" maxlength="200" value="" oninput="stokEditPreview()" /></div>
                 <div id="stokEditInfo" style="font-size:0.8rem;margin:8px 0 12px;"></div>
                 <button type="button" id="stokEditSubmit" class="checkout-btn" onclick="submitStokEdit()"><i class="fas fa-check"></i> Simpan</button>
             </div>`;
             document.body.appendChild(ov);
-            stokEditPreview();
+            stokEditPilihJenis("fisik");
+        }
+
+        // Jenis perubahan stok (5 Des 2026). Rusak/Kedaluwarsa = isi JUMLAH yang dibuang
+        // (selalu mengurangi stok) dan masuk laporan Barang Rusak. Dulu barang rijek
+        // sampai dicatat sebagai penjualan piutang agar stoknya keluar.
+        const STOK_JENIS = {
+            fisik: { qty: "Stok baru (hasil hitung fisik)", ket: "Keterangan (boleh kosong)", ph: "mis. hitung ulang rak depan" },
+            rusak: { qty: "Jumlah yang dibuang (rusak / kedaluwarsa)", ket: "Sebabnya (boleh kosong)", ph: "mis. busuk, exp 3 Des, kemasan sobek, rijek" },
+            lainnya: { qty: "Stok baru", ket: "Alasan (wajib)", ph: "mis. pindah stok induk ke kemasan, sampel" },
+        };
+        function stokEditPilihJenis(jenis) {
+            const ov = document.getElementById("stokEditModal");
+            if (!ov || !STOK_JENIS[jenis]) return;
+            const lama = ov.dataset.jenis;
+            ov.dataset.jenis = jenis;
+            ov.querySelectorAll("#stokEditJenis [data-jenis]").forEach(function (b) {
+                const aktif = b.dataset.jenis === jenis;
+                b.style.background = aktif ? "var(--primary-gradient)" : "";
+                b.style.color = aktif ? "#fff" : "";
+                b.setAttribute("aria-pressed", aktif ? "true" : "false");
+            });
+            const t = STOK_JENIS[jenis];
+            document.getElementById("stokEditQtyLabel").textContent = t.qty;
+            document.getElementById("stokEditReasonLabel").textContent = t.ket;
+            document.getElementById("stokEditReason").placeholder = t.ph;
             const inp = document.getElementById("stokEditQty");
-            if (inp) { inp.focus(); inp.select(); }
+            const p = productById(Number(ov.dataset.pid));
+            const before = p ? (Number(p.stock) || 0) : 0;
+            // Ganti arti kotak angka: rusak = jumlah dibuang, lainnya = stok baru.
+            if ((jenis === "rusak") !== (lama === "rusak") || !lama) inp.value = jenis === "rusak" ? "" : String(before < 0 ? 0 : before);
+            stokEditPreview();
+            inp.focus(); inp.select();
         }
 
         // Hitung arah & jumlah penyesuaian dari stok baru. null = tidak valid.
         function stokEditDelta() {
-            const p = productById(Number(document.getElementById("stokEditModal")?.dataset.pid));
-            const raw = (document.getElementById("stokEditQty")?.value || "").trim();
-            const reason = (document.getElementById("stokEditReason")?.value || "").trim();
+            const ov = document.getElementById("stokEditModal");
+            const p = productById(Number(ov?.dataset.pid));
+            const jenis = (ov && ov.dataset.jenis) || "fisik";
+            const raw = (document.getElementById("stokEditQty")?.value || "").trim().replace(",", ".");
+            const ket = (document.getElementById("stokEditReason")?.value || "").trim();
             if (!p) return { error: "Produk tidak ditemukan" };
-            if (!/^\d+(?:\.\d{1,6})?$/.test(raw)) return { error: "Stok baru harus angka 0 atau lebih (maks. 6 desimal)." };
-            if (!reason) return { error: "Alasan wajib diisi." };
             const before = Number(p.stock) || 0;
+            if (jenis === "rusak") {
+                if (!/^\d+(?:\.\d{1,6})?$/.test(raw) || !(Number(raw) > 0)) return { error: "Isi jumlah barang yang dibuang (lebih dari 0)." };
+                const after = Math.round((before - Number(raw)) * 1e6) / 1e6;
+                if (after < 0) return { error: "Jumlah dibuang lebih besar dari stok sekarang (" + formatStockQty(before) + "). Hitung fisik dulu bila stok salah." };
+                return { p, before, after, jenis, ket, direction: "out", qty: String(Number(raw)) };
+            }
+            if (!/^\d+(?:\.\d{1,6})?$/.test(raw)) return { error: "Stok baru harus angka 0 atau lebih (maks. 6 desimal)." };
+            if (jenis === "lainnya" && !ket) return { error: "Alasan wajib diisi." };
             const after = Number(raw);
             const diff = Math.round((after - before) * 1e6) / 1e6;
             if (diff === 0) return { error: "Stok baru sama dengan stok sekarang." };
-            return { p, before, after, reason, direction: diff > 0 ? "in" : "out", qty: String(Math.abs(diff)) };
+            return { p, before, after, jenis, ket, direction: diff > 0 ? "in" : "out", qty: String(Math.abs(diff)) };
         }
 
         function stokEditPreview() {
@@ -7552,7 +7597,12 @@
             const d = stokEditDelta();
             btn.disabled = !!d.error;
             if (d.error) { info.textContent = d.error; info.style.color = "var(--danger)"; return; }
-            info.textContent = formatStockQty(d.before) + " → " + formatStockQty(d.after) + " (" + (d.direction === "in" ? "+" : "−") + formatStockQty(d.qty) + "). Stok Shopee ikut diperbarui.";
+            let teks = formatStockQty(d.before) + " → " + formatStockQty(d.after) + " (" + (d.direction === "in" ? "+" : "−") + formatStockQty(d.qty) + "). Stok Shopee ikut diperbarui.";
+            if (d.jenis === "rusak") {
+                const modal = Number(d.p.modal) || 0;
+                teks += modal > 0 ? " Nilai kerugian ± Rp" + Math.round(modal * Number(d.qty)).toLocaleString("id-ID") + " (harga modal)." : " Modal produk belum diisi, nilai kerugian tidak terhitung.";
+            }
+            info.textContent = teks;
             info.style.color = "var(--text-primary)";
         }
 
@@ -7565,7 +7615,7 @@
             try {
                 const res = await apiFetch("/api/persediaan/stock-adjustments", {
                     method: "POST",
-                    body: { product_id: d.p.id, direction: d.direction, quantity: d.qty, reason: d.reason + " (Monitor Stok)" }
+                    body: { product_id: d.p.id, direction: d.direction, quantity: d.qty, kategori: d.jenis, reason: d.ket, dari: "monitor_stok" }
                 });
                 if (!res.ok) {
                     const msg = (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status);
@@ -7588,6 +7638,70 @@
         }
         window.openStokEdit = openStokEdit;
         window.stokEditPreview = stokEditPreview;
+        window.stokEditPilihJenis = stokEditPilihJenis;
+
+        // Laporan Barang Rusak / Kedaluwarsa (5 Des 2026): dari edit stok jenis "Rusak / Kedaluwarsa"
+        // (+ alasan lama yang menyebut exp/rusak). Nilai = jumlah x modal produk saat ini.
+        async function openBarangRusak(dari, sampai) {
+            const hariIni = wibDate();
+            dari = dari || hariIni.slice(0, 8) + "01";
+            sampai = sampai || hariIni;
+            let ov = document.getElementById("barangRusakModal");
+            if (!ov) {
+                ov = document.createElement("div");
+                ov.id = "barangRusakModal";
+                ov.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.55);display:flex;align-items:flex-end;justify-content:center;padding:0;";
+                ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+                document.body.appendChild(ov);
+            }
+            const rp = function (n) { return "Rp" + Math.round(Number(n) || 0).toLocaleString("id-ID"); };
+            const fmtN = function (n) { return Number(n || 0).toLocaleString("id-ID", { maximumFractionDigits: 3 }); };
+            const shell = function (inner) {
+                return `<div style="background:var(--bg-card,#fff);width:100%;max-width:820px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;box-shadow:0 -8px 30px rgba(0,0,0,0.25);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+                        <h3 style="margin:0;font-size:1.05rem;"><i class="fas fa-trash-can" style="color:var(--danger);"></i> Barang Rusak / Kedaluwarsa</h3>
+                        <button type="button" class="aksi-btn" onclick="document.getElementById('barangRusakModal').remove()" aria-label="Tutup"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:0.8rem;">
+                        <input type="date" id="brDari" class="filter-control" value="${escHtml(dari)}" style="max-width:160px;" />
+                        <span>s.d.</span>
+                        <input type="date" id="brSampai" class="filter-control" value="${escHtml(sampai)}" style="max-width:160px;" />
+                        <button type="button" class="aksi-btn" onclick="openBarangRusak(document.getElementById('brDari').value, document.getElementById('brSampai').value)"><i class="fas fa-search"></i> Tampilkan</button>
+                    </div>
+                    ${inner}
+                    <div style="font-size:0.7rem;color:var(--text-muted);margin-top:10px;line-height:1.5;">Mencatat barang rusak: Monitor Stok &gt; pensil di kolom stok &gt; <strong>Rusak / Kedaluwarsa</strong> &gt; isi jumlah yang dibuang. JANGAN dicatat sebagai penjualan (omzet & piutang jadi salah). Nilai = jumlah x modal produk saat ini.</div>
+                </div>`;
+            };
+            ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--text-muted);">Memuat...</div>');
+            const res = await apiFetch("/api/persediaan/barang-rusak?dari=" + encodeURIComponent(dari) + "&sampai=" + encodeURIComponent(sampai));
+            if (!document.getElementById("barangRusakModal")) return;
+            const d = res.ok && res.data && res.data.data;
+            if (!d) {
+                const pesan = { rentang_terlalu_panjang: "Rentang maksimal 3 bulan.", rentang_terbalik: "Tanggal awal setelah tanggal akhir.", tanggal_tidak_valid: "Tanggal tidak valid." };
+                ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--danger);">' + escHtml(pesan[res.data && res.data.error] || ("Gagal memuat (HTTP " + res.status + ").")) + '</div>');
+                return;
+            }
+            if (!d.baris.length) {
+                ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--text-muted);">Tidak ada barang rusak tercatat pada tanggal ini.</div>');
+                return;
+            }
+            const ringkas = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                    <div class="stat-card" style="flex:1;min-width:150px;padding:10px 12px;border:1px solid var(--border-color);border-radius:var(--radius-md);background:var(--bg-primary);"><div style="font-size:0.7rem;color:var(--text-muted);">NILAI KERUGIAN (MODAL)</div><div style="font-size:1.2rem;font-weight:800;color:var(--danger);">${rp(d.total_nilai)}</div></div>
+                    <div class="stat-card" style="flex:1;min-width:150px;padding:10px 12px;border:1px solid var(--border-color);border-radius:var(--radius-md);background:var(--bg-primary);"><div style="font-size:0.7rem;color:var(--text-muted);">KALI DICATAT / JENIS BARANG</div><div style="font-size:1.2rem;font-weight:800;">${d.baris.length} / ${d.per_produk.length}</div></div>
+                </div>` + (d.tanpa_modal ? `<div style="font-size:0.75rem;color:var(--warning,#d97706);margin-bottom:8px;"><i class="fas fa-triangle-exclamation"></i> ${d.tanpa_modal} catatan dari produk tanpa modal (nilai Rp0). Isi modal di Pricing &gt; Harga Belanja.</div>` : "") + (d.terpotong ? `<div style="font-size:0.75rem;color:var(--danger);margin-bottom:8px;"><i class="fas fa-triangle-exclamation"></i> Catatan terlalu banyak, hanya ${d.baris.length} terbaru yang dihitung. Persempit tanggalnya.</div>` : "");
+            const perProduk = d.per_produk.map(function (x) {
+                return `<tr><td>${escHtml(x.product_name || "#" + x.product_id)}</td><td style="text-align:right;">${fmtN(x.qty)}</td><td style="text-align:right;">${x.kali}</td><td style="text-align:right;font-weight:700;">${rp(x.nilai)}</td></tr>`;
+            }).join("");
+            const rinci = d.baris.map(function (b) {
+                return `<tr><td style="white-space:nowrap;">${escHtml(fmtWIB(b.created_at))}</td><td>${escHtml(b.product_name || "#" + b.product_id)}</td><td style="text-align:right;">${fmtN(b.qty)}</td><td style="text-align:right;">${rp(b.nilai)}</td><td>${escHtml(b.keterangan || "-")}</td><td>${escHtml(b.oleh || "-")}</td></tr>`;
+            }).join("");
+            ov.innerHTML = shell(ringkas + `
+                <div style="font-weight:700;font-size:0.85rem;margin:4px 0 6px;">Per barang (kerugian terbesar dulu)</div>
+                <div class="table-wrapper" style="margin-bottom:12px;"><table style="min-width:420px;"><thead><tr><th>BARANG</th><th style="text-align:right;">JUMLAH</th><th style="text-align:right;">KALI</th><th style="text-align:right;">NILAI</th></tr></thead><tbody>${perProduk}</tbody></table></div>
+                <div style="font-weight:700;font-size:0.85rem;margin:4px 0 6px;">Rincian</div>
+                <div class="table-wrapper" style="margin-bottom:0;"><table style="min-width:620px;"><thead><tr><th>WAKTU (WIB)</th><th>BARANG</th><th style="text-align:right;">JUMLAH</th><th style="text-align:right;">NILAI</th><th>SEBAB</th><th>OLEH</th></tr></thead><tbody>${rinci}</tbody></table></div>`);
+        }
+        window.openBarangRusak = openBarangRusak;
         window.submitStokEdit = submitStokEdit;
 
         // Status stok: Habis (<= 0), Menipis (< minimal), Aman.

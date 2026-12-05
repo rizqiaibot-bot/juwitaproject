@@ -1661,3 +1661,23 @@ test("ubah transaksi akuntansi: created_by dari klien diabaikan (pencatat tidak 
   assert.doesNotMatch(captured.accUpdate.sql, /created_by/);
   assert.ok(!captured.accUpdate.params.includes("palsu"));
 });
+
+test("Penyesuaian stok jenis Rusak/Kedaluwarsa: alasan baku, wajib keluar; laporan hanya Persediaan/Pembelian/owner", async () => {
+  const rusak = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 1, kategori: "rusak", reason: " busuk ", dari: "monitor_stok",
+  });
+  assert.equal(rusak.status, 200);
+  assert.equal(rusak.data.data.source, "Penyesuaian Stok (OUT) - Barang rusak/kedaluwarsa: busuk (Monitor Stok) - oleh Persediaan Test");
+  const masuk = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "in", quantity: 1, kategori: "rusak", reason: "",
+  });
+  assert.equal(masuk.status, 400);
+  const lain = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "in", quantity: 1, kategori: "lainnya", reason: "",
+  });
+  assert.equal(lain.status, 400);
+  const ditolak = await call("/api/persediaan/barang-rusak?dari=2026-12-01", "GET", "penjualan-id");
+  assert.equal(ditolak.status, 403);
+  const salah = await call("/api/persediaan/barang-rusak?dari=2026-13-01", "GET", "persediaan-id");
+  assert.equal(salah.status, 400);
+});

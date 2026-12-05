@@ -22,6 +22,7 @@ import { rincianPotongan, rincianRefund } from "./shopee-potongan.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { adaUbahHarga, canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
+import { alasanPenyesuaian, parseRusakQuery, SQL_BARANG_RUSAK, POLA_RUSAK, ringkasRusak } from "./barang-rusak.js";
 import { parseRiwayatQuery, sqlRiwayat, ringkasRiwayat, MAKS_BARIS } from "./akuntansi-riwayat.js";
 import { externalizeProductPhoto } from "./product-photo.js";
 import { blokAksiBatalShopee } from "./shopee-batal.js";
@@ -2467,6 +2468,19 @@ async function handleAkuntansiRiwayat(req, res) {
   }
 }
 
+// Laporan barang rusak/kedaluwarsa per tanggal WIB (dari stock_mutations, lihat barang-rusak.js).
+async function handleBarangRusak(req, res) {
+  const q = parseRusakQuery(new URL(req.url, "http://localhost").searchParams);
+  if (q.error) return sendJson(res, 400, { error: q.error });
+  try {
+    const { rows } = await pool.query(SQL_BARANG_RUSAK, [q.dari, q.sampai, POLA_RUSAK]);
+    return sendJson(res, 200, { data: ringkasRusak(rows), filter: q });
+  } catch (err) {
+    console.error("barang-rusak:", err && err.message);
+    return sendJson(res, 500, { error: "server_error" });
+  }
+}
+
 async function handleStockAdjustment(req, res) {
   const { error, data } = await readJsonBody(req, 64 * 1024);
   if (error || !data || typeof data !== "object") {
@@ -2474,7 +2488,10 @@ async function handleStockAdjustment(req, res) {
   }
   const productId = String(data.product_id || "");
   const direction = String(data.direction || "").toLowerCase();
-  const reason = normalizeAuditText(data.reason);
+  // Jenis pilihan dari Edit Stok (fisik/rusak/lainnya) -> alasan baku; tanpa jenis = alasan bebas.
+  const pilihan = alasanPenyesuaian(data.kategori, data.reason, direction, data.dari === "monitor_stok");
+  if (pilihan.error) return sendJson(res, 400, { error: pilihan.error });
+  const reason = normalizeAuditText(pilihan.reason !== null ? pilihan.reason : data.reason);
   let quantityText = "";
   if (typeof data.quantity === "number") {
     quantityText = Number.isFinite(data.quantity) ? String(data.quantity) : "";
@@ -3357,6 +3374,14 @@ const server = http.createServer(async (req, res) => {
     if (!user) return;
     if (!checkTableAccess(user, "accounting_transactions", "read")) return sendJson(res, 403, { error: "forbidden" });
     return handleAkuntansiRiwayat(req, res);
+  }
+  if (req.method === "GET" && pathname === "/api/persediaan/barang-rusak") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!isOwnerUser(user) && !userHasAnyMenu(user, ["persediaan", "pembelian"])) {
+      return sendJson(res, 403, { error: "forbidden" });
+    }
+    return handleBarangRusak(req, res);
   }
   if (req.method === "POST" && pathname.startsWith("/api/stock-mutations/") && pathname.endsWith("/retry")) {
     const user = await requireAuth(req, res);

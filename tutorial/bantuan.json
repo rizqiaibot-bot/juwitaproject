@@ -305,11 +305,32 @@
         "Buka Gudang > Monitor Stok. Cari barang di kotak cari (nama, SKU, atau scan barcode).",
         "Mau tahu kenapa angkanya beda? Klik nama barang untuk melihat Riwayat stok (masuk, keluar, penyesuaian, dan sumbernya).",
         "Klik ikon pensil di samping angka stok.",
-        "Isi Stok baru = hasil hitung fisik. Berat/desimal pakai koma, contoh 22,565.",
-        "Ubah Alasan bila perlu (contoh: barang rusak, salah hitung kemarin). Cek baris perubahannya (contoh 10 -> 8, -2), lalu klik Simpan. Stok Shopee ikut diperbarui."
+        "Jenis perubahan biarkan Hitung fisik. Isi Stok baru = hasil hitung fisik. Berat/desimal pakai koma, contoh 22,565.",
+        "Keterangan boleh kosong (contoh: salah hitung kemarin). Cek baris perubahannya (contoh 10 -> 8, -2), lalu klik Simpan. Stok Shopee ikut diperbarui."
       ],
-      "catatan": "Barang datang dari supplier JANGAN ditambah di sini, pakai Penerimaan (PO) supaya modal dan hutang supplier tercatat. Salah transaksi kasir dibetulkan lewat Koreksi transaksi, bukan di sini. Bila stok naik sangat banyak, aplikasi minta konfirmasi: cek lagi angkanya.",
+      "catatan": "Barang RUSAK / KEDALUWARSA yang dibuang: pilih jenis Rusak / Kedaluwarsa (lihat tutorial Barang rusak/kedaluwarsa), jangan Hitung fisik. Barang datang dari supplier JANGAN ditambah di sini, pakai Penerimaan (PO) supaya modal dan hutang supplier tercatat. Salah transaksi kasir dibetulkan lewat Koreksi transaksi, bukan di sini. Bila stok naik sangat banyak, aplikasi minta konfirmasi: cek lagi angkanya.",
       "gambar": "/tutorial/koreksi-stok.jpg",
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "barang-rusak",
+      "bagian": "Pembelian & Stok",
+      "judul": "Barang rusak / kedaluwarsa dibuang: catat & lihat kerugiannya",
+      "ringkas": "Mengeluarkan barang busuk, kedaluwarsa, sobek, atau rijek dari stok, dan melihat total nilai kerugiannya.",
+      "halaman": ["monitor-stok"],
+      "kata_kunci": ["rusak", "kedaluwarsa", "kadaluarsa", "expired", "exp", "busuk", "basi", "rijek", "reject", "buang", "sobek", "kerugian", "barang rusak"],
+      "langkah": [
+        "Buka Gudang > Monitor Stok. Cari barangnya (nama, SKU, atau scan barcode).",
+        "Klik ikon pensil di samping angka stok.",
+        "Pada Jenis perubahan, pilih Rusak / Kedaluwarsa.",
+        "Isi Jumlah yang dibuang (bukan stok akhir). Berat pakai koma, contoh 0,87.",
+        "Isi Sebabnya bila tahu (contoh: busuk, exp 3 Des, kemasan sobek, rijek). Cek baris perubahan dan nilai kerugiannya, lalu klik Simpan. Stok Shopee ikut diperbarui.",
+        "Melihat total kerugian: di Monitor Stok klik tombol Barang Rusak, pilih tanggal, klik Tampilkan. Muncul nilai kerugian (harga modal), daftar per barang, dan siapa yang mencatat."
+      ],
+      "catatan": "JANGAN mencatat barang rusak sebagai penjualan di Kasir (misalnya pelanggan \"BARANG RIJEK\" dibayar Piutang): omzet dan piutang jadi salah. Salah catat rusak? Kembalikan stoknya lewat Hitung fisik, lalu kabari admin: catatan rusak yang salah tetap ikut terhitung di laporan. Nilai kerugian memakai modal produk saat ini; bila modal belum diisi, nilainya Rp0.",
+      "gambar": null,
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
