@@ -22,7 +22,7 @@
         "Muncul Transaksi Berhasil: klik Cetak Struk bila pembeli minta, lalu Selesai & Tutup. Keranjang kosong, siap pembeli berikutnya."
       ],
       "catatan": "Pastikan cara bayar BENAR sebelum Proses Transaksi (QRIS jangan tercatat Cash). Keranjang hilang bila halaman dimuat ulang; pakai tombol Simpan di Keranjang bila harus ditinggal.",
-      "gambar": null,
+      "gambar": "/tutorial/kasir-dasar.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -43,7 +43,7 @@
         "Di keranjang, barang timbang menampilkan Berat dan harga /kg. Scan label barang yang sama lagi = beratnya dijumlahkan di baris yang sama."
       ],
       "catatan": "Berat diisi dalam kg, BUKAN gram: tulis 0,600 untuk 600 gram. Kalau terketik 600, harganya jadi 600 kg. Cek Subtotal sebelum menambahkan.",
-      "gambar": null,
+      "gambar": "/tutorial/kasir-timbang.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -62,7 +62,7 @@
         "Cek Total Akhir sebelum Proses Transaksi."
       ],
       "catatan": "Kotak Diskon BUKAN tempat uang pembeli. Uang yang diterima diketik di kotak Bayar. Bila diskon setengah harga atau lebih, atau harga di bawah modal, aplikasi minta konfirmasi: baca dulu, tekan Batal bila salah.",
-      "gambar": null,
+      "gambar": "/tutorial/kasir-diskon-harga.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -83,7 +83,7 @@
         "Split dengan Transfer: pilih bank di bawah metode itu. Lalu klik Proses Transaksi."
       ],
       "catatan": "Salah pilih cara bayar (mis. QRIS tercatat Cash) membuat kas laci tidak cocok saat tutup buku. Kalau terlanjur, laporkan ke admin/Dika dengan nomor transaksinya.",
-      "gambar": null,
+      "gambar": "/tutorial/kasir-bayar-nontunai.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -103,7 +103,7 @@
         "Pesanan batal: klik ikon tempat sampah di samping Lanjutkan."
       ],
       "catatan": "Pesanan tersimpan hanya ada di komputer/HP kasir ini, bukan di kasir lain. Stok belum berkurang sampai transaksi diproses.",
-      "gambar": null,
+      "gambar": "/tutorial/kasir-simpan-pesanan.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -224,6 +224,7 @@
         "Asisten membaca nota dan membuat DRAF PO, lalu membalas di grup: nomor PO, total, dan barang yang masih ragu. Jawab pertanyaannya bila ada.",
         "Hitung dan cek barang fisiknya: jumlah, jenis, dan kondisi.",
         "Buka Gudang > Penerimaan. Cari nomor PO tadi di daftar, klik Terima.",
+        "Baca kotak oranye Catatan di atas daftar barang (bila ada): pesan dari asisten/admin, mis. barang yang masih ragu atau jangan diterima dulu.",
         "Kolom TERIMA SEKARANG sudah terisi sesuai PO. Bila barang yang datang kurang, ubah angkanya sesuai yang benar-benar diterima. Barang tidak datang: isi 0.",
         "Klik Simpan Penerimaan. Stok bertambah, modal produk ikut harga beli PO, dan stok Shopee ikut diperbarui.",
         "Barang kurang yang datang belakangan: PO tetap di daftar dengan status Sebagian. Klik Terima lagi saat sisanya datang."
@@ -252,7 +253,7 @@
         "Klik Simpan Produk. Coba scan barangnya di POS untuk memastikan langsung muncul."
       ],
       "catatan": "Kolom Integrasi Shopee biarkan KOSONG kecuali diminta admin: salah isi bisa mengubah stok listing Shopee lain. Stok Awal hanya untuk barang yang memang sudah ada di rak dan tidak tercatat di PO; kalau diisi lalu PO-nya juga diterima, stok jadi dobel.",
-      "gambar": null,
+      "gambar": "/tutorial/tambah-produk.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -273,7 +274,7 @@
         "Ubah Alasan bila perlu (contoh: barang rusak, salah hitung kemarin). Cek baris perubahannya (contoh 10 -> 8, -2), lalu klik Simpan. Stok Shopee ikut diperbarui."
       ],
       "catatan": "Barang datang dari supplier JANGAN ditambah di sini, pakai Penerimaan (PO) supaya modal dan hutang supplier tercatat. Salah transaksi kasir dibetulkan lewat Koreksi transaksi, bukan di sini. Bila stok naik sangat banyak, aplikasi minta konfirmasi: cek lagi angkanya.",
-      "gambar": null,
+      "gambar": "/tutorial/koreksi-stok.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
