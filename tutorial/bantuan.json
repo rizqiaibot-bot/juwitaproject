@@ -169,19 +169,21 @@
       "judul": "Tutup buku: rekap per channel & kas tunai laci",
       "ringkas": "Cek omzet POS/Shopee dan uang yang harus ada di laci.",
       "halaman": ["rekap-penjualan"],
-      "kata_kunci": ["tutup buku", "rekap", "harian", "channel", "kas", "laci", "print", "cetak"],
+      "kata_kunci": ["tutup buku", "rekap", "harian", "bulanan", "laba", "per hari", "channel", "kas", "laci", "print", "cetak"],
       "langkah": [
         "Buka menu Penjualan > Rekap Penjualan.",
         "Periode: pilih Harian, lalu pilih Tanggal.",
         "Channel: Semua / POS / Shopee 1 / Shopee 2. Layar dan cetakan ikut pilihan ini.",
         "Bagian Kas Tunai (Laci Kasir) muncul otomatis, berisi Uang Keluar dari Laci Kasir (menu Akuntansi).",
         "Kas bersih = Cash POS dikurangi pengeluaran. Angka ini harus sama dengan uang fisik di laci.",
-        "Klik Print untuk mencetak rekap. Bagian Kas Tunai ikut tercetak."
+        "Klik Print untuk mencetak rekap. Bagian Kas Tunai ikut tercetak.",
+        "Tutup buku jam 23.00: transaksi jam 23.00-23.59 masuk rekap hari berikutnya.",
+        "Rekap sebulan: pilih Periode Bulanan. Tampil laba kotor sebulan dan tabel Rincian per Hari. Klik tanggal untuk membuka rekap Harian tanggal itu."
       ],
       "gambar": "/tutorial/rekap-channel-kas.jpg",
       "video": null,
       "pdf": null,
-      "diperbarui": "1 Des 2026"
+      "diperbarui": "5 Des 2026"
     },
     {
       "id": "pesanan-shopee-alur",
