@@ -1820,7 +1820,7 @@
             display: flex;
             flex-direction: column;
             gap: 10px;
-            z-index: 1100;
+            z-index: 10060; /* di atas modal (10000) */
         }
         .toast {
             background: var(--text-primary);
@@ -2197,6 +2197,7 @@
             overflow-y: auto;
             align-items: flex-start;
             padding: 12px;
+            z-index: 10000; /* di atas menu navigasi lengket (9998): judul & tombol tutup modal tidak tertutup menu */
         }
         .modal-card {
             margin: auto;
@@ -15510,7 +15511,7 @@
 
     <!-- ===== MODAL PENERIMAAN (GUDANG) ===== -->
     <div class="modal-overlay" id="penerimaanDetailModal" onclick="if(event.target===this)closePenerimaanDetail()">
-        <div class="modal-card" style="max-width:680px;width:min(94vw,680px);text-align:left;max-height:90vh;overflow-y:auto;">
+        <div class="modal-card" style="max-width:880px;width:min(96vw,880px);text-align:left;max-height:90vh;overflow-y:auto;">
             <div id="penerimaanDetailContent"></div>
         </div>
     </div>
@@ -15569,6 +15570,7 @@
         .bn-detail li { margin-bottom: 8px; line-height: 1.45; font-size: 0.92rem; }
         .bn-detail .bn-ringkas { color: var(--text-secondary); font-size: 0.85rem; margin: 0 0 8px; }
         .bn-detail .bn-catatan { background: var(--warning-light, #fef3c7); border-radius: 10px; padding: 8px 12px; font-size: 0.82rem; margin-bottom: 10px; }
+        .bn-detail .bn-ket-gambar { font-size: 0.72rem; color: var(--text-muted); margin: -4px 0 8px; }
         .bn-aksi { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
         .bn-aksi a, .bn-aksi button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--border-color);
             background: var(--bg-card); color: var(--text-primary); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; text-decoration: none; }
@@ -15698,15 +15700,39 @@
                 let h = '<div class="bn-detail">';
                 if (t.ringkas) h += '<p class="bn-ringkas">' + esc(t.ringkas) + '</p>';
                 if (video) h += '<video controls playsinline preload="metadata" src="' + esc(video) + '"' + (gambar ? ' poster="' + esc(gambar) + '"' : '') + '></video>';
-                else if (gambar) h += '<a href="' + esc(gambar) + '" target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img src="' + esc(gambar) + '" alt="' + esc(t.judul) + '" loading="lazy"></a>';
+                else if (gambar) h += '<a href="' + esc(gambar) + '" target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img src="' + esc(gambar) + '" alt="' + esc(t.judul) + '" loading="lazy"></a><div class="bn-ket-gambar">Angka merah di gambar = nomor langkah di bawah. Klik gambar untuk memperbesar.</div>';
                 if (Array.isArray(t.langkah) && t.langkah.length) h += '<ol>' + t.langkah.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join("") + '</ol>';
                 if (t.catatan) h += '<div class="bn-catatan"><i class="fas fa-lightbulb"></i> ' + esc(t.catatan) + '</div>';
                 h += '<div class="bn-aksi">';
                 if (video && gambar) h += '<a href="' + esc(gambar) + '" target="_blank" rel="noopener"><i class="fas fa-image"></i> Gambar langkah</a>';
                 if (pdf) h += '<a href="' + esc(pdf) + '" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> PDF (cetak)</a>';
+                else h += '<button type="button" onclick="bantuanCetak(\'' + esc(t.id) + '\')"><i class="fas fa-print"></i> Cetak / PDF</button>';
                 h += '<button type="button" onclick="bantuanKeDaftar()"><i class="fas fa-list"></i> Tutorial lain</button></div>';
                 if (t.diperbarui) h += '<div style="font-size:0.7rem;color:var(--text-muted);margin-top:10px;">Diperbarui ' + esc(t.diperbarui) + '</div>';
                 isi().innerHTML = h + '</div>';
+            };
+
+            // Cetak tutorial (judul + gambar + langkah + catatan) di jendela baru; "Simpan sebagai PDF" dari dialog cetak.
+            // Selalu sama dengan teks terbaru di bantuan.json, jadi tidak perlu berkas PDF terpisah.
+            window.bantuanCetak = function (id) {
+                const t = (data || []).find(function (x) { return x.id === id; });
+                if (!t) return;
+                const w = window.open("", "_blank");
+                if (!w) { showToast("Jendela cetak diblokir browser. Izinkan pop-up untuk juwita.biz.id."); return; }
+                const gambar = bantuanUrlAman(t.gambar);
+                const abs = function (u) { return new URL(u, location.origin).href; };
+                w.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + esc(t.judul) + ' - Juwita One</title>' +
+                    '<style>body{font:15px/1.55 system-ui,sans-serif;color:#111;max-width:760px;margin:24px auto;padding:0 16px}' +
+                    'h1{font-size:21px;margin:0 0 4px}.r{color:#555;margin:0 0 14px}img{width:100%;border:1px solid #ccc;border-radius:6px;margin:6px 0 12px}' +
+                    'li{margin:0 0 7px}.c{background:#fffbeb;border-left:4px solid #f59e0b;padding:8px 12px;margin-top:12px}' +
+                    '.k{font-size:12px;color:#666;margin-top:18px;border-top:1px solid #ddd;padding-top:6px}@media print{body{margin:0}}</style></head><body>' +
+                    '<h1>' + esc(t.judul) + '</h1>' + (t.ringkas ? '<p class="r">' + esc(t.ringkas) + '</p>' : '') +
+                    (gambar ? '<img src="' + esc(abs(gambar)) + '" alt="">' : '') +
+                    (Array.isArray(t.langkah) && t.langkah.length ? '<ol>' + t.langkah.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join("") + '</ol>' : '') +
+                    (t.catatan ? '<div class="c"><b>Penting:</b> ' + esc(t.catatan) + '</div>' : '') +
+                    '<div class="k">Juwita One - Bantuan' + (t.diperbarui ? ' - diperbarui ' + esc(t.diperbarui) : '') + '</div>' +
+                    '<script>window.onload=function(){setTimeout(function(){print()},300)}<\/script></body></html>');
+                w.document.close();
             };
 
             // arg "semua" = dari menu Bantuan (tanpa bagian "halaman ini" di atas).
