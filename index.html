@@ -13793,7 +13793,8 @@
                             if (stokBasiEditProduk(dasarStok, stokKini)) {
                                 // Data lokal ikut basi: tanpa ini "buka Edit lagi" menampilkan angka lama yang sama.
                                 const prodLokal = products.find(x => String(x.id) === String(editingProductId));
-                                if (prodLokal) prodLokal.stock = stokKini;
+                                // Gambar ulang tabel: poll Monitor Stok membandingkan dengan data lokal, jadi tanpa ini angka lama tetap tampil.
+                                if (prodLokal) { prodLokal.stock = stokKini; renderMonitorStok(); renderCatalogTable(); }
                                 if (!confirm("Stok " + name + " sudah berubah dari " + formatStockQty(Number(dasarStok)) + " menjadi " + formatStockQty(Number(stokKini)) +
                                     " sejak form ini dibuka (ada penjualan/penerimaan).\nTetap ubah stok menjadi " + formatStockQty(ubahStok.stok) + "?\n\n" +
                                     "Pilih Batal untuk memuat stok terbaru ke form (belum disimpan). Untuk hitung fisik lebih aman lewat Monitor Stok.")) {

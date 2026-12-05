@@ -118,6 +118,8 @@ function jalankanBlokUbahStok({ awal, ketik, server, jawab }) {
   c.jawab = jawab;
   c.toast = [];
   c.showToast = (m) => c.toast.push(m);
+  c.digambar = 0;
+  c.renderMonitorStok = c.renderCatalogTable = () => { c.digambar++; };
   c.products = [{ id: 7, stock: awal }];
   c.editingProductId = 7;
   c.name = "Tofu";
@@ -136,6 +138,7 @@ test("edit produk: Batal saat stok basi memuat stok terbaru ke form & data lokal
   assert.equal(c.stockEl.dataset.awal, "25");
   assert.equal(c.products[0].stock, "25.000", "buka Edit lagi menampilkan angka terbaru");
   assert.match(c.toast[0], /25/);
+  assert.ok(c.digambar >= 2, "Monitor Stok & Katalog digambar ulang (poll tak akan mendeteksi perubahan lagi)");
 
   ({ h, c } = await jalankanBlokUbahStok({ awal: "26", ketik: "30", server: 25, jawab: true }));
   assert.equal(h, "lanjut");
