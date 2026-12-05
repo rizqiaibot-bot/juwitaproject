@@ -233,6 +233,11 @@ class FakePool {
           return { rows: [{ orderid: params[0], wmsstatus: wms[params[0]] || "Baru", picked_at: null, picked_by: null,
             packed_at: null, packed_by: null, shipped_at: null, shipped_by: null, courier: "-", resi: "-" }] };
         }
+        // Status Shopee tiruan per orderid (default: bukan pesanan Shopee).
+        if (sql.startsWith("SELECT order_status FROM marketplace_orders")) {
+          const st = (fakeState.mpStatus || {})[params[0]];
+          return { rows: st ? [{ order_status: st }] : [] };
+        }
         if (sql.includes("SELECT record_warehouse_action(")) {
           captured.warehouseRpc = params;
           captured.warehouseRpcCalls = (captured.warehouseRpcCalls || 0) + 1;
@@ -1096,6 +1101,28 @@ test("Gudang: urutan tahap dijaga (tidak bisa lompat/mundur), klik ganda aman", 
   assert.equal((await go("ORD-W1", { p_action: "pack" })).status, 409);
 
   assert.equal((await go("ORD-TIDAK-ADA", { p_action: "pick" })).status, 404);
+});
+
+test("Gudang: pesanan batal di Shopee tidak bisa dikemas/diserahkan ke kurir", async () => {
+  fakeState.wms = { "ORD-B1": "Siap Kirim", "ORD-B2": "Dipick", "ORD-B3": "Siap Kirim" };
+  fakeState.mpStatus = { "ORD-B1": "CANCELLED", "ORD-B2": "CANCELLED", "ORD-B3": "IN_CANCEL" };
+  Object.keys(captured).forEach((k) => delete captured[k]);
+  const go = (id, body) => call("/api/orders/" + id, "PATCH", "gudang-id", body);
+  const ship = await go("ORD-B1", { p_action: "ship", p_courier: "SPX", p_resi: "X" });
+  assert.equal(ship.status, 409);
+  assert.equal(ship.data.error, "order_batal_shopee");
+  assert.match(ship.data.message, /DIBATALKAN/);
+  assert.equal((await go("ORD-B2", { p_action: "packing" })).status, 409);
+  assert.equal((await go("ORD-B2", { p_action: "pack" })).status, 409);
+  const inCancel = await go("ORD-B3", { p_action: "ship", p_resi: "X" });
+  assert.equal(inCancel.status, 409);
+  assert.match(inCancel.data.message, /mengajukan/);
+  assert.equal(captured.warehouseRpcCalls || 0, 0);
+  assert.equal(fakeState.wms["ORD-B1"], "Siap Kirim");
+  // Status Shopee normal tetap jalan.
+  fakeState.mpStatus = { "ORD-B1": "PROCESSED" };
+  assert.equal((await go("ORD-B1", { p_action: "ship", p_courier: "SPX", p_resi: "X" })).status, 200);
+  fakeState.mpStatus = {};
 });
 
 test("Gudang: Ambil dari antrean, kembalikan, lalu selesai ambil", async () => {
