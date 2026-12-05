@@ -19,6 +19,7 @@ import {
 } from "./permissions.js";
 import { connectShop, disconnectShop, pullOrders, pullProducts, syncStock, syncStockOne, syncPrice, syncPriceOne, reconcileStock, scheduleStockPush, scheduleStockReconcile, pushShipment, getShopeeShippingLabel, getShopeeResi, getShopeePickupCode, getEscrowDetail } from "./shopee.js";
 import { rincianPotongan, rincianRefund } from "./shopee-potongan.js";
+import { ringkasan as ringkasanHargaShopee, setMode as setModeHargaShopee, mulaiPenjadwal as mulaiHargaShopeeOtomatis } from "./harga-shopee-otomatis.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { adaUbahHarga, canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
@@ -3325,6 +3326,24 @@ const server = http.createServer(async (req, res) => {
     if (!checkMenuAccess(user, "penjualan") && !checkMenuAccess(user, "pos")) return sendJson(res, 403, { error: "forbidden" });
     return handlePosKoreksi(req, res, decodeURIComponent(pathname.slice("/api/orders/".length, -"/koreksi".length)));
   }
+  // HARGA SHOPEE OTOMATIS (rumus v1, 5 Des 2026): ringkasan untuk pemantau; ganti mode hanya owner.
+  if (req.method === "GET" && pathname === "/api/harga-shopee/ringkasan") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!isOwnerUser(user) && !checkMenuAccess(user, "penjualan")) return sendJson(res, 403, { error: "forbidden" });
+    try { return sendJson(res, 200, await ringkasanHargaShopee(pool)); }
+    catch (err) { console.error("harga-shopee ringkasan failed:", err.message); return sendJson(res, 500, { error: "internal_error" }); }
+  }
+  if (req.method === "POST" && pathname === "/api/harga-shopee/mode") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!isOwnerUser(user)) return sendJson(res, 403, { error: "forbidden" });
+    const { error, data } = await readJsonBody(req, 1024);
+    const mode = data && typeof data.mode === "string" ? data.mode : null;
+    if (error || !["mati", "simulasi", "hidup"].includes(mode)) return sendJson(res, 400, { error: "invalid_request" });
+    try { return sendJson(res, 200, { ok: true, mode: await setModeHargaShopee(pool, mode, String(user.username || user.name || user.id || "owner")) }); }
+    catch (err) { console.error("harga-shopee mode failed:", err.message); return sendJson(res, 500, { error: "internal_error" }); }
+  }
   if (req.method === "POST" && pathname === "/api/shopee-potongan/ringkas") {
     const user = await requireAuth(req, res);
     if (!user) return;
@@ -3536,6 +3555,9 @@ if (process.env.NODE_ENV !== "test") {
   server.listen(PORT, "127.0.0.1", () => {
     console.log(`Juwita API listening on http://127.0.0.1:${PORT}`);
   });
+
+  // Harga Shopee otomatis: sapuan tiap 10 menit. Mode bawaan 'mati' -> tidak melakukan apa-apa sampai dinyalakan.
+  mulaiHargaShopeeOtomatis({ pool, syncPriceOne, menit: 10 });
 
   for (const sig of ["SIGTERM", "SIGINT"]) {
     process.on(sig, () => server.close(() => process.exit(0)));
