@@ -16216,8 +16216,15 @@
             if (!kata.length) return hasil;
             // Urut: yang cocok di judul / kata kunci / ringkas lebih dulu (dulu "salah pilih" membuka kasir-dasar
             // karena hanya disebut di langkahnya, padahal ada tutorial khusus). Seri = urutan asli.
+            // Tambahan: kata UTUH (+1; "po" tidak lagi kalah oleh "pos"/"potongan") dan kata di JUDUL (+2;
+            // dulu "shopee" membuka Tutup buku dan "rusak" membuka Koreksi stok karena seri di ringkas/kata kunci).
             const kuat = (t) => [t.judul, t.ringkas, (t.kata_kunci || []).join(" ")].join(" ").toLowerCase();
-            const skor = (t) => { const k2 = kuat(t); return (k2.indexOf(kata.join(" ")) !== -1 ? 10 : 0) + kata.filter(k => k2.indexOf(k) !== -1).length; };
+            const utuh = (s, k) => new RegExp("(^|[^a-z0-9])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z0-9])").test(s);
+            const skor = (t) => {
+                const k2 = kuat(t), j = String(t.judul).toLowerCase();
+                return (k2.indexOf(kata.join(" ")) !== -1 ? 10 : 0) + kata.reduce((n, k) =>
+                    n + (k2.indexOf(k) !== -1 ? 1 : 0) + (utuh(k2, k) ? 1 : 0) + (j.indexOf(k) !== -1 ? 2 : 0), 0);
+            };
             return hasil.map((t, i) => ({ t, i, s: skor(t) })).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.t);
         }
 

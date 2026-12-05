@@ -5,7 +5,7 @@
     {
       "id": "mulai-di-sini",
       "bagian": "Mulai di sini",
-      "judul": "Karyawan baru: login, menu, dan cara memakai Bantuan",
+      "judul": "Karyawan baru: login, lupa password, menu, dan cara memakai Bantuan",
       "ringkas": "Baca ini dulu di hari pertama. Isinya cara login, mencari menu, membuka tutorial, dan Logout.",
       "halaman": [],
       "kata_kunci": ["mulai", "karyawan baru", "hari pertama", "login", "password", "lupa password", "sandi", "hak akses", "menu tidak ada", "logout", "tombol ?", "versi baru", "muat ulang", "refresh", "training", "panduan"],
@@ -31,7 +31,7 @@
       "judul": "Transaksi kasir: scan barang sampai kembalian",
       "ringkas": "Cara melayani pembeli dari awal sampai struk keluar.",
       "halaman": ["pos"],
-      "kata_kunci": ["kasir", "pos", "scan", "barcode", "bayar", "tunai", "cash", "kembalian", "struk", "jumlah", "qty"],
+      "kata_kunci": ["kasir", "pos", "scan", "barcode", "bayar", "tunai", "cash", "kembalian", "struk", "cetak struk", "print struk", "printer", "jumlah", "qty"],
       "langkah": [
         "Buka menu POS. Kotak \"Scan Barcode\" di atas sudah siap dipakai.",
         "Scan barcode barang. Barang langsung masuk ke Keranjang di sebelah kanan.",
@@ -56,7 +56,7 @@
       "judul": "Barang timbang: scan label timbangan atau isi berat manual",
       "ringkas": "Ayam, daging, dan barang per kg: harga dihitung dari berat.",
       "halaman": ["pos"],
-      "kata_kunci": ["timbang", "berat", "kg", "gram", "ayam", "plu", "label", "timbangan", "manual"],
+      "kata_kunci": ["timbang", "berat", "kg", "gram", "ayam", "plu", "label", "timbangan", "manual", "telur"],
       "langkah": [
         "Cara utama: timbang barangnya, cetak label dari timbangan, lalu scan label itu di kotak Scan Barcode. Berat dan harga masuk otomatis.",
         "Label rusak atau timbangan tidak mencetak? Klik tombol Input Berat di bar atas kasir (atau kartu Input Berat Manual).",
@@ -137,7 +137,7 @@
       "judul": "Salah input setelah transaksi: koreksi qty / ganti barang",
       "ringkas": "Transaksi sudah diproses tapi jumlah atau barangnya salah.",
       "halaman": ["daftar-penjualan"],
-      "kata_kunci": ["koreksi", "salah input", "salah barang", "salah qty", "refund", "kembalikan", "ralat", "transaksi", "riwayat"],
+      "kata_kunci": ["koreksi", "salah input", "salah barang", "salah qty", "refund", "kembalikan", "ralat", "transaksi", "riwayat", "hapus barang", "batal transaksi", "void"],
       "langkah": [
         "Buka menu Penjualan > Daftar Penjualan. Cari nomor transaksi (ORD-...) atau nama pelanggan di kotak cari. Bisa juga pilih Channel POS 1 / POS 2 dan tanggal; nama kasir tampil di bawah channel.",
         "Klik nomor ORD-nya. Detail Transaksi terbuka.",
@@ -146,7 +146,7 @@
         "Isi Alasan koreksi (wajib). Contoh: kasir salah ketik qty, pembeli ambil 1.",
         "Baca baris merah: Kembalikan / Tagih kekurangan ke pembeli. Selesaikan uangnya dengan pembeli, lalu klik Simpan Koreksi. Stok dan total ikut dibetulkan."
       ],
-      "catatan": "Jangan membuat transaksi baru untuk membetulkan transaksi lama: stok jadi dobel. Semua koreksi tercatat (siapa, kapan, alasan) di Riwayat Koreksi.",
+      "catatan": "Jangan membuat transaksi baru untuk membetulkan transaksi lama: stok jadi dobel. Semua koreksi tercatat (siapa, kapan, alasan) di Riwayat Koreksi. Pembeli batal SEMUA barang? Koreksi tidak bisa menghapus semua barang (muncul pesan pembatalan transaksi): lapor owner.",
       "gambar": "/tutorial/kasir-koreksi.jpg",
       "video": null,
       "pdf": null,
@@ -192,7 +192,7 @@
       "judul": "Tutup buku: rekap per channel & kas tunai laci",
       "ringkas": "Cek omzet POS/Shopee dan uang yang harus ada di laci.",
       "halaman": ["rekap-penjualan"],
-      "kata_kunci": ["tutup buku", "rekap", "harian", "bulanan", "laba", "per hari", "channel", "kas", "laci", "print", "cetak"],
+      "kata_kunci": ["tutup buku", "rekap", "harian", "bulanan", "laba", "per hari", "channel", "kas", "laci", "print", "cetak", "tutup kasir", "tutup toko", "laporan", "laporan penjualan", "omzet", "penjualan hari ini"],
       "langkah": [
         "Buka menu Penjualan > Rekap Penjualan.",
         "Periode: pilih Harian, lalu pilih Tanggal.",
@@ -255,10 +255,10 @@
     {
       "id": "terima-barang-po",
       "bagian": "Pembelian & Stok",
-      "judul": "Barang datang: foto nota ke grup, lalu Simpan Penerimaan",
+      "judul": "Barang datang (PO): foto nota ke grup, lalu Simpan Penerimaan",
       "ringkas": "Belanja dari supplier masuk ke stok tanpa input dua kali.",
       "halaman": ["penerimaan", "data-pembelian"],
-      "kata_kunci": ["nota", "po", "pembelian", "belanja", "supplier", "terima", "penerimaan", "barang datang", "stok masuk", "tasaji"],
+      "kata_kunci": ["nota", "po", "pembelian", "belanja", "supplier", "terima", "penerimaan", "barang datang", "barang masuk", "stok masuk", "tasaji"],
       "langkah": [
         "Barang belanja datang: foto NOTA-nya dengan jelas (semua baris terbaca), kirim ke grup WA JUWITA ONE.",
         "Asisten membaca nota dan membuat DRAF PO, lalu membalas di grup: nomor PO, total, dan barang yang masih ragu. Jawab pertanyaannya bila ada.",
@@ -323,7 +323,7 @@
       "judul": "Stok di aplikasi beda dengan fisik: koreksi stok",
       "ringkas": "Membetulkan angka stok satu barang setelah dihitung ulang.",
       "halaman": ["monitor-stok"],
-      "kata_kunci": ["stok", "koreksi", "selisih", "hitung fisik", "opname", "penyesuaian", "rusak", "hilang", "minus", "riwayat stok"],
+      "kata_kunci": ["stok", "koreksi", "selisih", "hitung fisik", "opname", "penyesuaian", "rusak", "hilang", "minus", "stok habis", "stok kosong", "riwayat stok"],
       "langkah": [
         "Hitung dulu barangnya secara fisik (rak + gudang + yang belum dipacking).",
         "Buka Gudang > Monitor Stok. Cari barang di kotak cari (nama, SKU, atau scan barcode).",
@@ -427,7 +427,7 @@
       "judul": "Tambah karyawan, atur hak menu, reset password, nonaktifkan",
       "ringkas": "Khusus owner: membuat akun login karyawan baru dan mengatur menu yang boleh dibuka.",
       "halaman": ["pengaturan"],
-      "kata_kunci": ["karyawan", "akun", "login", "user", "password", "sandi", "lupa password", "reset", "hak akses", "menu", "nonaktif", "keluar kerja", "pengaturan", "tambah karyawan"],
+      "kata_kunci": ["karyawan", "akun", "login", "user", "password", "sandi", "lupa password", "reset", "ganti password", "hak akses", "menu", "nonaktif", "keluar kerja", "pengaturan", "tambah karyawan"],
       "langkah": [
         "Login sebagai owner. Buka menu Pengaturan > Pengaturan Sistem. Bagian Manajemen Akun & Hak Akses Menu berisi semua akun.",
         "Karyawan baru: klik + Tambah Karyawan. Isi Nama Lengkap, Nomor HP (08...), pilih Role / Jabatan (Kasir, Gudang, dll), dan Password (login awal), minimal 6 huruf/angka.",

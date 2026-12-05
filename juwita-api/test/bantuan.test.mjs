@@ -130,3 +130,22 @@ test("mulai-di-sini: paling atas di menu Bantuan, tidak merebut hasil cari umum,
 test("cari 'laci' -> tutorial laci kasir paling atas (dulu kasir-bayar-nontunai menang seri: ringkasnya menyebut 'kas laci')", () => {
   assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "laci" })[0]?.id, "catat-pengeluaran-laci");
 });
+
+test("kata cari umum kasir/staf -> tutorial yang tepat paling atas (uji 90 kata, 5 Des 12.50)", () => {
+  // Dulu: "shopee" -> Tutup buku, "rusak" -> Koreksi stok, "po" -> Transaksi kasir (cocok "pos"),
+  // "laporan"/"printer"/"void"/"stok habis"/"telur" -> kosong. Skor kini: kata utuh +1, kata di judul +2.
+  const harap = {
+    shopee: "pesanan-shopee-alur", rusak: "barang-rusak", po: "terima-barang-po", nota: "terima-barang-po",
+    "barang masuk": "terima-barang-po", laporan: "rekap-channel-kas", "laporan penjualan": "rekap-channel-kas",
+    "tutup kasir": "rekap-channel-kas", "tutup toko": "rekap-channel-kas", printer: "kasir-dasar", "print struk": "kasir-dasar",
+    void: "kasir-koreksi", "batal transaksi": "kasir-koreksi", "hapus barang": "kasir-koreksi", "stok habis": "koreksi-stok",
+    telur: "kasir-timbang", password: "mulai-di-sini", "lupa password": "mulai-di-sini", "reset password": "kelola-akun-karyawan",
+    "ganti password": "kelola-akun-karyawan", laci: "catat-pengeluaran-laci", qris: "kasir-bayar-nontunai", login: "mulai-di-sini",
+  };
+  for (const [k, id] of Object.entries(harap)) {
+    assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: k })[0]?.id, id, "kata: " + k);
+  }
+  // karakter khusus regex di kotak cari tidak membuat error
+  for (const k of ["tombol ?", "(", "a+b", "[x"]) assert.doesNotThrow(() => ctx.bantuanSaring(DATA.tutorial, { kata: k }));
+  assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "tombol ?" })[0]?.id, "mulai-di-sini");
+});
