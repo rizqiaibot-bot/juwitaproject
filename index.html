@@ -4891,6 +4891,15 @@
             return { stok: n };
         }
 
+        // Edit Produk, stok SENGAJA diubah: nilai yang ditulis adalah angka mutlak. Bila stok di server sudah
+        // berubah sejak form dibuka (penjualan POS/Shopee, penerimaan PO), menyimpan akan menghapus perubahan itu.
+        // true = basi (perlu konfirmasi). Stok server tak terbaca -> false (perilaku lama).
+        function stokBasiEditProduk(awal, sekarang) {
+            if (awal == null || String(awal).trim() === "" || sekarang == null || String(sekarang).trim() === "") return false;
+            const a = Number(awal), s = Number(sekarang);
+            return Number.isFinite(a) && Number.isFinite(s) && Math.abs(a - s) > 1e-9;
+        }
+
         function isValidStockAdjustmentQty(raw) {
             const text = String(raw == null ? "" : raw).trim();
             if (!/^\d+(?:\.\d{1,6})?$/.test(text)) return false;
@@ -13775,7 +13784,19 @@
                             return;
                         }
                         if (ubahStok) {
-                            if (!konfirmasiLonjakanStok(stockEl.dataset.awal, ubahStok.stok)) return;
+                            let dasarStok = stockEl.dataset.awal;
+                            let stokKini = null;
+                            try {
+                                const cek = await sb.from('products').select('*').eq('id', editingProductId).maybeSingle();
+                                if (!cek.error && cek.data) stokKini = cek.data.stock;
+                            } catch (e) { stokKini = null; }
+                            if (stokBasiEditProduk(dasarStok, stokKini)) {
+                                if (!confirm("Stok " + name + " sudah berubah dari " + formatStockQty(Number(dasarStok)) + " menjadi " + formatStockQty(Number(stokKini)) +
+                                    " sejak form ini dibuka (ada penjualan/penerimaan).\nTetap ubah stok menjadi " + formatStockQty(ubahStok.stok) + "?\n\n" +
+                                    "Pilih Batal lalu buka Edit lagi untuk melihat stok terbaru. Untuk hitung fisik lebih aman lewat Monitor Stok.")) return;
+                                dasarStok = stokKini;
+                            }
+                            if (!konfirmasiLonjakanStok(dasarStok, ubahStok.stok)) return;
                             updates.stock = ubahStok.stok;
                         }
                     }

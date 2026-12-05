@@ -27,7 +27,7 @@ function buatCtx() {
   const ctx = { ditanya: [], jawab: true };
   ctx.confirm = (m) => { ctx.ditanya.push(m); return ctx.jawab; };
   vm.createContext(ctx);
-  vm.runInContext(ambilFungsi("formatStockQty") + ambilFungsi("konfirmasiLonjakanStok") + ambilFungsi("stokProdukDiubah"), ctx);
+  vm.runInContext(ambilFungsi("formatStockQty") + ambilFungsi("konfirmasiLonjakanStok") + ambilFungsi("stokProdukDiubah") + ambilFungsi("stokBasiEditProduk"), ctx);
   return ctx;
 }
 
@@ -80,9 +80,27 @@ test("edit produk & tambah produk memakai penjaga di jalur simpan", () => {
   const i = HTML.indexOf('document.getElementById("addProductForm").addEventListener("submit"');
   const blok = HTML.slice(i, i + 9000);
   assert.match(blok, /stokProdukDiubah\(stockEl\.dataset\.awal, stockEl\.value\)/);
-  assert.match(blok, /if \(ubahStok\) \{\s*if \(!konfirmasiLonjakanStok\(stockEl\.dataset\.awal, ubahStok\.stok\)\) return;\s*updates\.stock = ubahStok\.stok;/);
+  assert.match(blok, /stokBasiEditProduk\(dasarStok, stokKini\)/);
+  assert.match(blok, /if \(!konfirmasiLonjakanStok\(dasarStok, ubahStok\.stok\)\) return;\s*updates\.stock = ubahStok\.stok;/);
+  // cek stok server dilakukan SEBELUM update dan hanya bila stok diubah
+  const iCek = blok.indexOf("select('*').eq('id', editingProductId).maybeSingle()");
+  assert.ok(iCek > blok.indexOf("if (ubahStok) {") && iCek < blok.indexOf("sb.from('products').update(updates)"));
   assert.doesNotMatch(blok, /updates\.stock = stockValue/);
   assert.match(blok, /if \(!konfirmasiLonjakanStok\(0, stock\)\) return;/);
   assert.match(ambilFungsi("editProduct"), /stockInput\.dataset\.awal = stockInput\.value/);
   assert.match(ambilFungsi("resetProductForm"), /delete el\.dataset\.awal/);
+});
+
+// Tinjau 5 Des 10.58: stok SENGAJA diubah di Edit Produk = angka mutlak. Bila sementara form terbuka ada
+// penjualan (data live: 14-34 "Perubahan Stok" per hari lewat Edit Produk), penjualan itu terhapus -> konfirmasi.
+test("edit produk: stok server berubah sejak form dibuka = basi (konfirmasi); sama/tak terbaca = tidak", () => {
+  const c = buatCtx();
+  assert.equal(c.stokBasiEditProduk("26", 25), true, "terjual 1 sementara form terbuka");
+  assert.equal(c.stokBasiEditProduk("15.065", "14.565"), true, "barang timbang, numeric dari server berupa teks");
+  assert.equal(c.stokBasiEditProduk("-1", 3), true, "penerimaan PO saat form terbuka");
+  assert.equal(c.stokBasiEditProduk("15.065", "15.065000"), false, "numeric pg berekor nol = sama");
+  assert.equal(c.stokBasiEditProduk("2", 2), false);
+  assert.equal(c.stokBasiEditProduk("2", null), false, "stok server gagal dibaca -> perilaku lama, tidak memblokir");
+  assert.equal(c.stokBasiEditProduk("", 5), false, "stok awal kosong (null di DB)");
+  assert.equal(c.stokBasiEditProduk(undefined, 5), false);
 });
