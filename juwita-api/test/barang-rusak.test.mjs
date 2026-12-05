@@ -1,0 +1,106 @@
+// TES barang rusak / kedaluwarsa: alasan baku edit stok + laporan nilai (5 Des 2026).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import { alasanPenyesuaian, parseRusakQuery, uraiSumber, ringkasRusak, POLA_RUSAK } from "../src/barang-rusak.js";
+
+test("alasanPenyesuaian: jenis baku, rusak wajib keluar, lainnya wajib keterangan, tanpa jenis = cara lama", () => {
+  assert.deepEqual(alasanPenyesuaian(undefined, "Koreksi opname", "in", false), { reason: null });
+  assert.deepEqual(alasanPenyesuaian("fisik", "", "in", true), { reason: "Koreksi stok fisik (Monitor Stok)" });
+  assert.deepEqual(alasanPenyesuaian("fisik", " rak  depan ", "out", true), { reason: "Koreksi stok fisik: rak depan (Monitor Stok)" });
+  assert.deepEqual(alasanPenyesuaian("rusak", "busuk", "out", true), { reason: "Barang rusak/kedaluwarsa: busuk (Monitor Stok)" });
+  assert.deepEqual(alasanPenyesuaian("RUSAK", "", "out", false), { reason: "Barang rusak/kedaluwarsa" });
+  assert.equal(alasanPenyesuaian("rusak", "x", "in", true).error, "rusak_harus_keluar");
+  assert.equal(alasanPenyesuaian("lainnya", "  ", "in", true).error, "invalid_reason");
+  assert.deepEqual(alasanPenyesuaian("lainnya", "untuk lutfi", "out", true), { reason: "untuk lutfi (Monitor Stok)" });
+  assert.equal(alasanPenyesuaian("hilang", "", "out", true).error, "invalid_kategori");
+});
+
+test("POLA_RUSAK: format baru + alasan lama exp/rusak; koreksi biasa & kemas ulang tidak", () => {
+  const re = new RegExp(POLA_RUSAK.replace("\\m", "\\b").replace("\\M", "\\b"), "i");
+  assert.ok(re.test("Penyesuaian Stok (OUT) - Barang rusak/kedaluwarsa: busuk (Monitor Stok) - oleh Dika"));
+  assert.ok(re.test("Penyesuaian Stok (OUT) - exp date (Monitor Stok) - oleh Titin"));
+  assert.ok(re.test("Penyesuaian Stok (OUT) - koreksi (exp) (Monitor Stok) - oleh Dika"));
+  // Data asli 5 Des 08.40: "ED" (expired date) dulu terlewat dari laporan.
+  assert.ok(re.test("Penyesuaian Stok (OUT) - ED (Monitor Stok) - oleh Dika"));
+  assert.ok(re.test("Penyesuaian Stok (OUT) - expired (Monitor Stok) - oleh Titin"));
+  assert.ok(!re.test("Penyesuaian Stok (OUT) - Koreksi stok fisik sudah habis (Monitor Stok) - oleh Eddy"));
+  assert.ok(!re.test("Penyesuaian Stok (OUT) - koreksi expedisi (Monitor Stok) - oleh Dika"));
+  assert.ok(!re.test("Penyesuaian Stok (OUT) - Koreksi stok fisik (Monitor Stok) - oleh Dika"));
+  assert.ok(!re.test("Penyesuaian Stok (OUT) - PERPINDAHAN STOK DARI INDUK KE SHOPEE (Monitor Stok) - oleh Dika"));
+  assert.ok(!re.test("Penyesuaian Stok (OUT) - Koreksi stok fisik (Monitor Stok) - oleh Basir"));
+  assert.ok(!re.test("Penyesuaian Stok (IN) - Barang rusak/kedaluwarsa - oleh Dika"));
+});
+
+test("parseRusakQuery: tanggal valid, maks 93 hari", () => {
+  const sp = (o) => new URLSearchParams(o);
+  assert.deepEqual(parseRusakQuery(sp({ dari: "2026-12-01", sampai: "2026-12-05" })), { dari: "2026-12-01", sampai: "2026-12-05" });
+  assert.deepEqual(parseRusakQuery(sp({ dari: "2026-12-05" })), { dari: "2026-12-05", sampai: "2026-12-05" });
+  assert.equal(parseRusakQuery(sp({ dari: "2026-12-32" })).error, "tanggal_tidak_valid");
+  assert.equal(parseRusakQuery(sp({ dari: "2026-12-05", sampai: "2026-12-01" })).error, "rentang_terbalik");
+  assert.equal(parseRusakQuery(sp({ dari: "2026-01-01", sampai: "2026-12-01" })).error, "rentang_terlalu_panjang");
+});
+
+test("uraiSumber + ringkasRusak: keterangan, pencatat, nilai modal, urut per barang", () => {
+  assert.deepEqual(uraiSumber("Penyesuaian Stok (OUT) - Barang rusak/kedaluwarsa: busuk (Monitor Stok) - oleh Dika"), { keterangan: "busuk", oleh: "Dika" });
+  assert.deepEqual(uraiSumber("Penyesuaian Stok (OUT) - exp date (Monitor Stok) - oleh Titin"), { keterangan: "exp date", oleh: "Titin" });
+  const r = ringkasRusak([
+    { id: 3, product_id: 7, product_name: "BLP (POS)", qty: 0.87, modal: 38000, source: "Penyesuaian Stok (OUT) - Barang rusak/kedaluwarsa: rijek (Monitor Stok) - oleh Nabila" },
+    { id: 2, product_id: 9, product_name: "Sosis", qty: 10, modal: 0, source: "Penyesuaian Stok (OUT) - koreksi (exp) (Monitor Stok) - oleh Dika" },
+    { id: 1, product_id: 7, product_name: "BLP (POS)", qty: 1, modal: 38000, source: "Penyesuaian Stok (OUT) - Barang rusak/kedaluwarsa (Monitor Stok) - oleh Dika" },
+  ]);
+  assert.equal(r.baris[0].nilai, 33060);
+  assert.equal(r.total_nilai, 71060);
+  assert.equal(r.total_qty, 11.87);
+  assert.equal(r.tanpa_modal, 1);
+  assert.equal(r.per_produk[0].product_id, 7);
+  assert.equal(r.per_produk[0].kali, 2);
+  assert.equal(r.per_produk[0].qty, 1.87);
+  assert.equal(r.terpotong, false);
+  assert.deepEqual(ringkasRusak([]), { baris: [], total_qty: 0, total_nilai: 0, tanpa_modal: 0, terpotong: false, per_produk: [] });
+  const banyak = Array.from({ length: 2000 }, (_, i) => ({ id: i, product_id: 1, qty: 1, modal: 1, source: "" }));
+  assert.equal(ringkasRusak(banyak).terpotong, true);
+});
+
+// Tampilan: stokEditDelta diekstrak dari index.html asli.
+const HTML = fs.readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+function ambilFungsi(nama) {
+  const awal = HTML.indexOf("function " + nama + "(");
+  assert.notEqual(awal, -1, "tidak ditemukan: " + nama);
+  let i = HTML.indexOf("{", awal), dalam = 0;
+  for (; i < HTML.length; i++) {
+    if (HTML[i] === "{") dalam++;
+    else if (HTML[i] === "}" && --dalam === 0) break;
+  }
+  return HTML.slice(awal, i + 1);
+}
+function delta(jenis, qty, ket, stok = 10) {
+  const nilai = { stokEditQty: qty, stokEditReason: ket };
+  const ctx = {
+    productById: (id) => (id === 5 ? { id: 5, name: "BLP (POS)", stock: stok, modal: 38000 } : null),
+    formatStockQty: (n) => String(n),
+    document: { getElementById: (id) => (id === "stokEditModal" ? { dataset: { pid: "5", jenis } } : { value: nilai[id] }) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(ambilFungsi("stokEditDelta") + ";globalThis.hasil = stokEditDelta();", ctx);
+  return ctx.hasil;
+}
+
+test("UI stokEditDelta: rusak = jumlah dibuang (keluar), fisik = stok baru, lainnya wajib alasan", () => {
+  const r = delta("rusak", "0,87", "busuk");
+  assert.equal(r.direction, "out"); assert.equal(r.qty, "0.87"); assert.equal(r.after, 9.13); assert.equal(r.jenis, "rusak");
+  assert.match(delta("rusak", "11", "").error, /lebih besar dari stok/);
+  assert.match(delta("rusak", "0", "").error, /lebih dari 0/);
+  const f = delta("fisik", "12", "");
+  assert.equal(f.direction, "in"); assert.equal(f.qty, "2"); assert.equal(f.ket, "");
+  assert.match(delta("fisik", "10", "").error, /sama dengan/);
+  assert.match(delta("lainnya", "8", "").error, /Alasan wajib/);
+  assert.equal(delta("lainnya", "8", "untuk lutfi").direction, "out");
+});
+
+test("UI: tombol Barang Rusak & kirim kategori ke server", () => {
+  assert.ok(HTML.includes('onclick="openBarangRusak()"'));
+  assert.ok(HTML.includes('kategori: d.jenis, reason: d.ket, dari: "monitor_stok"'));
+  assert.ok(HTML.includes("/api/persediaan/barang-rusak?dari="));
+});

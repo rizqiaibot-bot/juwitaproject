@@ -142,12 +142,26 @@
         "Isi Nominal (Rp). Contoh: 10000.",
         "Keluar dari Akun: pilih Laci Kasir (wajib, agar masuk tutup buku tunai).",
         "Isi Keterangan. Contoh: Bensin motor antar pesanan.",
-        "Klik Simpan. Pengeluaran muncul di Rekap Penjualan > Harian > Kas Tunai."
+        "Klik Simpan. Pengeluaran muncul di Rekap Penjualan > Harian > Kas Tunai dan di Riwayat Transaksi Akuntansi (pilih tanggal di atas tabel)."
       ],
       "gambar": "/tutorial/catat-pengeluaran-laci.jpg",
       "video": null,
       "pdf": null,
-      "diperbarui": "1 Des 2026"
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "pengeluaran-rutin",
+      "bagian": "Kasir",
+      "judul": "Pengeluaran rutin (gaji harian, listrik, galon) sekali simpan",
+      "ringkas": "Tidak perlu mengetik belasan uang keluar satu per satu tiap tutup shift.",
+      "halaman": ["akuntansi"],
+      "kata_kunci": ["pengeluaran rutin", "gaji", "gaji harian", "listrik", "tabungan outlet", "galon", "kotak amal", "uang keluar", "laci", "tutup shift"],
+      "langkah": ["Buka menu Akuntansi, klik tombol ungu Pengeluaran Rutin.", "Muncul daftar uang keluar yang biasa dicatat (minimal 2 hari dalam seminggu terakhir), lengkap dengan nominal terakhir dan jam biasanya.", "Yang biasa dibayar di shift sekarang sudah dicentang. Pakai tombol Centang shift pagi / Centang shift malam bila perlu.", "Hilangkan centang yang hari ini TIDAK dibayar (mis. karyawan libur). Ubah nominal bila beda (mis. beli plastik).", "Baris pudar bertulisan merah \"Sudah dicatat hari ini\" jangan dicentang lagi, nanti dobel.", "Cek Total di bawah tabel, klik Simpan, lalu OK. Semua masuk sekaligus sebagai Uang Keluar dari Laci Kasir.", "Pengeluaran yang tidak ada di daftar (mis. bayar supplier): tetap pakai tombol Uang Keluar biasa."],
+      "catatan": "Daftar dibuat otomatis dari riwayat: keterangan yang sama (huruf besar/kecil tidak masalah) minimal 2 hari. Catatan jam 00.00-04.00 dihitung ikut malam sebelumnya. Nama pencatat kini tampil di riwayat.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
     },
     {
       "id": "rekap-channel-kas",
@@ -155,19 +169,21 @@
       "judul": "Tutup buku: rekap per channel & kas tunai laci",
       "ringkas": "Cek omzet POS/Shopee dan uang yang harus ada di laci.",
       "halaman": ["rekap-penjualan"],
-      "kata_kunci": ["tutup buku", "rekap", "harian", "channel", "kas", "laci", "print", "cetak"],
+      "kata_kunci": ["tutup buku", "rekap", "harian", "bulanan", "laba", "per hari", "channel", "kas", "laci", "print", "cetak"],
       "langkah": [
         "Buka menu Penjualan > Rekap Penjualan.",
         "Periode: pilih Harian, lalu pilih Tanggal.",
         "Channel: Semua / POS / Shopee 1 / Shopee 2. Layar dan cetakan ikut pilihan ini.",
         "Bagian Kas Tunai (Laci Kasir) muncul otomatis, berisi Uang Keluar dari Laci Kasir (menu Akuntansi).",
         "Kas bersih = Cash POS dikurangi pengeluaran. Angka ini harus sama dengan uang fisik di laci.",
-        "Klik Print untuk mencetak rekap. Bagian Kas Tunai ikut tercetak."
+        "Klik Print untuk mencetak rekap. Bagian Kas Tunai ikut tercetak.",
+        "Tutup buku jam 23.00: transaksi jam 23.00-23.59 masuk rekap hari berikutnya.",
+        "Rekap sebulan: pilih Periode Bulanan. Tampil laba kotor sebulan dan tabel Rincian per Hari. Klik tanggal untuk membuka rekap Harian tanggal itu."
       ],
       "gambar": "/tutorial/rekap-channel-kas.jpg",
       "video": null,
       "pdf": null,
-      "diperbarui": "1 Des 2026"
+      "diperbarui": "5 Des 2026"
     },
     {
       "id": "pesanan-shopee-alur",
@@ -236,6 +252,25 @@
       "diperbarui": "5 Des 2026"
     },
     {
+      "id": "hutang-supplier",
+      "bagian": "Pembelian & Stok",
+      "judul": "Hutang ke supplier: PO yang belum dibayar dan Tandai Lunas",
+      "ringkas": "Lihat berapa yang belum dibayar ke tiap supplier, lalu tandai PO yang sudah dibayar.",
+      "halaman": ["data-pembelian"],
+      "kata_kunci": ["hutang", "utang", "supplier", "belum lunas", "lunas", "bayar supplier", "tagihan", "po", "pembelian", "tempo"],
+      "langkah": [
+        "Buka menu Pembelian > Data Pembelian. Kartu merah Hutang ke Supplier = total PO yang belum lunas. Klik kartunya.",
+        "Jendela Hutang ke Supplier: total per supplier dan PO terlama (umur 14 hari ke atas berwarna merah). Klik Lihat PO di supplier yang mau dibayar.",
+        "Daftar PO tersaring otomatis: supplier itu + Status Bayar Belum Lunas. Klik nomor PO yang dibayar.",
+        "Sudah membayar supplier? Klik Tandai Lunas. Status Bayar jadi Lunas dan PO hilang dari hutang."
+      ],
+      "catatan": "Tandai Lunas langsung tersimpan tanpa pertanyaan: salah klik, buka PO-nya lagi lalu klik Tandai Belum Lunas. Tandai Lunas hanya mengubah status PO, tidak mencatat uang keluar di Akuntansi. PO berstatus Sebagian dihitung penuh karena pembayaran sebagian belum bisa dicatat. Tombol Tandai Lunas hanya muncul untuk pengguna yang punya menu Pembelian.",
+      "gambar": "/tutorial/hutang-supplier.jpg",
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
       "id": "tambah-produk",
       "bagian": "Pembelian & Stok",
       "judul": "Tambah produk baru dan barcode",
@@ -270,11 +305,32 @@
         "Buka Gudang > Monitor Stok. Cari barang di kotak cari (nama, SKU, atau scan barcode).",
         "Mau tahu kenapa angkanya beda? Klik nama barang untuk melihat Riwayat stok (masuk, keluar, penyesuaian, dan sumbernya).",
         "Klik ikon pensil di samping angka stok.",
-        "Isi Stok baru = hasil hitung fisik. Berat/desimal pakai koma, contoh 22,565.",
-        "Ubah Alasan bila perlu (contoh: barang rusak, salah hitung kemarin). Cek baris perubahannya (contoh 10 -> 8, -2), lalu klik Simpan. Stok Shopee ikut diperbarui."
+        "Jenis perubahan biarkan Hitung fisik. Isi Stok baru = hasil hitung fisik. Berat/desimal pakai koma, contoh 22,565.",
+        "Keterangan boleh kosong (contoh: salah hitung kemarin). Cek baris perubahannya (contoh 10 -> 8, -2), lalu klik Simpan. Stok Shopee ikut diperbarui."
       ],
-      "catatan": "Barang datang dari supplier JANGAN ditambah di sini, pakai Penerimaan (PO) supaya modal dan hutang supplier tercatat. Salah transaksi kasir dibetulkan lewat Koreksi transaksi, bukan di sini. Bila stok naik sangat banyak, aplikasi minta konfirmasi: cek lagi angkanya.",
+      "catatan": "Barang RUSAK / KEDALUWARSA yang dibuang: pilih jenis Rusak / Kedaluwarsa (lihat tutorial Barang rusak/kedaluwarsa), jangan Hitung fisik. Barang datang dari supplier JANGAN ditambah di sini, pakai Penerimaan (PO) supaya modal dan hutang supplier tercatat. Salah transaksi kasir dibetulkan lewat Koreksi transaksi, bukan di sini. Bila stok naik sangat banyak, aplikasi minta konfirmasi: cek lagi angkanya.",
       "gambar": "/tutorial/koreksi-stok.jpg",
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "barang-rusak",
+      "bagian": "Pembelian & Stok",
+      "judul": "Barang rusak / kedaluwarsa dibuang: catat & lihat kerugiannya",
+      "ringkas": "Mengeluarkan barang busuk, kedaluwarsa, sobek, atau rijek dari stok, dan melihat total nilai kerugiannya.",
+      "halaman": ["monitor-stok"],
+      "kata_kunci": ["rusak", "kedaluwarsa", "kadaluarsa", "expired", "exp", "busuk", "basi", "rijek", "reject", "buang", "sobek", "kerugian", "barang rusak"],
+      "langkah": [
+        "Buka Gudang > Monitor Stok. Cari barangnya (nama, SKU, atau scan barcode).",
+        "Klik ikon pensil di samping angka stok.",
+        "Pada Jenis perubahan, pilih Rusak / Kedaluwarsa.",
+        "Isi Jumlah yang dibuang (bukan stok akhir). Berat pakai koma, contoh 0,87.",
+        "Isi Sebabnya bila tahu (contoh: busuk, exp 3 Des, kemasan sobek, rijek). Cek baris perubahan dan nilai kerugiannya, lalu klik Simpan. Stok Shopee ikut diperbarui.",
+        "Melihat total kerugian: di Monitor Stok klik tombol Barang Rusak, pilih tanggal, klik Tampilkan. Muncul nilai kerugian (harga modal), daftar per barang, dan siapa yang mencatat."
+      ],
+      "catatan": "JANGAN mencatat barang rusak sebagai penjualan di Kasir (misalnya pelanggan \"BARANG RIJEK\" dibayar Piutang): omzet dan piutang jadi salah. Salah catat rusak? Kembalikan stoknya lewat Hitung fisik, lalu kabari admin: catatan rusak yang salah tetap ikut terhitung di laporan. Nilai kerugian memakai modal produk saat ini; bila modal belum diisi, nilainya Rp0.",
+      "gambar": null,
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"

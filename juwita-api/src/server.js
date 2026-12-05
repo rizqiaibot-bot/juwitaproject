@@ -22,6 +22,8 @@ import { rincianPotongan, rincianRefund } from "./shopee-potongan.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { adaUbahHarga, canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
+import { alasanPenyesuaian, parseRusakQuery, SQL_BARANG_RUSAK, POLA_RUSAK, ringkasRusak } from "./barang-rusak.js";
+import { parseRiwayatQuery, sqlRiwayat, ringkasRiwayat, MAKS_BARIS } from "./akuntansi-riwayat.js";
 import { externalizeProductPhoto } from "./product-photo.js";
 import { blokAksiBatalShopee } from "./shopee-batal.js";
 import { aggregateCustomers } from "./customer-name.js";
@@ -1164,6 +1166,11 @@ async function handleDataWrite(req, res, table, method) {
   if (method === "POST") {
     const rows = Array.isArray(data) ? data : [data];
     if (rows.length === 0) return sendJson(res, 400, { error: "invalid_request" });
+    // Pencatat transaksi akuntansi diambil dari sesi, bukan dari klien: sebelumnya
+    // klien mengirim auth_user_id (kosong untuk 12 dari 14 akun) -> created_by selalu NULL.
+    if (table === "accounting_transactions" && req.user && req.user.id) {
+      for (const r of rows) if (r && typeof r === "object") r.created_by = req.user.id;
+    }
     const cols = Object.keys(rows[0]);
     if (cols.length === 0) return sendJson(res, 400, { error: "invalid_request" });
     for (const c of cols) {
@@ -1310,6 +1317,8 @@ async function handleDataWrite(req, res, table, method) {
 
   // PATCH
   const updates = data;
+  // Pencatat transaksi akuntansi tidak boleh diganti lewat ubah (hanya diisi server saat dibuat).
+  if (table === "accounting_transactions" && updates && typeof updates === "object") delete updates.created_by;
   const cols = Object.keys(updates);
   if (cols.length === 0) return sendJson(res, 400, { error: "invalid_request" });
   for (const c of cols) {
@@ -2443,6 +2452,35 @@ function normalizeAuditText(value) {
 const MAX_STOCK_ADJUSTMENT = 1000000000000; // 1e12, batas aman API
 const MAX_STOCK_DECIMALS = 6;
 
+// Riwayat Akuntansi per tanggal WIB (+ nama pencatat). Logika di akuntansi-riwayat.js.
+async function handleAkuntansiRiwayat(req, res) {
+  const q = parseRiwayatQuery(new URL(req.url, "http://localhost").searchParams);
+  if (q.error) return sendJson(res, 400, { error: q.error });
+  try {
+    const { text, params } = sqlRiwayat(q);
+    const { rows } = await pool.query(text, params);
+    const terpotong = rows.length > MAKS_BARIS;
+    const data = terpotong ? rows.slice(0, MAKS_BARIS) : rows;
+    return sendJson(res, 200, { data, ringkas: ringkasRiwayat(data), terpotong, filter: q });
+  } catch (err) {
+    console.error("akuntansi-riwayat:", err && err.message);
+    return sendJson(res, 500, { error: "server_error" });
+  }
+}
+
+// Laporan barang rusak/kedaluwarsa per tanggal WIB (dari stock_mutations, lihat barang-rusak.js).
+async function handleBarangRusak(req, res) {
+  const q = parseRusakQuery(new URL(req.url, "http://localhost").searchParams);
+  if (q.error) return sendJson(res, 400, { error: q.error });
+  try {
+    const { rows } = await pool.query(SQL_BARANG_RUSAK, [q.dari, q.sampai, POLA_RUSAK]);
+    return sendJson(res, 200, { data: ringkasRusak(rows), filter: q });
+  } catch (err) {
+    console.error("barang-rusak:", err && err.message);
+    return sendJson(res, 500, { error: "server_error" });
+  }
+}
+
 async function handleStockAdjustment(req, res) {
   const { error, data } = await readJsonBody(req, 64 * 1024);
   if (error || !data || typeof data !== "object") {
@@ -2450,7 +2488,10 @@ async function handleStockAdjustment(req, res) {
   }
   const productId = String(data.product_id || "");
   const direction = String(data.direction || "").toLowerCase();
-  const reason = normalizeAuditText(data.reason);
+  // Jenis pilihan dari Edit Stok (fisik/rusak/lainnya) -> alasan baku; tanpa jenis = alasan bebas.
+  const pilihan = alasanPenyesuaian(data.kategori, data.reason, direction, data.dari === "monitor_stok");
+  if (pilihan.error) return sendJson(res, 400, { error: pilihan.error });
+  const reason = normalizeAuditText(pilihan.reason !== null ? pilihan.reason : data.reason);
   let quantityText = "";
   if (typeof data.quantity === "number") {
     quantityText = Number.isFinite(data.quantity) ? String(data.quantity) : "";
@@ -3327,6 +3368,20 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 403, { error: "forbidden" });
     }
     return handleStockAdjustment(req, res);
+  }
+  if (req.method === "GET" && pathname === "/api/akuntansi/riwayat") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkTableAccess(user, "accounting_transactions", "read")) return sendJson(res, 403, { error: "forbidden" });
+    return handleAkuntansiRiwayat(req, res);
+  }
+  if (req.method === "GET" && pathname === "/api/persediaan/barang-rusak") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!isOwnerUser(user) && !userHasAnyMenu(user, ["persediaan", "pembelian"])) {
+      return sendJson(res, 403, { error: "forbidden" });
+    }
+    return handleBarangRusak(req, res);
   }
   if (req.method === "POST" && pathname.startsWith("/api/stock-mutations/") && pathname.endsWith("/retry")) {
     const user = await requireAuth(req, res);
