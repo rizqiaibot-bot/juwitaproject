@@ -124,7 +124,7 @@
         "Baca baris merah: Kembalikan / Tagih kekurangan ke pembeli. Selesaikan uangnya dengan pembeli, lalu klik Simpan Koreksi. Stok dan total ikut dibetulkan."
       ],
       "catatan": "Jangan membuat transaksi baru untuk membetulkan transaksi lama: stok jadi dobel. Semua koreksi tercatat (siapa, kapan, alasan) di Riwayat Koreksi.",
-      "gambar": null,
+      "gambar": "/tutorial/kasir-koreksi.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -158,7 +158,7 @@
       "kata_kunci": ["pengeluaran rutin", "gaji", "gaji harian", "listrik", "tabungan outlet", "galon", "kotak amal", "uang keluar", "laci", "tutup shift"],
       "langkah": ["Buka menu Akuntansi, klik tombol ungu Pengeluaran Rutin.", "Muncul daftar uang keluar yang biasa dicatat (minimal 2 hari dalam seminggu terakhir), lengkap dengan nominal terakhir dan jam biasanya.", "Yang biasa dibayar di shift sekarang sudah dicentang. Pakai tombol Centang shift pagi / Centang shift malam bila perlu.", "Hilangkan centang yang hari ini TIDAK dibayar (mis. karyawan libur). Ubah nominal bila beda (mis. beli plastik).", "Baris pudar bertulisan merah \"Sudah dicatat hari ini\" jangan dicentang lagi, nanti dobel.", "Cek Total di bawah tabel, klik Simpan, lalu OK. Semua masuk sekaligus sebagai Uang Keluar dari Laci Kasir.", "Pengeluaran yang tidak ada di daftar (mis. bayar supplier): tetap pakai tombol Uang Keluar biasa."],
       "catatan": "Daftar dibuat otomatis dari riwayat: keterangan yang sama (huruf besar/kecil tidak masalah) minimal 2 hari. Catatan jam 00.00-04.00 dihitung ikut malam sebelumnya. Nama pencatat kini tampil di riwayat.",
-      "gambar": null,
+      "gambar": "/tutorial/pengeluaran-rutin.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -330,7 +330,7 @@
         "Melihat total kerugian: di Monitor Stok klik tombol Barang Rusak, pilih tanggal, klik Tampilkan. Muncul nilai kerugian (harga modal), daftar per barang, dan siapa yang mencatat."
       ],
       "catatan": "JANGAN mencatat barang rusak sebagai penjualan di Kasir (misalnya pelanggan \"BARANG RIJEK\" dibayar Piutang): omzet dan piutang jadi salah. Salah catat rusak? Kembalikan stoknya lewat Hitung fisik, lalu kabari admin: catatan rusak yang salah tetap ikut terhitung di laporan. Nilai kerugian memakai modal produk saat ini; bila modal belum diisi, nilainya Rp0.",
-      "gambar": null,
+      "gambar": "/tutorial/barang-rusak.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
@@ -413,7 +413,7 @@
         "Karyawan berhenti kerja: klik Edit, ubah Status menjadi Nonaktif, Simpan. Akun tidak bisa dipakai login lagi, tapi riwayat transaksinya tetap utuh."
       ],
       "catatan": "Hanya owner yang bisa mengelola akun. Pilih Nonaktif, bukan Hapus, untuk karyawan yang keluar: Hapus tidak bisa dibatalkan. Hak menu baru terlihat setelah karyawan memuat ulang aplikasi atau login ulang.",
-      "gambar": null,
+      "gambar": "/tutorial/kelola-akun-karyawan.jpg",
       "video": null,
       "pdf": null,
       "diperbarui": "5 Des 2026"
