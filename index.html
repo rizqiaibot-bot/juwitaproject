@@ -4448,6 +4448,9 @@
         // ke API lokal (PostgreSQL lokal). Tanpa dependency cloud eksternal.
         // ============================================================
         function makeLocalDb() {
+            // Bila server menolak ?select= (500, mis. web ter-deploy lebih dulu), jangan coba lagi 10 menit:
+            // Monitor Stok menyegarkan tiap 15 detik, tanpa ini tiap tarikan jadi 2 permintaan.
+            let selectMatiSampai = 0;
             function qsOf(state) {
                 const q = [];
                 for (const k in state.filters) q.push(encodeURIComponent(k) + "=" + encodeURIComponent(state.filters[k]));
@@ -4484,11 +4487,13 @@
                 else if (state.mode === "update") res = await apiFetch("/api/data/" + table + qsOf(state), { method: "PATCH", body: state.data });
                 else if (state.mode === "delete") res = await apiFetch("/api/data/" + table + qsOf(state), { method: "DELETE", body: {} });
                 else {
+                    if (state.cols && Date.now() < selectMatiSampai) state.cols = null;
                     res = await apiFetch("/api/data/" + table + qsOf(state));
                     // Server lama (belum kenal ?select=) membaca "select" sebagai saringan -> 500: ulangi tanpa pilihan kolom.
                     if (!res.ok && res.status === 500 && state.cols) {
                         state.cols = null;
                         res = await apiFetch("/api/data/" + table + qsOf(state));
+                        if (res.ok) selectMatiSampai = Date.now() + 10 * 60 * 1000;
                     }
                 }
                 if (!res.ok) return { data: null, error: { message: (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status) } };

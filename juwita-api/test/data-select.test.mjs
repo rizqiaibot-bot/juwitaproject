@@ -68,6 +68,15 @@ test("sb: insert(...).select() / update tidak membawa select; server lama (500) 
     "/api/data/products?order=id&dir=desc&select=id&limit=1",
     "/api/data/products?order=id&dir=desc&limit=1",
   ]);
+  // Sesudah server terbukti menolak select: tarikan berikutnya langsung tanpa select (1 permintaan, bukan 2).
+  await vm.runInContext(`sb.from('products').select('id,stock').order('id', { ascending: true })`, c);
+  assert.deepEqual(c.url.slice(4), ["/api/data/products?order=id&dir=asc"]);
+  // 500 yang tetap 500 tanpa select = galat server biasa: tidak menandai select mati.
+  const e = buatSb(() => ({ ok: false, status: 500, data: { error: "internal_error" } }));
+  await vm.runInContext(`sb.from('products').select('id,stock')`, e);
+  e.jawab = (u) => ok([{ id: 1, stock: 1 }]);
+  await vm.runInContext(`sb.from('products').select('id,stock')`, e);
+  assert.equal(e.url[2], "/api/data/products?select=id%2Cstock");
   // Galat lain (403) tidak diulang.
   const d = buatSb(() => ({ ok: false, status: 403, data: { error: "forbidden" } }));
   const g = await vm.runInContext(`sb.from('products').select('id,stock')`, d);
