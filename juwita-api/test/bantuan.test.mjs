@@ -156,6 +156,10 @@ test("rekap-channel-kas: teks cetak sesuai isi cetakan Harian (d5770bc: channel 
   const s = t.langkah.join(" ");
   assert.match(s, /Harian channel POS[^.]*Per Kasir/); assert.match(s, /Detail Transaksi hanya tampil di layar/);
   assert.match(s, /Channel lain tetap dicetak lengkap/);
+  // Daftar channel di teks = pilihan di layar (dulu "Cus Jati Kramat" tidak disebut).
+  const opsi = [...HTML.match(/<select id="rekapChannel"[^>]*>([\s\S]*?)<\/select>/)[1].matchAll(/<option value="[^"]*">([^<]+)</g)].map(m => m[1]);
+  assert.equal(t.langkah.find(x => x.startsWith("Channel:")), "Channel: " + opsi.join(" / ") + ". Layar dan cetakan ikut pilihan ini.");
+  assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "jati kramat" })[0]?.id, "rekap-channel-kas");
   assert.match(HTML, /const cetakRinci = showDetail && rekapChannelValue\(\) !== "pos";/);
   assert.match(HTML, /onclick="printRekapPenjualan\(\)"[^>]*><i class="fas fa-print"><\/i> Print</);
   assert.match(s, /Unduh PDF/); assert.match(HTML, /onclick="unduhRekapPdf\(\)"[^>]*><i class="fas fa-file-pdf"><\/i> Unduh PDF</);
