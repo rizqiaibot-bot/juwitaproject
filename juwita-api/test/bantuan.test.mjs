@@ -155,7 +155,8 @@ test("rekap-channel-kas: teks cetak sesuai isi cetakan Harian (d5770bc: channel 
   const t = DATA.tutorial.find(x => x.id === "rekap-channel-kas");
   const s = t.langkah.join(" ");
   assert.match(s, /Harian channel POS[^.]*Per Kasir/); assert.match(s, /Detail Transaksi hanya tampil di layar/);
-  assert.match(s, /Channel lain tetap dicetak lengkap/);
+  assert.match(s, /Channel Shopee 1\/2 dicetak sampai Rincian per Produk/); assert.match(s, /Semua dan Cus Jati Kramat tetap dicetak lengkap/);
+  assert.match(HTML, /const cetakTrx = cetakRinci && \["s1", "s2"\]/);
   // Daftar channel di teks = pilihan di layar (dulu "Cus Jati Kramat" tidak disebut).
   const opsi = [...HTML.match(/<select id="rekapChannel"[^>]*>([\s\S]*?)<\/select>/)[1].matchAll(/<option value="[^"]*">([^<]+)</g)].map(m => m[1]);
   assert.equal(t.langkah.find(x => x.startsWith("Channel:")), "Channel: " + opsi.join(" / ") + ". Layar dan cetakan ikut pilihan ini.");
