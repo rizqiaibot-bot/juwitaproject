@@ -344,7 +344,7 @@
       "judul": "Barang rusak / kedaluwarsa dibuang: catat & lihat kerugiannya",
       "ringkas": "Mengeluarkan barang busuk, kedaluwarsa, sobek, atau rijek dari stok, dan melihat total nilai kerugiannya.",
       "halaman": ["monitor-stok"],
-      "kata_kunci": ["rusak", "kedaluwarsa", "kadaluarsa", "expired", "exp", "busuk", "basi", "rijek", "reject", "buang", "sobek", "kerugian", "barang rusak"],
+      "kata_kunci": ["rusak", "kedaluwarsa", "kadaluarsa", "expired", "exp", "ed", "busuk", "basi", "rijek", "reject", "buang", "sobek", "kerugian", "barang rusak"],
       "langkah": [
         "Buka Gudang > Monitor Stok. Cari barangnya (nama, SKU, atau scan barcode).",
         "Klik ikon pensil di samping angka stok.",

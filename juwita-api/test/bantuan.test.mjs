@@ -141,6 +141,7 @@ test("kata cari umum kasir/staf -> tutorial yang tepat paling atas (uji 90 kata,
     void: "kasir-koreksi", "batal transaksi": "kasir-koreksi", "hapus barang": "kasir-koreksi", "stok habis": "koreksi-stok",
     telur: "kasir-timbang", password: "mulai-di-sini", "lupa password": "mulai-di-sini", "reset password": "kelola-akun-karyawan",
     "ganti password": "kelola-akun-karyawan", laci: "catat-pengeluaran-laci", qris: "kasir-bayar-nontunai", login: "mulai-di-sini",
+    ed: "barang-rusak", edc: "kasir-bayar-nontunai", // "ED" = sebutan staf untuk kedaluwarsa (alasan barang rusak live)
   };
   for (const [k, id] of Object.entries(harap)) {
     assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: k })[0]?.id, id, "kata: " + k);
