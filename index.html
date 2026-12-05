@@ -15542,7 +15542,7 @@
                     <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Bayar:</strong> ${beliStatusBadge(p.payment_status)} &nbsp;&nbsp; <strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)}</div>
                     <div><strong>Total:</strong> Rp ${total.toLocaleString('id-ID')} &nbsp;&nbsp; (${receivedTotal}/${totalQty} item diterima)</div>
-                    ${p.notes ? `<div><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
+                    ${p.notes ? `<div style="white-space:pre-line;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY</th><th>DITERIMA</th><th>HARGA BELI</th><th>SUBTOTAL</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 ${getMenuPermissions('pembelian') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
@@ -15556,12 +15556,27 @@
             document.getElementById("beliDetailModal").classList.add("active");
         }
 
+        // Jejak ubah status bayar ditambahkan ke catatan PO, mis. "[Lunas 2026-12-05 09.55 oleh Dika]".
+        function beliCatatanBayar(notesLama, status, nama, tgl, jam) {
+            const baris = "[" + (status === 'Lunas' ? 'Lunas' : 'Batal lunas') + " " + tgl + " " + String(jam || '').replace(':', '.') + " oleh " + (nama || '-') + "]";
+            const lama = String(notesLama || '').trim();
+            return lama ? lama + "\n" + baris : baris;
+        }
+
         async function beliSetPayStatus(id, status) {
             const p = purchasesData.find(x => Number(x.id) === Number(id));
             if (!p) return;
-            const { error } = await sb.from('purchases').update({ payment_status: status }).eq('id', id);
+            // Satu klik dulu langsung mengubah hutang puluhan juta tanpa jejak (tinjau 5 Des): minta konfirmasi + catat siapa/kapan.
+            const nominal = "Rp " + beliTotalOf(p).toLocaleString('id-ID');
+            const tanya = status === 'Lunas'
+                ? "Tandai PO " + p.po_number + " (" + beliSupplierName(p.supplier_id) + ", " + nominal + ") sudah LUNAS dibayar?"
+                : "Kembalikan PO " + p.po_number + " (" + nominal + ") ke BELUM LUNAS?";
+            if (!confirm(tanya)) return;
+            const notes = beliCatatanBayar(p.notes, status, currentUserName(), wibDate(), wibTime());
+            const { error } = await sb.from('purchases').update({ payment_status: status, notes }).eq('id', id);
             if (error) { showToast("Gagal ubah status bayar: " + error.message); return; }
             p.payment_status = status;
+            p.notes = notes;
             showToast("PO " + p.po_number + ": status bayar " + status);
             renderDataPembelian();
             openBeliDetail(id);
@@ -15638,7 +15653,7 @@
                     <div><strong>Supplier:</strong> ${escHtml(beliSupplierName(p.supplier_id))}</div>
                     <div><strong>Tanggal:</strong> ${beliTglJam(p)}</div>
                     <div><strong>Status Terima:</strong> ${beliStatusBadge(p.receiving_status)} &nbsp;&nbsp; <strong>Total:</strong> Rp ${total.toLocaleString('id-ID')}</div>
-                    ${p.notes ? `<div style="background:#fff7ed;border-left:3px solid #f59e0b;padding:6px 10px;margin-top:6px;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
+                    ${p.notes ? `<div style="background:#fff7ed;border-left:3px solid #f59e0b;padding:6px 10px;margin-top:6px;white-space:pre-line;"><strong>Catatan:</strong> ${escHtml(p.notes)}</div>` : ''}
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>ITEM</th><th>QTY PO</th><th>SUDAH DITERIMA</th><th>SISA</th><th>HARGA BELI</th><th>TERIMA SEKARANG</th></tr></thead><tbody>${itemsHtml}</tbody></table></div>
                 <button id="penerimaanSaveBtn" class="checkout-btn" style="width:100%;margin-top:12px;" onclick="receivePenerimaanItems(${p.id})"><i class="fas fa-check"></i> Simpan Penerimaan</button>

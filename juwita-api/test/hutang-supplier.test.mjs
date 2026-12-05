@@ -67,3 +67,22 @@ test("kartu, filter Belum Lunas, dan catatan PO ada di index.html", () => {
   assert.match(HTML, /renderBeliHutangKartu\(\);/);
   assert.equal((HTML.match(/\$\{p\.notes \?/g) || []).length, 2, "catatan PO tampil di detail PO & penerimaan");
 });
+
+// Tinjau 5 Des: Tandai Lunas dulu sekali klik tanpa jejak. Kini konfirmasi + jejak di catatan PO.
+test("jejak status bayar ditambahkan ke catatan PO tanpa menghapus catatan lama", () => {
+  const c = {};
+  vm.createContext(c);
+  vm.runInContext(ambilFungsi("beliCatatanBayar"), c);
+  assert.equal(c.beliCatatanBayar(null, "Lunas", "Dika", "2026-12-05", "09:55"), "[Lunas 2026-12-05 09.55 oleh Dika]");
+  assert.equal(
+    c.beliCatatanBayar("Draf dari nota WA 06.10 - mohon dicek", "Belum", "Nabila", "2026-12-06", "10:01"),
+    "Draf dari nota WA 06.10 - mohon dicek\n[Batal lunas 2026-12-06 10.01 oleh Nabila]");
+  assert.equal(c.beliCatatanBayar("  ", "Lunas", "", "2026-12-05", "08:00"), "[Lunas 2026-12-05 08.00 oleh -]");
+});
+
+test("Tandai Lunas meminta konfirmasi dan menyimpan jejak di notes", () => {
+  const f = ambilFungsi("beliSetPayStatus");
+  assert.match(f, /if \(!confirm\(/);
+  assert.match(f, /update\(\{ payment_status: status, notes \}\)/);
+  assert.ok(f.indexOf("confirm(") < f.indexOf(".update("), "konfirmasi harus sebelum simpan");
+});
