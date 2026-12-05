@@ -17,9 +17,9 @@
         "Di dalam tutorial: angka merah di gambar = nomor langkah. Klik gambar untuk memperbesar. Tombol Cetak / PDF untuk dicetak dan ditempel di meja kerja.",
         "Hari pertama, baca sesuai tugas. Kasir: Transaksi kasir, Bayar QRIS/EDC/Transfer, Salah input setelah transaksi, Tutup buku. Gudang: Proses pesanan Shopee, urutan prioritas kurir, Barang datang, koreksi stok, barang rusak. Admin: Tambah produk, Hutang ke supplier, Pengeluaran.",
         "Muncul tulisan \"Versi baru Juwita One tersedia\" di bawah layar? Selesaikan atau Simpan transaksi yang sedang berjalan dulu, lalu klik Muat Ulang.",
-        "Selesai kerja atau HP/komputer akan dipakai orang lain: klik Logout di pojok kanan atas (di layar kasir komputer: tombol Menu garis tiga > Logout)."
+        "Selesai kerja atau HP/komputer akan dipakai orang lain: klik Logout di pojok kanan atas (di layar kasir komputer: klik tombol garis tiga bertuliskan nama depanmu di kanan atas > Logout)."
       ],
-      "catatan": "Jangan meminjamkan akun: nama kasir di transaksi dan nama pengubah stok tercatat sesuai akun yang login. Lupa password: minta owner klik Reset Password, lalu terima password baru lewat chat pribadi (jangan ditulis di grup). Diminta login ulang di tengah kerja (sesi habis setelah 12 jam): login saja, isi keranjang tidak hilang. Masih bingung: tanya di grup JUWITA ONE.",
+      "catatan": "Jangan meminjamkan akun: nama kasir di transaksi dan nama pengubah stok tercatat sesuai akun yang login. Lupa password: minta owner klik Reset Password, lalu terima password baru lewat chat pribadi (jangan ditulis di grup). Diminta login ulang di tengah kerja (sesi habis setelah 12 jam): login saja di kotak yang muncul, isi keranjang tidak hilang. Jangan muat ulang halaman dulu: keranjang yang belum diproses akan hilang (pakai Simpan bila perlu). Masih bingung: tanya di grup JUWITA ONE.",
       "gambar": "/tutorial/mulai-di-sini.jpg",
       "video": null,
       "pdf": null,

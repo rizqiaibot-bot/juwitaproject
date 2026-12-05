@@ -114,6 +114,12 @@ test("mulai-di-sini: paling atas di menu Bantuan, tidak merebut hasil cari umum,
   assert.match(HTML, /posMenuClose\(\);doLogout\(\)/); // Menu kasir > Logout
   assert.match(HTML, /Sesi login \(JWT\) berlaku 12 jam/); assert.match(s, /12 jam/);
   assert.match(HTML, /isi keranjang tidak hilang/);
+  // tombol menu kasir bertuliskan NAMA kasir, bukan "Menu" (posBarUser diganti nama depan)
+  assert.match(HTML, /\$\("posBarUser"\)\.textContent = nm \? nm\.split\(" "\)\[0\]/);
+  assert.doesNotMatch(s, /tombol Menu garis tiga/); assert.match(s, /garis tiga bertuliskan nama depanmu/);
+  // keranjang hanya di memori (tidak di localStorage): login ulang aman, MUAT ULANG menghapusnya
+  assert.doesNotMatch(HTML, /localStorage\.setItem\([^)]*cart/i);
+  assert.match(t.catatan, /Jangan muat ulang halaman/);
   // judul tutorial yang disebut di daftar baca hari pertama masih ada
   for (const j of ["Transaksi kasir", "Bayar QRIS, EDC, Transfer", "Salah input setelah transaksi", "Tutup buku", "Proses pesanan Shopee",
     "urutan prioritas kurir", "Barang datang", "koreksi stok", "Barang rusak", "Tambah produk", "Hutang ke supplier", "Pengeluaran"]) {
