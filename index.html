@@ -13956,7 +13956,7 @@
                     if (wmProduct && kg > 0) wmAdd();
                 }
             });
-            document.getElementById("wmAdd").addEventListener("click", wmAdd);
+            // #wmAdd sudah punya onclick="wmAdd()"; dulu dipasang lagi di sini -> klik sekali jalan 2x (toast merah "Pilih produk dahulu" setelah berhasil).
 
             // --- CART BUTTONS ---
             document.getElementById("clearCartBtn").addEventListener("click", function() { cart = [];
