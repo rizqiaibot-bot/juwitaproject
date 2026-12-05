@@ -4448,10 +4448,14 @@
         // ke API lokal (PostgreSQL lokal). Tanpa dependency cloud eksternal.
         // ============================================================
         function makeLocalDb() {
+            // Bila server menolak ?select= (500, mis. web ter-deploy lebih dulu), jangan coba lagi 10 menit:
+            // Monitor Stok menyegarkan tiap 15 detik, tanpa ini tiap tarikan jadi 2 permintaan.
+            let selectMatiSampai = 0;
             function qsOf(state) {
                 const q = [];
                 for (const k in state.filters) q.push(encodeURIComponent(k) + "=" + encodeURIComponent(state.filters[k]));
                 if (state.order) { q.push("order=" + encodeURIComponent(state.order.col)); q.push("dir=" + state.order.dir); }
+                if (state.mode === "select" && state.cols) q.push("select=" + encodeURIComponent(state.cols));
                 if (state.range) { q.push("limit=" + (state.range.to - state.range.from + 1)); q.push("offset=" + state.range.from); }
                 else if (state.limit != null) q.push("limit=" + state.limit);
                 return q.length ? ("?" + q.join("&")) : "";
@@ -4459,7 +4463,11 @@
             function from(table) {
                 const state = { mode: "select", filters: {}, order: null, range: null, limit: null, data: null, single: null };
                 const b = {};
-                b.select = function () { return b; };
+                // .select("id,stock") = hanya kolom itu (dulu diabaikan: Monitor Stok tetap menarik semua kolom).
+                b.select = function (cols) {
+                    if (state.mode === "select" && typeof cols === "string" && cols.trim() && cols.trim() !== "*") state.cols = cols.replace(/\s+/g, "");
+                    return b;
+                };
                 b.insert = function (rows) { state.mode = "insert"; state.data = rows; return b; };
                 b.update = function (data) { state.mode = "update"; state.data = data; return b; };
                 b.delete = function () { state.mode = "delete"; return b; };
@@ -4478,7 +4486,16 @@
                 if (state.mode === "insert") res = await apiFetch("/api/data/" + table, { method: "POST", body: state.data });
                 else if (state.mode === "update") res = await apiFetch("/api/data/" + table + qsOf(state), { method: "PATCH", body: state.data });
                 else if (state.mode === "delete") res = await apiFetch("/api/data/" + table + qsOf(state), { method: "DELETE", body: {} });
-                else res = await apiFetch("/api/data/" + table + qsOf(state));
+                else {
+                    if (state.cols && Date.now() < selectMatiSampai) state.cols = null;
+                    res = await apiFetch("/api/data/" + table + qsOf(state));
+                    // Server lama (belum kenal ?select=) membaca "select" sebagai saringan -> 500: ulangi tanpa pilihan kolom.
+                    if (!res.ok && res.status === 500 && state.cols) {
+                        state.cols = null;
+                        res = await apiFetch("/api/data/" + table + qsOf(state));
+                        if (res.ok) selectMatiSampai = Date.now() + 10 * 60 * 1000;
+                    }
+                }
                 if (!res.ok) return { data: null, error: { message: (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status) } };
                 let data = (res.data && res.data.data) ? res.data.data : null;
                 if (state.single === "maybe") data = (Array.isArray(data) && data.length) ? data[0] : null;
@@ -4874,6 +4891,15 @@
             return { stok: n };
         }
 
+        // Edit Produk, stok SENGAJA diubah: nilai yang ditulis adalah angka mutlak. Bila stok di server sudah
+        // berubah sejak form dibuka (penjualan POS/Shopee, penerimaan PO), menyimpan akan menghapus perubahan itu.
+        // true = basi (perlu konfirmasi). Stok server tak terbaca -> false (perilaku lama).
+        function stokBasiEditProduk(awal, sekarang) {
+            if (awal == null || String(awal).trim() === "" || sekarang == null || String(sekarang).trim() === "") return false;
+            const a = Number(awal), s = Number(sekarang);
+            return Number.isFinite(a) && Number.isFinite(s) && Math.abs(a - s) > 1e-9;
+        }
+
         function isValidStockAdjustmentQty(raw) {
             const text = String(raw == null ? "" : raw).trim();
             if (!/^\d+(?:\.\d{1,6})?$/.test(text)) return false;
@@ -5219,7 +5245,9 @@
             while (true) {
                 const { data, error } = await sb
                     .from('orders')
-                    .select('orderid,date,channel,customer,total,paystatus,wmsstatus,courier,resi,shop_id,picked_at,picked_by,packed_at,packed_by,shipped_at,shipped_by,payment_method,bayar,kembalian,kasir')
+                    // Semua kolom: dulu daftar kolom di sini diabaikan (server selalu kirim *), dan layar memakai
+                    // order_time/diskon/subtotal yang tidak ada di daftar itu. Hemat hanya ~7%, risiko besar.
+                    .select('*')
                     .order('orderid', { ascending: true })
                     .range(from, from + 4999);
                 if (error) return { data: null, error };
@@ -5240,7 +5268,7 @@
             while (true) {
                 const { data, error } = await sb
                     .from('order_items')
-                    .select('id,orderid,product_id,product_name,qty,price,subtotal')
+                    .select('*') // idem: perilaku sama seperti sebelum ?select= dikenal server
                     .order('id', { ascending: true })
                     .range(from, from + 4999);
                 if (error) return { data: null, error };
@@ -13756,7 +13784,27 @@
                             return;
                         }
                         if (ubahStok) {
-                            if (!konfirmasiLonjakanStok(stockEl.dataset.awal, ubahStok.stok)) return;
+                            let dasarStok = stockEl.dataset.awal;
+                            let stokKini = null;
+                            try {
+                                const cek = await sb.from('products').select('*').eq('id', editingProductId).maybeSingle();
+                                if (!cek.error && cek.data) stokKini = cek.data.stock;
+                            } catch (e) { stokKini = null; }
+                            if (stokBasiEditProduk(dasarStok, stokKini)) {
+                                // Data lokal ikut basi: tanpa ini "buka Edit lagi" menampilkan angka lama yang sama.
+                                const prodLokal = products.find(x => String(x.id) === String(editingProductId));
+                                if (prodLokal) prodLokal.stock = stokKini;
+                                if (!confirm("Stok " + name + " sudah berubah dari " + formatStockQty(Number(dasarStok)) + " menjadi " + formatStockQty(Number(stokKini)) +
+                                    " sejak form ini dibuka (ada penjualan/penerimaan).\nTetap ubah stok menjadi " + formatStockQty(ubahStok.stok) + "?\n\n" +
+                                    "Pilih Batal untuk memuat stok terbaru ke form (belum disimpan). Untuk hitung fisik lebih aman lewat Monitor Stok.")) {
+                                    stockEl.value = String(Number(stokKini));
+                                    stockEl.dataset.awal = stockEl.value;
+                                    showToast("Stok di form diperbarui ke angka terbaru: " + formatStockQty(Number(stokKini)) + ". Belum disimpan.");
+                                    return;
+                                }
+                                dasarStok = stokKini;
+                            }
+                            if (!konfirmasiLonjakanStok(dasarStok, ubahStok.stok)) return;
                             updates.stock = ubahStok.stok;
                         }
                     }
@@ -16336,9 +16384,18 @@
             return !!awal && !!kini && awal !== kini;
         }
 
+        // Halaman yang sedang jalan lebih tua dari berkas di server? document.lastModified = Last-Modified
+        // respons halaman ini (jam lokal, presisi detik). Tanpa header -> berisi jam muat -> tidak pernah "lebih tua".
+        function halamanLebihLama(docLastModified, headerLastModified) {
+            const d = Date.parse(String(docLastModified || "")), h = Date.parse(String(headerLastModified || ""));
+            if (!isFinite(d) || !isFinite(h)) return false;
+            return h - d > 2000;
+        }
+
         (function () {
             const JEDA_CEK_MS = 3 * 60 * 1000;
             let tandaAwal = null;
+            let basi = false;
             let sudahTampil = false;
             let ditutupSampai = 0;
 
@@ -16347,18 +16404,26 @@
                     const url = location.pathname + (location.pathname.indexOf("?") === -1 ? "?" : "&") + "_v=" + Date.now();
                     const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
                     if (!res.ok) return null;
-                    return tandaVersiDariHeader(res.headers.get("last-modified"), res.headers.get("etag"));
+                    const lm = res.headers.get("last-modified");
+                    const tanda = tandaVersiDariHeader(lm, res.headers.get("etag"));
+                    return tanda ? { tanda: tanda, lm: lm } : null;
                 } catch (e) {
                     return null;
                 }
             }
 
             async function cekVersi() {
-                if (document.hidden || sudahTampil) return;
+                // Cek pertama tetap jalan walau tab tersembunyi: dulu tab yang dibuka di latar belakang mengambil
+                // tanda awal baru saat pertama dilihat -> deploy di sela itu tak pernah memunculkan spanduk.
+                if (sudahTampil || (document.hidden && tandaAwal)) return;
                 const kini = await ambilTanda();
                 if (!kini) return;
-                if (!tandaAwal) { tandaAwal = kini; return; }
-                if (versiBerubah(tandaAwal, kini) && Date.now() >= ditutupSampai) {
+                if (!tandaAwal) {
+                    tandaAwal = kini.tanda;
+                    basi = halamanLebihLama(document.lastModified, kini.lm);
+                }
+                if (document.hidden) return;
+                if ((basi || versiBerubah(tandaAwal, kini.tanda)) && Date.now() >= ditutupSampai) {
                     sudahTampil = true;
                     const bar = document.getElementById("versiBaruBar");
                     if (bar) bar.style.display = "flex";
