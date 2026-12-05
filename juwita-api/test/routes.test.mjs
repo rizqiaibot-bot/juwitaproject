@@ -210,6 +210,17 @@ class FakePool {
       captured.stockMutation = params;
       return { rows: [] };
     }
+    if (sql.includes("FROM accounting_transactions t LEFT JOIN app_users u")) {
+      captured.riwayat = { sql, params };
+      return { rows: [
+        { id: 2, type: "OUT", amount: 150000, akun_dari: 1, akun_ke: null, dicatat_oleh: "Nabila" },
+        { id: 1, type: "POS_SALE", amount: 20000, akun_dari: null, akun_ke: 1, dicatat_oleh: null },
+      ] };
+    }
+    if (sql.startsWith("INSERT INTO accounting_transactions (")) {
+      captured.accInsert = { sql, params };
+      return { rows: [{ id: 99 }] };
+    }
     throw new Error("UNEXPECTED_QUERY: " + sql.slice(0, 140));
   }
 
@@ -1608,4 +1619,32 @@ test("Revisi PO menolak data tidak sah (qty diterima > qty, ganti produk, harga 
   });
   assert.equal(swap.status, 400);
   assert.equal(swap.data.error, "product_change_not_allowed");
+});
+
+test("riwayat akuntansi: perlu akses akuntansi, saring per tanggal WIB + ringkasan", async () => {
+  assert.equal((await call("/api/akuntansi/riwayat?dari=2026-12-04", "GET", "pos-id")).status, 403);
+  assert.equal((await call("/api/akuntansi/riwayat?dari=4-12-2026", "GET", "owner-id")).status, 400);
+  const r = await call("/api/akuntansi/riwayat?dari=2026-12-04&sampai=2026-12-04&jenis=manual&akun=CASH", "GET", "owner-id");
+  assert.equal(r.status, 200);
+  assert.deepEqual(captured.riwayat.params, ["2026-12-04", "2026-12-04", "CASH"]);
+  assert.match(captured.riwayat.sql, /AT TIME ZONE 'Asia\/Jakarta'/);
+  assert.match(captured.riwayat.sql, /t\.type <> 'POS_SALE'/);
+  assert.equal(r.data.data[0].dicatat_oleh, "Nabila");
+  assert.deepEqual(r.data.ringkas, { jumlah: 2, masuk: 20000, keluar: 150000, pindah: 0 });
+  assert.equal(r.data.terpotong, false);
+});
+
+test("uang keluar banyak sekaligus: created_by diisi dari sesi, bukan dari klien", async () => {
+  delete captured.accInsert;
+  const rows = [
+    { type: "OUT", keterangan: "GAJI SONI", amount: 150000, akun_dari: 1, akun_ke: null, created_by: null },
+    { type: "OUT", keterangan: "LISTRIK", amount: 400000, akun_dari: 1, akun_ke: null, created_by: "palsu" },
+  ];
+  const r = await call("/api/data/accounting_transactions", "POST", "owner-id", rows);
+  assert.equal(r.status, 200);
+  const cols = captured.accInsert.sql.match(/\(([^)]*)\) VALUES/)[1].split(",").map((c) => c.trim());
+  const iCb = cols.indexOf("created_by");
+  assert.ok(iCb >= 0);
+  assert.equal(captured.accInsert.params[iCb], "owner-id");
+  assert.equal(captured.accInsert.params[cols.length + iCb], "owner-id");
 });

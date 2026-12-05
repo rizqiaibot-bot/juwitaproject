@@ -4107,11 +4107,27 @@
                 <button class="checkout-btn" style="width:auto;padding:9px 16px;font-size:0.78rem;background:var(--danger);" onclick="accShowForm('OUT')"><i class="fas fa-arrow-up"></i> Uang Keluar</button>
                 <button class="checkout-btn" style="width:auto;padding:9px 16px;font-size:0.78rem;background:var(--primary);" onclick="accShowForm('TRANSFER')"><i class="fas fa-arrows-left-right"></i> Transfer Antar Akun</button>
                 <button class="checkout-btn" style="width:auto;padding:9px 16px;font-size:0.78rem;background:#f59e0b;" onclick="accShowForm('PIUTANG')"><i class="fas fa-hand-holding-usd"></i> Pembayaran Piutang</button>
+                <button class="checkout-btn" style="width:auto;padding:9px 16px;font-size:0.78rem;background:#7c3aed;" onclick="accRutinBuka()" title="Pengeluaran yang dicatat hampir tiap hari (gaji harian, listrik, galon, dll) disimpan sekaligus"><i class="fas fa-list-check"></i> Pengeluaran Rutin</button>
             </div>
 
             <div id="accFormPanel" class="form-card" style="display:none;"></div>
 
             <div style="font-size:0.9rem;font-weight:800;margin:10px 0;color:var(--text-primary);"><i class="fas fa-clock-rotate-left" style="color:var(--primary);margin-right:6px;"></i>Riwayat Transaksi</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:8px;">
+                <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Dari</label><input type="date" id="accFDari" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()" /></div>
+                <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Sampai</label><input type="date" id="accFSampai" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()" /></div>
+                <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Jenis</label><select id="accFJenis" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()">
+                    <option value="manual" selected>Semua kecuali Penjualan POS</option>
+                    <option value="keluar">Uang Keluar</option>
+                    <option value="masuk">Uang Masuk</option>
+                    <option value="pindah">Transfer / Pembayaran Piutang</option>
+                    <option value="pos">Penjualan POS</option>
+                    <option value="semua">Semua</option>
+                </select></div>
+                <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Akun</label><select id="accFAkun" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()"><option value="">Semua akun</option></select></div>
+                <button class="close-modal-btn" style="width:auto;padding:7px 12px;font-size:0.75rem;margin:0;" onclick="accFilterHariIni()">Hari ini</button>
+            </div>
+            <div id="accRingkas" style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:8px;"></div>
             <div class="table-wrapper"><table>
                 <thead><tr><th>TANGGAL</th><th>AKUN</th><th>MASUK</th><th>KELUAR</th><th>KETERANGAN</th><th>AKSI</th></tr></thead>
                 <tbody id="accHistoryBody"><tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted);">Belum ada transaksi.</td></tr></tbody>
@@ -10199,8 +10215,10 @@
                 if (ac.error) throw new Error(ac.error.message);
                 const cash = (ac.data || []).find(function (a) { return a.code === "CASH"; });
                 if (!cash) throw new Error("akun Laci Kasir (CASH) tidak ditemukan");
-                const tx = await sb.from("accounting_transactions").select("*").order("trx_date", { ascending: false }).limit(1000);
-                if (tx.error) throw new Error(tx.error.message);
+                // Per tanggal di server (dulu 1.000 transaksi terakhir = ±3 hari: tanggal lama jadi kosong).
+                const res = await apiFetch("/api/akuntansi/riwayat?dari=" + encodeURIComponent(tanggal) + "&sampai=" + encodeURIComponent(tanggal) + "&jenis=manual&akun=CASH");
+                if (!res.ok) throw new Error(res.status === 403 ? "forbidden" : ((res.data && res.data.error) || ("HTTP " + res.status)));
+                const tx = { data: (res.data && res.data.data) || [] };
                 const names = {};
                 (ac.data || []).forEach(function (a) { names[a.id] = a.name; });
                 const rows = (tx.data || []).filter(function (t) {
@@ -14254,7 +14272,8 @@
                 '<td>' + akun + '</td>' +
                 '<td style="color:var(--success);font-weight:700;">' + masuk + '</td>' +
                 '<td style="color:var(--danger);font-weight:700;">' + keluar + '</td>' +
-                '<td>' + escHtml(t.keterangan || "") + ' <span style="opacity:.6;font-size:.7rem;">[' + label + ']</span></td>' +
+                '<td>' + escHtml(t.keterangan || "") + ' <span style="opacity:.6;font-size:.7rem;">[' + label + ']</span>' +
+                    (t.dicatat_oleh ? ' <span style="opacity:.6;font-size:.7rem;white-space:nowrap;"><i class="fas fa-user"></i> ' + escHtml(t.dicatat_oleh) + '</span>' : '') + '</td>' +
                 '<td>' + aksi + '</td>' +
                 '</tr>';
         }
@@ -14271,7 +14290,7 @@
             const body = document.getElementById("accHistoryBody");
             if (body) {
                 if (!txns.length) {
-                    body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted);">Belum ada transaksi.</td></tr>';
+                    body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted);">Tidak ada transaksi pada tanggal/jenis ini.</td></tr>';
                 } else {
                     body.innerHTML = txns.map(accHistoryRow).join("");
                 }
@@ -14340,18 +14359,228 @@
             } catch (e) {
                 console.warn("Akuntansi load akun error:", e && e.message);
             }
+            accFilterIsiAkun();
+            const f = accFilterNilai();
             try {
+                // Riwayat disaring di server per tanggal WIB (dulu: 200 transaksi terakhir,
+                // tenggelam oleh ±300 Penjualan POS per hari).
                 const [balRes, txRes] = await Promise.all([
                     sb.from("v_account_balance").select("*").order("sort_order"),
-                    sb.from("accounting_transactions").select("*").order("trx_date", { ascending: false }).limit(200)
+                    apiFetch("/api/akuntansi/riwayat?" + accRiwayatQs(f))
                 ]);
                 if (balRes.error) throw new Error(balRes.error.message);
-                if (txRes.error) throw new Error(txRes.error.message);
-                accTxns = txRes.data || [];
-                renderAccountingUI(balRes.data || [], txRes.data || []);
+                if (!txRes.ok) throw new Error((txRes.data && txRes.data.error) || ("HTTP " + txRes.status));
+                accTxns = (txRes.data && txRes.data.data) || [];
+                renderAccountingUI(balRes.data || [], accTxns);
+                accRenderRingkas(txRes.data && txRes.data.ringkas, txRes.data && txRes.data.terpotong);
             } catch (e) {
                 console.warn("Akuntansi load data error:", e && e.message);
             }
+        }
+
+        // ===== Pengeluaran Rutin =====
+        // Bukti 2-4 Des: tiap malam ±20 uang keluar laci yang SAMA (gaji harian per orang, listrik,
+        // tabungan outlet, internet, galon, kotak amal) diketik satu per satu (±25 menit).
+        // Daftar diambil dari riwayat 8 hari: keterangan yang muncul >= 2 hari lain = rutin.
+        // Hari operasional = jam WIB dikurangi 4 jam (catatan jam 01.00 ikut malam sebelumnya).
+        const ACC_RUTIN_GESER_JAM = 4;
+        function accOpTanggal(iso) {
+            const d = new Date(new Date(iso).getTime() + (7 - ACC_RUTIN_GESER_JAM) * 3600000);
+            return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+        }
+        function accJamWib(iso) {
+            const d = new Date(new Date(iso).getTime() + 7 * 3600000);
+            if (isNaN(d.getTime())) return 0;
+            let j = d.getUTCHours() + d.getUTCMinutes() / 60;
+            if (j < ACC_RUTIN_GESER_JAM) j += 24; // 01.00 = lanjutan shift malam
+            return j;
+        }
+        function accRutinKunci(k) {
+            return String(k || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+        }
+        function accRutinShift(jam) { return jam < 17 ? "pagi" : "malam"; }
+        function accRutinDaftar(rows, kasId, sekarangIso) {
+            const hariIni = accOpTanggal(sekarangIso);
+            const shiftNow = accRutinShift(accJamWib(sekarangIso));
+            const grup = {};
+            (rows || []).forEach(function (t) {
+                if (t.type !== "OUT" || t.ref_type || Number(t.akun_dari) !== Number(kasId)) return;
+                const kunci = accRutinKunci(t.keterangan);
+                if (!kunci) return;
+                const g = grup[kunci] || (grup[kunci] = { kunci: kunci, hari: {}, jam: [], akhir: null });
+                const tgl = accOpTanggal(t.trx_date);
+                g.hari[tgl] = true;
+                if (tgl !== hariIni) g.jam.push(accJamWib(t.trx_date));
+                if (!g.akhir || String(t.trx_date) > String(g.akhir.trx_date)) g.akhir = t;
+            });
+            const hasil = [];
+            Object.keys(grup).forEach(function (k) {
+                const g = grup[k];
+                const sudah = !!g.hari[hariIni];
+                const hariLain = Object.keys(g.hari).filter(function (d) { return d !== hariIni; }).length;
+                if (hariLain < 2) return;
+                const jam = g.jam.slice().sort(function (a, b) { return a - b; });
+                const jamBiasa = jam[Math.floor(jam.length / 2)];
+                const shift = accRutinShift(jamBiasa);
+                hasil.push({
+                    kunci: k, keterangan: String(g.akhir.keterangan || "").trim(), amount: Number(g.akhir.amount) || 0,
+                    hari: hariLain, jamBiasa: jamBiasa, shift: shift, sudah: sudah, centang: !sudah && shift === shiftNow
+                });
+            });
+            hasil.sort(function (a, b) { return a.jamBiasa - b.jamBiasa || a.kunci.localeCompare(b.kunci); });
+            return hasil;
+        }
+        function accRutinJamTeks(j) {
+            const jj = Math.floor(j) % 24, mm = Math.round((j - Math.floor(j)) * 60);
+            return String(jj).padStart(2, "0") + "." + String(Math.min(mm, 59)).padStart(2, "0");
+        }
+
+        let accRutinData = [];
+        async function accRutinBuka() {
+            const panel = document.getElementById("accFormPanel");
+            if (!panel) return;
+            if (accAccounts.length === 0) await loadAccounting();
+            const kas = accAccounts.find(function (a) { return a.code === "CASH"; });
+            if (!kas) { showToast("Akun Laci Kasir tidak ditemukan"); return; }
+            panel.innerHTML = '<div style="padding:10px;color:var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> Memuat pengeluaran rutin...</div>';
+            panel.style.display = "block";
+            const hariIni = String(wibDate()).slice(0, 10);
+            const dari = new Date(Date.parse(hariIni + "T00:00:00Z") - 8 * 86400000).toISOString().slice(0, 10);
+            const res = await apiFetch("/api/akuntansi/riwayat?dari=" + dari + "&sampai=" + hariIni + "&jenis=keluar&akun=CASH");
+            if (!res.ok) { panel.innerHTML = ""; panel.style.display = "none"; showToast("Gagal memuat riwayat: " + ((res.data && res.data.error) || res.status)); return; }
+            accRutinData = accRutinDaftar((res.data && res.data.data) || [], kas.id, new Date().toISOString());
+            let html = '<div style="font-weight:800;margin-bottom:6px;"><i class="fas fa-list-check" style="color:#7c3aed;"></i> Pengeluaran Rutin dari Laci Kasir</div>' +
+                '<div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:10px;line-height:1.5;">Diambil dari uang keluar yang dicatat minimal 2 hari dalam seminggu terakhir. Centang yang memang dibayar sekarang, ubah nominal bila beda, lalu Simpan sekali. Yang sudah dicatat hari ini tidak dicentang supaya tidak dobel.</div>';
+            if (!accRutinData.length) {
+                html += '<div style="padding:12px;color:var(--text-muted);">Belum ada pengeluaran rutin (keterangan yang sama minimal 2 hari).</div>' +
+                    '<button class="close-modal-btn" style="margin-top:8px;" onclick="accCloseForm()">Tutup</button>';
+                panel.innerHTML = html;
+                return;
+            }
+            html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
+                '<button class="close-modal-btn" style="width:auto;padding:6px 10px;font-size:0.72rem;margin:0;" onclick="accRutinCentang(\'pagi\')">Centang shift pagi</button>' +
+                '<button class="close-modal-btn" style="width:auto;padding:6px 10px;font-size:0.72rem;margin:0;" onclick="accRutinCentang(\'malam\')">Centang shift malam</button>' +
+                '<button class="close-modal-btn" style="width:auto;padding:6px 10px;font-size:0.72rem;margin:0;background:var(--text-muted);" onclick="accRutinCentang(\'\')">Kosongkan</button></div>' +
+                '<div class="table-wrapper"><table><thead><tr><th></th><th>KETERANGAN</th><th>NOMINAL (Rp)</th><th>BIASANYA</th></tr></thead><tbody>';
+            accRutinData.forEach(function (r, i) {
+                html += '<tr' + (r.sudah ? ' style="opacity:.55;"' : '') + '>' +
+                    '<td><input type="checkbox" id="accRtC' + i + '"' + (r.centang ? ' checked' : '') + ' onchange="accRutinTotal()" /></td>' +
+                    '<td><input type="text" id="accRtK' + i + '" class="form-control" style="padding:5px 8px;min-width:160px;" value="' + accEscAttr(r.keterangan) + '" />' +
+                    (r.sudah ? '<div style="font-size:0.68rem;color:var(--danger);font-weight:700;">Sudah dicatat hari ini</div>' : '') + '</td>' +
+                    '<td><input type="text" inputmode="numeric" id="accRtN' + i + '" class="form-control" style="padding:5px 8px;width:110px;text-align:right;" value="' + r.amount + '" oninput="accRutinTotal()" /></td>' +
+                    '<td style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">' + r.hari + ' hari, jam ' + accRutinJamTeks(r.jamBiasa) + '</td></tr>';
+            });
+            html += '</tbody></table></div>' +
+                '<div id="accRutinTotal" style="font-weight:700;margin:10px 0;"></div>' +
+                '<div style="display:flex;gap:10px;"><button class="checkout-btn" style="flex:1;" id="accRutinSimpanBtn" onclick="accRutinSimpan()">Simpan</button>' +
+                '<button class="close-modal-btn" style="flex:1;background:var(--text-muted);margin:0;" onclick="accCloseForm()">Batal</button></div>';
+            panel.innerHTML = html;
+            accRutinTotal();
+            panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        function accRutinCentang(shift) {
+            accRutinData.forEach(function (r, i) {
+                const c = document.getElementById("accRtC" + i);
+                if (c) c.checked = !!shift && r.shift === shift && !r.sudah;
+            });
+            accRutinTotal();
+        }
+        function accRutinPilihan() {
+            const out = [];
+            accRutinData.forEach(function (r, i) {
+                const c = document.getElementById("accRtC" + i);
+                if (!c || !c.checked) return;
+                const k = String((document.getElementById("accRtK" + i) || {}).value || "").trim();
+                const n = parseInt(String((document.getElementById("accRtN" + i) || {}).value || "").replace(/\D/g, ""), 10) || 0;
+                out.push({ keterangan: k, amount: n, sudah: r.sudah });
+            });
+            return out;
+        }
+        function accRutinTotal() {
+            const el = document.getElementById("accRutinTotal");
+            if (!el) return;
+            const p = accRutinPilihan();
+            const tot = p.reduce(function (s, x) { return s + x.amount; }, 0);
+            el.textContent = p.length + " dipilih · Total " + accFmtRp(tot);
+            const b = document.getElementById("accRutinSimpanBtn");
+            if (b) b.textContent = p.length ? ("Simpan " + p.length + " pengeluaran") : "Simpan";
+        }
+        async function accRutinSimpan() {
+            if (accSaving) return;
+            const kas = accAccounts.find(function (a) { return a.code === "CASH"; });
+            const p = accRutinPilihan();
+            if (!kas) { showToast("Akun Laci Kasir tidak ditemukan"); return; }
+            if (!p.length) { showToast("Belum ada yang dicentang"); return; }
+            if (p.some(function (x) { return !x.amount; })) { showToast("Ada nominal kosong/0 pada baris yang dicentang"); return; }
+            if (p.some(function (x) { return !x.keterangan; })) { showToast("Ada keterangan kosong pada baris yang dicentang"); return; }
+            const tot = p.reduce(function (s, x) { return s + x.amount; }, 0);
+            const dobel = p.filter(function (x) { return x.sudah; }).length;
+            if (!confirm("Simpan " + p.length + " uang keluar dari Laci Kasir, total " + accFmtRp(tot) + "?" +
+                (dobel ? "\n\nPERHATIAN: " + dobel + " di antaranya SUDAH dicatat hari ini." : ""))) return;
+            const payload = p.map(function (x) {
+                return { type: "OUT", keterangan: x.keterangan, amount: x.amount, akun_dari: kas.id, akun_ke: null };
+            });
+            accSaving = true;
+            try {
+                const { error } = await sb.from("accounting_transactions").insert(payload);
+                if (error) throw new Error(error.message);
+                accCloseForm();
+                showToast(p.length + " pengeluaran tersimpan (" + accFmtRp(tot) + ")");
+                loadAccounting();
+            } catch (e) {
+                showToast("Gagal simpan: " + ((e && e.message) ? e.message : "gagal"));
+            } finally {
+                accSaving = false;
+            }
+        }
+
+        function accRiwayatQs(f) {
+            let qs = "dari=" + encodeURIComponent(f.dari) + "&sampai=" + encodeURIComponent(f.sampai) + "&jenis=" + encodeURIComponent(f.jenis);
+            if (f.akun) qs += "&akun=" + encodeURIComponent(f.akun);
+            return qs;
+        }
+
+        // Nilai filter riwayat; tanggal kosong/terbalik dibetulkan ke hari ini.
+        function accFilterNilai() {
+            const hariIni = String(wibDate()).slice(0, 10);
+            const g = function (id) { const el = document.getElementById(id); return el ? el.value : ""; };
+            let dari = g("accFDari") || hariIni, sampai = g("accFSampai") || dari;
+            if (sampai < dari) sampai = dari;
+            const elD = document.getElementById("accFDari"), elS = document.getElementById("accFSampai");
+            if (elD && !elD.value) elD.value = dari;
+            if (elS && !elS.value) elS.value = sampai;
+            return { dari: dari, sampai: sampai, jenis: g("accFJenis") || "manual", akun: g("accFAkun") || "" };
+        }
+
+        function accFilterIsiAkun() {
+            const sel = document.getElementById("accFAkun");
+            if (!sel || sel.options.length > 1 || !accAccounts.length) return;
+            accAccounts.forEach(function (a) {
+                const o = document.createElement("option");
+                o.value = a.code; o.textContent = a.name;
+                sel.appendChild(o);
+            });
+        }
+
+        function accFilterUbah() { loadAccounting(); }
+
+        function accFilterHariIni() {
+            const hariIni = String(wibDate()).slice(0, 10);
+            const elD = document.getElementById("accFDari"), elS = document.getElementById("accFSampai");
+            if (elD) elD.value = hariIni;
+            if (elS) elS.value = hariIni;
+            loadAccounting();
+        }
+
+        function accRenderRingkas(r, terpotong) {
+            const el = document.getElementById("accRingkas");
+            if (!el) return;
+            if (!r) { el.textContent = ""; return; }
+            let h = '<strong>' + r.jumlah + '</strong> transaksi · Masuk <strong style="color:var(--success);">' + accFmtRp(r.masuk) +
+                '</strong> · Keluar <strong style="color:var(--danger);">' + accFmtRp(r.keluar) + '</strong>';
+            if (r.pindah) h += ' · Pindah antar akun ' + accFmtRp(r.pindah);
+            if (terpotong) h += ' <span style="color:var(--danger);">(terlalu banyak, persempit tanggal)</span>';
+            el.innerHTML = h;
         }
         // ============================================================
         // MODUL PEMBELIAN (PO) — suppliers / purchases / purchase_items

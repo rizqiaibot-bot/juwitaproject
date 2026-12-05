@@ -142,12 +142,26 @@
         "Isi Nominal (Rp). Contoh: 10000.",
         "Keluar dari Akun: pilih Laci Kasir (wajib, agar masuk tutup buku tunai).",
         "Isi Keterangan. Contoh: Bensin motor antar pesanan.",
-        "Klik Simpan. Pengeluaran muncul di Rekap Penjualan > Harian > Kas Tunai."
+        "Klik Simpan. Pengeluaran muncul di Rekap Penjualan > Harian > Kas Tunai dan di Riwayat Transaksi Akuntansi (pilih tanggal di atas tabel)."
       ],
       "gambar": "/tutorial/catat-pengeluaran-laci.jpg",
       "video": null,
       "pdf": null,
-      "diperbarui": "1 Des 2026"
+      "diperbarui": "5 Des 2026"
+    },
+    {
+      "id": "pengeluaran-rutin",
+      "bagian": "Kasir",
+      "judul": "Pengeluaran rutin (gaji harian, listrik, galon) sekali simpan",
+      "ringkas": "Tidak perlu mengetik belasan uang keluar satu per satu tiap tutup shift.",
+      "halaman": ["akuntansi"],
+      "kata_kunci": ["pengeluaran rutin", "gaji", "gaji harian", "listrik", "tabungan outlet", "galon", "kotak amal", "uang keluar", "laci", "tutup shift"],
+      "langkah": ["Buka menu Akuntansi, klik tombol ungu Pengeluaran Rutin.", "Muncul daftar uang keluar yang biasa dicatat (minimal 2 hari dalam seminggu terakhir), lengkap dengan nominal terakhir dan jam biasanya.", "Yang biasa dibayar di shift sekarang sudah dicentang. Pakai tombol Centang shift pagi / Centang shift malam bila perlu.", "Hilangkan centang yang hari ini TIDAK dibayar (mis. karyawan libur). Ubah nominal bila beda (mis. beli plastik).", "Baris pudar bertulisan merah \"Sudah dicatat hari ini\" jangan dicentang lagi, nanti dobel.", "Cek Total di bawah tabel, klik Simpan, lalu OK. Semua masuk sekaligus sebagai Uang Keluar dari Laci Kasir.", "Pengeluaran yang tidak ada di daftar (mis. bayar supplier): tetap pakai tombol Uang Keluar biasa."],
+      "catatan": "Daftar dibuat otomatis dari riwayat: keterangan yang sama (huruf besar/kecil tidak masalah) minimal 2 hari. Catatan jam 00.00-04.00 dihitung ikut malam sebelumnya. Nama pencatat kini tampil di riwayat.",
+      "gambar": null,
+      "video": null,
+      "pdf": null,
+      "diperbarui": "5 Des 2026"
     },
     {
       "id": "rekap-channel-kas",
