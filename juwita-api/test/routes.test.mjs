@@ -217,6 +217,10 @@ class FakePool {
         { id: 1, type: "POS_SALE", amount: 20000, akun_dari: null, akun_ke: 1, dicatat_oleh: null },
       ] };
     }
+    if (sql.startsWith("UPDATE accounting_transactions SET")) {
+      captured.accUpdate = { sql, params };
+      return { rows: [{ id: 5 }], rowCount: 1 };
+    }
     if (sql.startsWith("INSERT INTO accounting_transactions (")) {
       captured.accInsert = { sql, params };
       return { rows: [{ id: 99 }] };
@@ -1647,4 +1651,13 @@ test("uang keluar banyak sekaligus: created_by diisi dari sesi, bukan dari klien
   assert.ok(iCb >= 0);
   assert.equal(captured.accInsert.params[iCb], "owner-id");
   assert.equal(captured.accInsert.params[cols.length + iCb], "owner-id");
+});
+
+test("ubah transaksi akuntansi: created_by dari klien diabaikan (pencatat tidak bisa diganti)", async () => {
+  delete captured.accUpdate;
+  const r = await call("/api/data/accounting_transactions?id=5", "PATCH", "owner-id", { keterangan: "LISTRIK", amount: 400000, created_by: "palsu" });
+  assert.equal(r.status, 200);
+  assert.ok(captured.accUpdate, "UPDATE dijalankan");
+  assert.doesNotMatch(captured.accUpdate.sql, /created_by/);
+  assert.ok(!captured.accUpdate.params.includes("palsu"));
 });

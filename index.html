@@ -14469,7 +14469,13 @@
                     apiFetch("/api/akuntansi/riwayat?" + accRiwayatQs(f))
                 ]);
                 if (balRes.error) throw new Error(balRes.error.message);
-                if (!txRes.ok) throw new Error((txRes.data && txRes.data.error) || ("HTTP " + txRes.status));
+                if (!txRes.ok) {
+                    // Saldo tetap tampil; riwayat dikosongkan + alasan (dulu: layar diam, riwayat tanggal lama tetap tampil).
+                    accTxns = [];
+                    renderAccountingUI(balRes.data || [], accTxns);
+                    accRenderGagal((txRes.data && txRes.data.error) || ("HTTP " + txRes.status));
+                    return;
+                }
                 accTxns = (txRes.data && txRes.data.data) || [];
                 renderAccountingUI(balRes.data || [], accTxns);
                 accRenderRingkas(txRes.data && txRes.data.ringkas, txRes.data && txRes.data.terpotong);
@@ -14628,7 +14634,12 @@
                 showToast(p.length + " pengeluaran tersimpan (" + accFmtRp(tot) + ")");
                 loadAccounting();
             } catch (e) {
-                showToast("Gagal simpan: " + ((e && e.message) ? e.message : "gagal"));
+                // Bisa jadi tersimpan di server tapi jawaban putus (sinyal): muat ulang daftar supaya
+                // tanda "Sudah dicatat hari ini" terbaru tampil sebelum menekan Simpan lagi (cegah dobel).
+                showToast("Gagal simpan: " + ((e && e.message) ? e.message : "gagal") + ". Daftar dimuat ulang, cek tanda 'Sudah dicatat hari ini' sebelum simpan lagi.");
+                accSaving = false;
+                accRutinBuka();
+                loadAccounting();
             } finally {
                 accSaving = false;
             }
@@ -14670,6 +14681,19 @@
             if (elD) elD.value = hariIni;
             if (elS) elS.value = hariIni;
             loadAccounting();
+        }
+
+        function accRenderGagal(kode) {
+            const pesan = {
+                rentang_terlalu_panjang: "Rentang tanggal maksimal 62 hari. Persempit tanggal Dari/Sampai.",
+                rentang_terbalik: "Tanggal Sampai lebih awal dari Dari.",
+                tanggal_tidak_valid: "Tanggal tidak valid.",
+                forbidden: "Perlu akses menu Akuntansi untuk melihat riwayat."
+            }[kode] || ("Riwayat gagal dimuat (" + kode + "). Coba lagi.");
+            const el = document.getElementById("accRingkas");
+            if (el) el.innerHTML = '<span style="color:var(--danger);font-weight:700;">' + escHtml(pesan) + '</span>';
+            const body = document.getElementById("accHistoryBody");
+            if (body) body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--danger);">' + escHtml(pesan) + '</td></tr>';
         }
 
         function accRenderRingkas(r, terpotong) {

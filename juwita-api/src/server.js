@@ -1316,6 +1316,8 @@ async function handleDataWrite(req, res, table, method) {
 
   // PATCH
   const updates = data;
+  // Pencatat transaksi akuntansi tidak boleh diganti lewat ubah (hanya diisi server saat dibuat).
+  if (table === "accounting_transactions" && updates && typeof updates === "object") delete updates.created_by;
   const cols = Object.keys(updates);
   if (cols.length === 0) return sendJson(res, 400, { error: "invalid_request" });
   for (const c of cols) {
