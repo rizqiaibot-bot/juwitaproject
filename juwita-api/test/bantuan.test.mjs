@@ -120,3 +120,7 @@ test("mulai-di-sini: paling atas di menu Bantuan, tidak merebut hasil cari umum,
     assert.ok(DATA.tutorial.some(x => x.judul.toLowerCase().includes(j.toLowerCase())), "judul tidak ada: " + j);
   }
 });
+
+test("cari 'laci' -> tutorial laci kasir paling atas (dulu kasir-bayar-nontunai menang seri: ringkasnya menyebut 'kas laci')", () => {
+  assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "laci" })[0]?.id, "catat-pengeluaran-laci");
+});

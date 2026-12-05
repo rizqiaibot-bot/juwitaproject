@@ -94,7 +94,7 @@
       "id": "kasir-bayar-nontunai",
       "bagian": "Kasir",
       "judul": "Bayar QRIS, EDC, Transfer, Piutang, dan bayar campuran (split)",
-      "ringkas": "Pilih cara bayar yang benar supaya kas laci dan rekening cocok.",
+      "ringkas": "Pilih cara bayar yang benar supaya uang tunai dan rekening cocok.",
       "halaman": ["pos"],
       "kata_kunci": ["qris", "edc", "debit", "kartu", "transfer", "bank", "bca", "bri", "piutang", "hutang", "split", "campuran", "bayar"],
       "langkah": [
