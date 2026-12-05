@@ -4452,6 +4452,7 @@
                 const q = [];
                 for (const k in state.filters) q.push(encodeURIComponent(k) + "=" + encodeURIComponent(state.filters[k]));
                 if (state.order) { q.push("order=" + encodeURIComponent(state.order.col)); q.push("dir=" + state.order.dir); }
+                if (state.mode === "select" && state.cols) q.push("select=" + encodeURIComponent(state.cols));
                 if (state.range) { q.push("limit=" + (state.range.to - state.range.from + 1)); q.push("offset=" + state.range.from); }
                 else if (state.limit != null) q.push("limit=" + state.limit);
                 return q.length ? ("?" + q.join("&")) : "";
@@ -4459,7 +4460,11 @@
             function from(table) {
                 const state = { mode: "select", filters: {}, order: null, range: null, limit: null, data: null, single: null };
                 const b = {};
-                b.select = function () { return b; };
+                // .select("id,stock") = hanya kolom itu (dulu diabaikan: Monitor Stok tetap menarik semua kolom).
+                b.select = function (cols) {
+                    if (state.mode === "select" && typeof cols === "string" && cols.trim() && cols.trim() !== "*") state.cols = cols.replace(/\s+/g, "");
+                    return b;
+                };
                 b.insert = function (rows) { state.mode = "insert"; state.data = rows; return b; };
                 b.update = function (data) { state.mode = "update"; state.data = data; return b; };
                 b.delete = function () { state.mode = "delete"; return b; };
@@ -4478,7 +4483,14 @@
                 if (state.mode === "insert") res = await apiFetch("/api/data/" + table, { method: "POST", body: state.data });
                 else if (state.mode === "update") res = await apiFetch("/api/data/" + table + qsOf(state), { method: "PATCH", body: state.data });
                 else if (state.mode === "delete") res = await apiFetch("/api/data/" + table + qsOf(state), { method: "DELETE", body: {} });
-                else res = await apiFetch("/api/data/" + table + qsOf(state));
+                else {
+                    res = await apiFetch("/api/data/" + table + qsOf(state));
+                    // Server lama (belum kenal ?select=) membaca "select" sebagai saringan -> 500: ulangi tanpa pilihan kolom.
+                    if (!res.ok && res.status === 500 && state.cols) {
+                        state.cols = null;
+                        res = await apiFetch("/api/data/" + table + qsOf(state));
+                    }
+                }
                 if (!res.ok) return { data: null, error: { message: (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status) } };
                 let data = (res.data && res.data.data) ? res.data.data : null;
                 if (state.single === "maybe") data = (Array.isArray(data) && data.length) ? data[0] : null;
@@ -5219,7 +5231,9 @@
             while (true) {
                 const { data, error } = await sb
                     .from('orders')
-                    .select('orderid,date,channel,customer,total,paystatus,wmsstatus,courier,resi,shop_id,picked_at,picked_by,packed_at,packed_by,shipped_at,shipped_by,payment_method,bayar,kembalian,kasir')
+                    // Semua kolom: dulu daftar kolom di sini diabaikan (server selalu kirim *), dan layar memakai
+                    // order_time/diskon/subtotal yang tidak ada di daftar itu. Hemat hanya ~7%, risiko besar.
+                    .select('*')
                     .order('orderid', { ascending: true })
                     .range(from, from + 4999);
                 if (error) return { data: null, error };
@@ -5240,7 +5254,7 @@
             while (true) {
                 const { data, error } = await sb
                     .from('order_items')
-                    .select('id,orderid,product_id,product_name,qty,price,subtotal')
+                    .select('*') // idem: perilaku sama seperti sebelum ?select= dikenal server
                     .order('id', { ascending: true })
                     .range(from, from + 4999);
                 if (error) return { data: null, error };

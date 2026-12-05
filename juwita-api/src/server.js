@@ -26,6 +26,7 @@ import { alasanPenyesuaian, parseRusakQuery, SQL_BARANG_RUSAK, POLA_RUSAK, ringk
 import { parseRiwayatQuery, sqlRiwayat, ringkasRiwayat, MAKS_BARIS } from "./akuntansi-riwayat.js";
 import { externalizeProductPhoto } from "./product-photo.js";
 import { blokAksiBatalShopee } from "./shopee-batal.js";
+import { parseSelectCols, kolomDariDaftar } from "./data-select.js";
 import { aggregateCustomers } from "./customer-name.js";
 import { createPushRunner, pushCallbackUrl, pushPartnerKeys, pushShopIds, verifyPushSignature, parseOrderPush } from "./shopee-push.js";
 import { fetchMessages, submitPrompt, changesStatus, approveDeploy, cancelChanges, activity } from "./jffbot.js";
@@ -587,7 +588,7 @@ async function handleDataGet(req, res, table, user) {
   const params = [];
   let idx = 1;
   for (const [k, v] of u.searchParams) {
-    if (["order", "dir", "limit", "offset"].includes(k)) continue;
+    if (["order", "dir", "limit", "offset", "select"].includes(k)) continue;
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k)) continue;
     filters.push(`${k} = $${idx++}`);
     params.push(v);
@@ -607,9 +608,15 @@ async function handleDataGet(req, res, table, user) {
        (check_in_photo IS NOT NULL)  AS has_check_in_photo,
        (check_out_photo IS NOT NULL) AS has_check_out_photo`
     : (TABLE_READ_COLUMNS[table] || "*");
+  // ?select=id,stock -> hanya kolom itu (tidak berlaku untuk foto presensi terbatas).
+  const pilih = restrictedAttendancePhotos ? null : parseSelectCols(u.searchParams.get("select"), {
+    forbidden: FORBIDDEN_COLUMNS,
+    allowed: TABLE_READ_COLUMNS[table] ? kolomDariDaftar(TABLE_READ_COLUMNS[table]) : null,
+  });
+  if (pilih && pilih.error) return sendJson(res, 400, { error: pilih.error });
   try {
     const { rows } = await pool.query(
-      `SELECT ${readCols} FROM ${table}${where}${order} LIMIT $${idx++} OFFSET $${idx++}`,
+      `SELECT ${pilih || readCols} FROM ${table}${where}${order} LIMIT $${idx++} OFFSET $${idx++}`,
       [...params, limit, offset]
     );
     if (restrictedAttendancePhotos) {
@@ -621,6 +628,8 @@ async function handleDataGet(req, res, table, user) {
     }
     sendJson(res, 200, { data: rows });
   } catch (err) {
+    // Kolom pilihan tidak ada di tabel (42703) = salah permintaan, bukan galat server.
+    if (pilih && err && err.code === "42703") return sendJson(res, 400, { error: "invalid_column" });
     console.error(`data GET ${table} failed:`, err.message);
     sendJson(res, 500, { error: "internal_error" });
   }
@@ -1231,7 +1240,7 @@ async function handleDataWrite(req, res, table, method) {
               row.name,
               0,
               initialStock,
-              "Produk Baru"
+              "Produk Baru" + olehPelaku(req)
             );
           }
         }
@@ -1394,7 +1403,7 @@ async function handleDataWrite(req, res, table, method) {
           row.name || before.name,
           qtyBefore,
           qtyAfter,
-          "Perubahan Stok"
+          "Perubahan Stok" + olehPelaku(req)
         );
       }
       await client.query("COMMIT");
@@ -2171,7 +2180,7 @@ async function handleGudangReceive(req, res, purchaseId) {
           qty,
           qtyBefore,
           qtyAfter,
-          "Penerimaan PO " + (purchase.po_number || purchaseId),
+          "Penerimaan PO " + (purchase.po_number || purchaseId) + olehPelaku(req),
         ]
       );
       received.push({
@@ -2445,6 +2454,12 @@ function normalizeAuditText(value) {
     .replace(/[\u0000-\u001F\u007F]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// " - oleh <nama>" untuk keterangan mutasi stok (siapa yang mengubah). Kosong bila tak diketahui.
+function olehPelaku(req) {
+  const nama = normalizeAuditText(req && req.user && req.user.name);
+  return nama ? " - oleh " + nama : "";
 }
 
 // --- Penyesuaian stok pusat (Persediaan/Pembelian/owner) ---
