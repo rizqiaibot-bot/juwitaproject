@@ -116,3 +116,45 @@ test("klik tanggal di Rincian per Hari membuka rekap Harian tanggal itu", () => 
   assert.equal(c.el.rekapPerHariSection.style.display, "none");
   assert.equal(c.el.rekapTransaksi.innerText, 1);
 });
+
+test("cetak/PDF Harian channel POS cukup sampai Per Kasir (tanpa Rincian per Produk & Detail Transaksi)", () => {
+  const c = buatCtx(ORDERS, ITEMS, {});
+  c.rekapPenjualanMode = "hari";
+  c.el.rekapChannel.value = "pos";
+  const html = c.rekapPenjualanCetakHtml();
+  assert.match(html, /Breakdown Pembayaran POS/);
+  assert.match(html, /Per Kasir \(POS\)<\/h3>[\s\S]*<\/table>$/);
+  assert.doesNotMatch(html, /Rincian per Produk|Detail Transaksi/);
+});
+
+test("cetak/PDF Harian channel Shopee cukup sampai Rincian per Produk (tanpa Detail Transaksi)", () => {
+  for (const ch of ["s1", "s2"]) {
+    const c = buatCtx(ORDERS, ITEMS, {});
+    vm.runInContext(`rekapPenjualanMode = "hari";
+      rekapDetailSorted = [{ orderId: "T-1", total: 1000, payStatus: "Lunas", date: "2026-12-04 10:00" }];
+      function rekapProdukRowsHtml() { return "<tr><td>BARIS-PRODUK</td></tr>"; }`, c);
+    c.el.rekapChannel.value = ch;
+    const html = c.rekapPenjualanCetakHtml();
+    assert.match(html, /Rincian per Produk[\s\S]*BARIS-PRODUK<\/td><\/tr><\/tbody><\/table>$/, ch);
+    assert.doesNotMatch(html, /Detail Transaksi|T-1/, ch);
+  }
+});
+
+test("cetak/PDF Harian channel Semua & Jati Kramat tetap lengkap (laba per produk + semua transaksi, bukan hanya halaman layar)", () => {
+  for (const ch of ["semua", "jk"]) {
+    const c = buatCtx(ORDERS, ITEMS, {});
+    vm.runInContext(`rekapPenjualanMode = "hari";
+      rekapDetailSorted = Array.from({ length: 25 }, (_, i) => ({ orderId: "T-" + i, total: 1000, payStatus: "Lunas", date: "2026-12-04 10:00" }));
+      function rekapProdukRowsHtml() { return "<tr><td>BARIS-PRODUK</td></tr>"; }`, c);
+    c.el.rekapChannel.value = ch;
+    const html = c.rekapPenjualanCetakHtml();
+    assert.match(html, /Per Kasir \(POS\)[\s\S]*Rincian per Produk[\s\S]*BARIS-PRODUK[\s\S]*Detail Transaksi/, ch);
+    assert.equal((html.match(/<td><strong>T-\d+<\/strong><\/td>/g) || []).length, 25, ch);
+  }
+  // Bulanan tidak berubah: tanpa rincian produk/detail, dengan Rincian per Hari.
+  const b = buatCtx(ORDERS, ITEMS, {});
+  b.el.rekapChannel.value = "s1";
+  const hb = b.rekapPenjualanCetakHtml();
+  assert.match(hb, /Rincian per Hari/);
+  assert.doesNotMatch(hb, /Rincian per Produk|Detail Transaksi|Per Kasir/);
+});

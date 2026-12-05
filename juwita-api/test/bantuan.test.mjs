@@ -96,3 +96,73 @@ test("cari tulisan label Proses Pesanan -> tutorial prioritas-kurir paling atas"
   assert.match(t.catatan, /6 jam/);
   assert.match(HTML, /sisa < 6 \* 3600000/);
 });
+
+test("mulai-di-sini: paling atas di menu Bantuan, tidak merebut hasil cari umum, tampilan yang dirujuk masih ada", () => {
+  assert.equal(DATA.tutorial[0].id, "mulai-di-sini"); // bagian pertama = "Mulai di sini"
+  const t = DATA.tutorial[0];
+  assert.deepEqual(t.halaman, []); // bukan tutorial halaman tertentu (tombol ? tetap membuka tutorial halaman itu)
+  assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "login" })[0]?.id, "mulai-di-sini");
+  for (const k of ["keluar", "uang keluar", "masuk", "barang masuk", "produk baru", "reset password"]) {
+    assert.notEqual(ctx.bantuanSaring(DATA.tutorial, { kata: k })[0]?.id, "mulai-di-sini", "kata: " + k);
+  }
+  const s = t.langkah.join(" ") + " " + t.catatan;
+  assert.match(HTML, /id="phoneLoginHp"/); assert.match(HTML, /id="phoneLoginPassToggle"/);
+  assert.match(HTML, /id="mobileToggleBtn"/);
+  assert.match(HTML, /Versi baru Juwita One tersedia/); assert.match(s, /Versi baru Juwita One tersedia/);
+  assert.match(HTML, />Muat Ulang</);
+  assert.match(HTML, /btn\.textContent = "Logout";\s*btn\.onclick = doLogout;/); // chip kanan atas
+  assert.match(HTML, /posMenuClose\(\);doLogout\(\)/); // Menu kasir > Logout
+  assert.match(HTML, /Sesi login \(JWT\) berlaku 12 jam/); assert.match(s, /12 jam/);
+  assert.match(HTML, /isi keranjang tidak hilang/);
+  // tombol menu kasir bertuliskan NAMA kasir, bukan "Menu" (posBarUser diganti nama depan)
+  assert.match(HTML, /\$\("posBarUser"\)\.textContent = nm \? nm\.split\(" "\)\[0\]/);
+  assert.doesNotMatch(s, /tombol Menu garis tiga/); assert.match(s, /garis tiga bertuliskan nama depanmu/);
+  // keranjang hanya di memori (tidak di localStorage): login ulang aman, MUAT ULANG menghapusnya
+  assert.doesNotMatch(HTML, /localStorage\.setItem\([^)]*cart/i);
+  assert.match(t.catatan, /Jangan muat ulang halaman/);
+  // judul tutorial yang disebut di daftar baca hari pertama masih ada
+  for (const j of ["Transaksi kasir", "Bayar QRIS, EDC, Transfer", "Salah input setelah transaksi", "Tutup buku", "Proses pesanan Shopee",
+    "urutan prioritas kurir", "Barang datang", "koreksi stok", "Barang rusak", "Tambah produk", "Hutang ke supplier", "Pengeluaran"]) {
+    assert.ok(DATA.tutorial.some(x => x.judul.toLowerCase().includes(j.toLowerCase())), "judul tidak ada: " + j);
+  }
+});
+
+test("cari 'laci' -> tutorial laci kasir paling atas (dulu kasir-bayar-nontunai menang seri: ringkasnya menyebut 'kas laci')", () => {
+  assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "laci" })[0]?.id, "catat-pengeluaran-laci");
+});
+
+test("kata cari umum kasir/staf -> tutorial yang tepat paling atas (uji 90 kata, 5 Des 12.50)", () => {
+  // Dulu: "shopee" -> Tutup buku, "rusak" -> Koreksi stok, "po" -> Transaksi kasir (cocok "pos"),
+  // "laporan"/"printer"/"void"/"stok habis"/"telur" -> kosong. Skor kini: kata utuh +1, kata di judul +2.
+  const harap = {
+    shopee: "pesanan-shopee-alur", rusak: "barang-rusak", po: "terima-barang-po", nota: "terima-barang-po",
+    "barang masuk": "terima-barang-po", laporan: "rekap-channel-kas", "laporan penjualan": "rekap-channel-kas",
+    "tutup kasir": "rekap-channel-kas", "tutup toko": "rekap-channel-kas", printer: "kasir-dasar", "print struk": "kasir-dasar",
+    void: "kasir-koreksi", "batal transaksi": "kasir-koreksi", "hapus barang": "kasir-koreksi", "stok habis": "koreksi-stok",
+    telur: "kasir-timbang", password: "mulai-di-sini", "lupa password": "mulai-di-sini", "reset password": "kelola-akun-karyawan",
+    "ganti password": "kelola-akun-karyawan", laci: "catat-pengeluaran-laci", qris: "kasir-bayar-nontunai", login: "mulai-di-sini",
+    ed: "barang-rusak", edc: "kasir-bayar-nontunai", // "ED" = sebutan staf untuk kedaluwarsa (alasan barang rusak live)
+  };
+  for (const [k, id] of Object.entries(harap)) {
+    assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: k })[0]?.id, id, "kata: " + k);
+  }
+  // karakter khusus regex di kotak cari tidak membuat error
+  for (const k of ["tombol ?", "(", "a+b", "[x"]) assert.doesNotThrow(() => ctx.bantuanSaring(DATA.tutorial, { kata: k }));
+  assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "tombol ?" })[0]?.id, "mulai-di-sini");
+});
+
+test("rekap-channel-kas: teks cetak sesuai isi cetakan Harian (d5770bc: channel POS berhenti di Per Kasir; channel lain lengkap)", () => {
+  const t = DATA.tutorial.find(x => x.id === "rekap-channel-kas");
+  const s = t.langkah.join(" ");
+  assert.match(s, /Harian channel POS[^.]*Per Kasir/); assert.match(s, /Detail Transaksi hanya tampil di layar/);
+  assert.match(s, /Channel Shopee 1\/2 dicetak sampai Rincian per Produk/); assert.match(s, /Semua dan Cus Jati Kramat tetap dicetak lengkap/);
+  assert.match(HTML, /const cetakTrx = cetakRinci && \["s1", "s2"\]/);
+  // Daftar channel di teks = pilihan di layar (dulu "Cus Jati Kramat" tidak disebut).
+  const opsi = [...HTML.match(/<select id="rekapChannel"[^>]*>([\s\S]*?)<\/select>/)[1].matchAll(/<option value="[^"]*">([^<]+)</g)].map(m => m[1]);
+  assert.equal(t.langkah.find(x => x.startsWith("Channel:")), "Channel: " + opsi.join(" / ") + ". Layar dan cetakan ikut pilihan ini.");
+  // Ditemukan lewat cari (tidak harus nomor 1: tutorial Piutang pelanggan juga menyebut Jati Kramat).
+  assert.ok(ctx.bantuanSaring(DATA.tutorial, { kata: "jati kramat" }).some(x => x.id === "rekap-channel-kas"));
+  assert.match(HTML, /const cetakRinci = showDetail && rekapChannelValue\(\) !== "pos";/);
+  assert.match(HTML, /onclick="printRekapPenjualan\(\)"[^>]*><i class="fas fa-print"><\/i> Print</);
+  assert.match(s, /Unduh PDF/); assert.match(HTML, /onclick="unduhRekapPdf\(\)"[^>]*><i class="fas fa-file-pdf"><\/i> Unduh PDF</);
+});

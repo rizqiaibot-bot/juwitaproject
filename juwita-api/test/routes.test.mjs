@@ -474,6 +474,11 @@ class FakePool {
           captured.purchaseUpdate = params;
           return { rows: [] };
         }
+        if (sql.includes("FROM stock_mutations WHERE product_id = $1 AND created_at > now() - interval '60 minutes'")) {
+          captured.perubahanParams = params;
+          if (captured.perubahanGagal) throw new Error("boom");
+          return { rows: [{ created_at: new Date("2026-12-05T05:31:00Z"), type: "OUT", quantity: "2", qty_before: "9", qty_after: "7", source: "POS: ORD-20261205-07" }] };
+        }
         if (sql.includes("INSERT INTO warehouse_opname")) {
           return { rows: [{ id: "OPN-TEST", zone: params[0], officer: params[1], status: "open" }] };
         }
@@ -1321,6 +1326,39 @@ test("Penyesuaian stok berkurang: satu transaksi dan satu mutasi", async () => {
   assert.equal(r.data.data.stock_after, 5);
   assert.equal(captured.mutationCount, 1);
   assert.deepEqual(captured.tx, ["BEGIN", "COMMIT"]);
+});
+
+test("Penyesuaian stok Monitor Stok: stok_dasar beda dgn server -> 409 stok_berubah tanpa mutasi; sama/rusak -> lanjut", async () => {
+  captured.mutationCount = 0;
+  captured.tx = [];
+  const basi = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 2, kategori: "fisik", reason: "", dari: "monitor_stok", stok_dasar: 9,
+  });
+  assert.equal(basi.status, 409);
+  assert.equal(basi.data.error, "stok_berubah");
+  assert.equal(basi.data.stock_now, 7);
+  assert.deepEqual(basi.data.perubahan, ["12.31 POS: ORD-20261205-07 (9 → 7)"]);
+  assert.deepEqual(captured.perubahanParams, ["1"]);
+  assert.equal(captured.mutationCount, 0);
+  assert.deepEqual(captured.tx, ["BEGIN", "ROLLBACK"]);
+  // Gagal membaca riwayat tidak menggagalkan 409 (daftar kosong).
+  captured.perubahanGagal = true;
+  const basi2 = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 2, kategori: "fisik", reason: "", dari: "monitor_stok", stok_dasar: 9,
+  });
+  captured.perubahanGagal = false;
+  assert.equal(basi2.status, 409);
+  assert.deepEqual(basi2.data.perubahan, []);
+  assert.equal(captured.mutationCount, 0);
+  const pas = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 2, kategori: "fisik", reason: "", dari: "monitor_stok", stok_dasar: "7",
+  });
+  assert.equal(pas.status, 200);
+  const rusak = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 1, kategori: "rusak", reason: "busuk", dari: "monitor_stok", stok_dasar: 9,
+  });
+  assert.equal(rusak.status, 200);
+  assert.equal(captured.mutationCount, 2);
 });
 
 test("Penyesuaian stok menolak jumlah nol/negatif dan stok akhir negatif", async () => {
