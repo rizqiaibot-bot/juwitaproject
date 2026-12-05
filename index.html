@@ -16355,9 +16355,18 @@
             return !!awal && !!kini && awal !== kini;
         }
 
+        // Halaman yang sedang jalan lebih tua dari berkas di server? document.lastModified = Last-Modified
+        // respons halaman ini (jam lokal, presisi detik). Tanpa header -> berisi jam muat -> tidak pernah "lebih tua".
+        function halamanLebihLama(docLastModified, headerLastModified) {
+            const d = Date.parse(String(docLastModified || "")), h = Date.parse(String(headerLastModified || ""));
+            if (!isFinite(d) || !isFinite(h)) return false;
+            return h - d > 2000;
+        }
+
         (function () {
             const JEDA_CEK_MS = 3 * 60 * 1000;
             let tandaAwal = null;
+            let basi = false;
             let sudahTampil = false;
             let ditutupSampai = 0;
 
@@ -16366,18 +16375,26 @@
                     const url = location.pathname + (location.pathname.indexOf("?") === -1 ? "?" : "&") + "_v=" + Date.now();
                     const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
                     if (!res.ok) return null;
-                    return tandaVersiDariHeader(res.headers.get("last-modified"), res.headers.get("etag"));
+                    const lm = res.headers.get("last-modified");
+                    const tanda = tandaVersiDariHeader(lm, res.headers.get("etag"));
+                    return tanda ? { tanda: tanda, lm: lm } : null;
                 } catch (e) {
                     return null;
                 }
             }
 
             async function cekVersi() {
-                if (document.hidden || sudahTampil) return;
+                // Cek pertama tetap jalan walau tab tersembunyi: dulu tab yang dibuka di latar belakang mengambil
+                // tanda awal baru saat pertama dilihat -> deploy di sela itu tak pernah memunculkan spanduk.
+                if (sudahTampil || (document.hidden && tandaAwal)) return;
                 const kini = await ambilTanda();
                 if (!kini) return;
-                if (!tandaAwal) { tandaAwal = kini; return; }
-                if (versiBerubah(tandaAwal, kini) && Date.now() >= ditutupSampai) {
+                if (!tandaAwal) {
+                    tandaAwal = kini.tanda;
+                    basi = halamanLebihLama(document.lastModified, kini.lm);
+                }
+                if (document.hidden) return;
+                if ((basi || versiBerubah(tandaAwal, kini.tanda)) && Date.now() >= ditutupSampai) {
                     sudahTampil = true;
                     const bar = document.getElementById("versiBaruBar");
                     if (bar) bar.style.display = "flex";
