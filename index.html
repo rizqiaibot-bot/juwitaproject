@@ -13791,9 +13791,17 @@
                                 if (!cek.error && cek.data) stokKini = cek.data.stock;
                             } catch (e) { stokKini = null; }
                             if (stokBasiEditProduk(dasarStok, stokKini)) {
+                                // Data lokal ikut basi: tanpa ini "buka Edit lagi" menampilkan angka lama yang sama.
+                                const prodLokal = products.find(x => String(x.id) === String(editingProductId));
+                                if (prodLokal) prodLokal.stock = stokKini;
                                 if (!confirm("Stok " + name + " sudah berubah dari " + formatStockQty(Number(dasarStok)) + " menjadi " + formatStockQty(Number(stokKini)) +
                                     " sejak form ini dibuka (ada penjualan/penerimaan).\nTetap ubah stok menjadi " + formatStockQty(ubahStok.stok) + "?\n\n" +
-                                    "Pilih Batal lalu buka Edit lagi untuk melihat stok terbaru. Untuk hitung fisik lebih aman lewat Monitor Stok.")) return;
+                                    "Pilih Batal untuk memuat stok terbaru ke form (belum disimpan). Untuk hitung fisik lebih aman lewat Monitor Stok.")) {
+                                    stockEl.value = String(Number(stokKini));
+                                    stockEl.dataset.awal = stockEl.value;
+                                    showToast("Stok di form diperbarui ke angka terbaru: " + formatStockQty(Number(stokKini)) + ". Belum disimpan.");
+                                    return;
+                                }
                                 dasarStok = stokKini;
                             }
                             if (!konfirmasiLonjakanStok(dasarStok, ubahStok.stok)) return;

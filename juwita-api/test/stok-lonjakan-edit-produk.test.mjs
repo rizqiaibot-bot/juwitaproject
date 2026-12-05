@@ -104,3 +104,53 @@ test("edit produk: stok server berubah sejak form dibuka = basi (konfirmasi); sa
   assert.equal(c.stokBasiEditProduk("", 5), false, "stok awal kosong (null di DB)");
   assert.equal(c.stokBasiEditProduk(undefined, 5), false);
 });
+
+// Tinjau 5 Des 11.16: blok "if (ubahStok)" dijalankan di vm. Dulu Batal menyarankan "buka Edit lagi", padahal
+// editProduct membaca array products lokal yang masih basi -> angka lama muncul lagi, dialog berulang.
+function jalankanBlokUbahStok({ awal, ketik, server, jawab }) {
+  const i = HTML.indexOf("if (ubahStok) {", HTML.indexOf('document.getElementById("addProductForm").addEventListener("submit"'));
+  let j = HTML.indexOf("{", i), dalam = 0;
+  for (; j < HTML.length; j++) {
+    if (HTML[j] === "{") dalam++;
+    else if (HTML[j] === "}" && --dalam === 0) break;
+  }
+  const c = buatCtx();
+  c.jawab = jawab;
+  c.toast = [];
+  c.showToast = (m) => c.toast.push(m);
+  c.products = [{ id: 7, stock: awal }];
+  c.editingProductId = 7;
+  c.name = "Tofu";
+  c.stockEl = { value: ketik, dataset: { awal } };
+  c.updates = {};
+  c.sb = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => (server === "gagal" ? { data: null, error: { message: "x" } } : { data: { id: 7, stock: server }, error: null }) }) }) }) };
+  vm.runInContext("var ubahStok = stokProdukDiubah(stockEl.dataset.awal, stockEl.value); var hasil = (async function () {" + HTML.slice(i, j + 1) + " return 'lanjut'; })();", c);
+  return c.hasil.then((h) => ({ h, c }));
+}
+
+test("edit produk: Batal saat stok basi memuat stok terbaru ke form & data lokal; OK tetap simpan", async () => {
+  let { h, c } = await jalankanBlokUbahStok({ awal: "26", ketik: "30", server: "25.000", jawab: false });
+  assert.equal(h, undefined, "Batal = tidak lanjut simpan");
+  assert.equal(c.updates.stock, undefined);
+  assert.equal(c.stockEl.value, "25");
+  assert.equal(c.stockEl.dataset.awal, "25");
+  assert.equal(c.products[0].stock, "25.000", "buka Edit lagi menampilkan angka terbaru");
+  assert.match(c.toast[0], /25/);
+
+  ({ h, c } = await jalankanBlokUbahStok({ awal: "26", ketik: "30", server: 25, jawab: true }));
+  assert.equal(h, "lanjut");
+  assert.equal(c.updates.stock, 30);
+
+  ({ h, c } = await jalankanBlokUbahStok({ awal: "26", ketik: "30", server: 26, jawab: false }));
+  assert.equal(h, "lanjut", "stok tidak berubah di server = tanpa dialog");
+  assert.equal(c.ditanya.length, 0);
+  assert.equal(c.updates.stock, 30);
+
+  ({ h, c } = await jalankanBlokUbahStok({ awal: "26", ketik: "30", server: "gagal", jawab: false }));
+  assert.equal(h, "lanjut", "stok server gagal dibaca = perilaku lama");
+  assert.equal(c.updates.stock, 30);
+
+  // lonjakan memakai stok terbaru: 2 -> 300 ditanya walau saat dibuka 50
+  ({ h, c } = await jalankanBlokUbahStok({ awal: "50", ketik: "300", server: 2, jawab: true }));
+  assert.equal(c.ditanya.length, 2, "dialog basi + dialog lonjakan");
+});
