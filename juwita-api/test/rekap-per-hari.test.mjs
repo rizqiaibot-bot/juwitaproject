@@ -116,3 +116,12 @@ test("klik tanggal di Rincian per Hari membuka rekap Harian tanggal itu", () => 
   assert.equal(c.el.rekapPerHariSection.style.display, "none");
   assert.equal(c.el.rekapTransaksi.innerText, 1);
 });
+
+test("cetak/PDF Harian cukup sampai Per Kasir (tanpa Rincian per Produk & Detail Transaksi)", () => {
+  const c = buatCtx(ORDERS, ITEMS, {});
+  c.rekapPenjualanMode = "hari";
+  const html = c.rekapPenjualanCetakHtml();
+  assert.match(html, /Breakdown Pembayaran POS/);
+  assert.match(html, /Per Kasir \(POS\)<\/h3>[\s\S]*<\/table>$/);
+  assert.doesNotMatch(html, /Rincian per Produk|Detail Transaksi/);
+});
