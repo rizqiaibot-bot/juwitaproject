@@ -15434,7 +15434,11 @@
                 const d = (Number(it.qty_received) || 0) - (Number(it.qty_received_old) || 0);
                 if (d) lines.push("- " + it.product_name + ": " + (d > 0 ? "+" : "") + d);
             }
-            const msg = "Simpan revisi PO " + poNumber + "?\n\n" + (lines.length
+            // Status bayar juga bisa diubah dari form revisi: tampilkan di konfirmasi + catat jejak seperti Tandai Lunas.
+            const bayarBerubah = payStatus !== (p.payment_status || "Belum");
+            const msg = "Simpan revisi PO " + poNumber + "?\n\n"
+                + (bayarBerubah ? "Status bayar: " + (p.payment_status || "Belum") + " -> " + payStatus + "\n\n" : "")
+                + (lines.length
                 ? "Stok akan dikoreksi:\n" + lines.slice(0, 12).join("\n") + (lines.length > 12 ? "\n... (+" + (lines.length - 12) + " lagi)" : "")
                 : "Stok tidak berubah (hanya data PO/harga).");
             if (!confirm(msg)) return;
@@ -15456,6 +15460,11 @@
                 if (!res.ok) {
                     const code = res.data && res.data.error;
                     throw new Error(code === "po_number_taken" ? ("No PO " + poNumber + " sudah dipakai") : (code || ("HTTP " + res.status)));
+                }
+                if (bayarBerubah) {
+                    const notes = beliCatatanBayar(p.notes, payStatus, currentUserName(), wibDate(), wibTime());
+                    const { error: errNote } = await sb.from('purchases').update({ notes }).eq('id', id);
+                    if (errNote) showToast("Revisi tersimpan, tapi jejak status bayar gagal dicatat: " + errNote.message);
                 }
                 const changes = (res.data && res.data.data && res.data.data.stock_changes) || [];
                 for (const c of changes) {
@@ -15567,7 +15576,8 @@
 
         // Jejak ubah status bayar ditambahkan ke catatan PO, mis. "[Lunas 2026-12-05 09.55 oleh Dika]".
         function beliCatatanBayar(notesLama, status, nama, tgl, jam) {
-            const baris = "[" + (status === 'Lunas' ? 'Lunas' : 'Batal lunas') + " " + tgl + " " + String(jam || '').replace(':', '.') + " oleh " + (nama || '-') + "]";
+            const label = status === 'Lunas' ? 'Lunas' : status === 'Sebagian' ? 'Bayar sebagian' : 'Batal lunas';
+            const baris = "[" + label + " " + tgl + " " + String(jam || '').replace(':', '.') + " oleh " + (nama || '-') + "]";
             const lama = String(notesLama || '').trim();
             return lama ? lama + "\n" + baris : baris;
         }
