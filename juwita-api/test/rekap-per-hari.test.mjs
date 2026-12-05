@@ -127,8 +127,21 @@ test("cetak/PDF Harian channel POS cukup sampai Per Kasir (tanpa Rincian per Pro
   assert.doesNotMatch(html, /Rincian per Produk|Detail Transaksi/);
 });
 
-test("cetak/PDF Harian channel selain POS tetap lengkap (laba per produk + semua transaksi, bukan hanya halaman layar)", () => {
-  for (const ch of ["semua", "s1", "s2", "jk"]) {
+test("cetak/PDF Harian channel Shopee cukup sampai Rincian per Produk (tanpa Detail Transaksi)", () => {
+  for (const ch of ["s1", "s2"]) {
+    const c = buatCtx(ORDERS, ITEMS, {});
+    vm.runInContext(`rekapPenjualanMode = "hari";
+      rekapDetailSorted = [{ orderId: "T-1", total: 1000, payStatus: "Lunas", date: "2026-12-04 10:00" }];
+      function rekapProdukRowsHtml() { return "<tr><td>BARIS-PRODUK</td></tr>"; }`, c);
+    c.el.rekapChannel.value = ch;
+    const html = c.rekapPenjualanCetakHtml();
+    assert.match(html, /Rincian per Produk[\s\S]*BARIS-PRODUK<\/td><\/tr><\/tbody><\/table>$/, ch);
+    assert.doesNotMatch(html, /Detail Transaksi|T-1/, ch);
+  }
+});
+
+test("cetak/PDF Harian channel Semua & Jati Kramat tetap lengkap (laba per produk + semua transaksi, bukan hanya halaman layar)", () => {
+  for (const ch of ["semua", "jk"]) {
     const c = buatCtx(ORDERS, ITEMS, {});
     vm.runInContext(`rekapPenjualanMode = "hari";
       rekapDetailSorted = Array.from({ length: 25 }, (_, i) => ({ orderId: "T-" + i, total: 1000, payStatus: "Lunas", date: "2026-12-04 10:00" }));

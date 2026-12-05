@@ -10632,6 +10632,9 @@
             // Rincian per Produk & Detail Transaksi tetap di layar. Channel lain
             // (Semua/Shopee/Jati Kramat) tetap dicetak lengkap: laba per produk.
             const cetakRinci = showDetail && rekapChannelValue() !== "pos";
+            // Channel Shopee 1/2: cetak cukup s.d. Rincian per Produk (TOTAL);
+            // Detail Transaksi tidak dicetak (permintaan Dika 5 Des 13.09).
+            const cetakTrx = cetakRinci && ["s1", "s2"].indexOf(rekapChannelValue()) < 0;
             // Baris detail transaksi untuk CETAK: SEMUA transaksi periode (bukan
             // hanya halaman aktif di layar). Markup sama dengan layar supaya CSS
             // print .rp-detail tetap berlaku.
@@ -10709,8 +10712,10 @@
                 (cetakRinci
                     ? '<h3>Rincian per Produk (Laba = Omzet - Modal - Potongan Shopee)</h3>' +
                       '<table><thead><tr><th>Produk</th><th>Qty</th><th>Omzet</th><th>Modal/pcs</th><th>Modal</th><th>Potongan Shopee</th><th>Laba</th></tr></thead>' +
-                      '<tbody>' + rekapProdukRowsHtml() + '</tbody></table>' +
-                      '<h3>Detail Transaksi</h3>' +
+                      '<tbody>' + rekapProdukRowsHtml() + '</tbody></table>'
+                    : '') +
+                (cetakTrx
+                    ? '<h3>Detail Transaksi</h3>' +
                       '<table class="rp-detail"><thead><tr><th>Order ID</th><th>Channel</th><th>Tanggal &amp; Jam</th><th>Total</th><th>Status</th></tr></thead>' +
                       '<tbody>' + detailRowsHtml() + '</tbody></table>'
                     : '');
