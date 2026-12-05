@@ -6956,7 +6956,8 @@
                 return (fmtOrderDate(b) || "").localeCompare(fmtOrderDate(a) || "");
             });
             // Total Rp hasil filter (pesanan Batal tidak dihitung).
-            penjualanTotalRp = filtered.reduce((s, o) => s + (o.payStatus === "Batal" ? 0 : (Number(o.total) || 0)), 0);
+            // Aturan batal SAMA dengan Rekap (rekapBukanBatal: status bayar ATAU gudang "Batal") supaya angkanya cocok.
+            penjualanTotalRp = filtered.reduce((s, o) => s + (rekapBukanBatal(o) ? (Number(o.total) || 0) : 0), 0);
             renderPenjualanPage();
         }
 

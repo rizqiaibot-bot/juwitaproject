@@ -32,6 +32,7 @@ function buatCtx(orders) {
   vm.runInContext(`var ordersData = ${JSON.stringify(orders)}; var filterStatus = "all", filterChannel = "all",
     filterWmsStatus = "all", filterSearchText = "", penjDateFrom = "", penjDateTo = "";
     var penjualanFilteredSorted = [], penjualanPage = 1, penjualanTotalRp = 0;
+    ${ambilFungsi("rekapBukanBatal")}
     ${ambilFungsi("penjualanFilterBerubah")}
     ${ambilFungsi("renderPenjualanTable")}`, ctx);
   return ctx;
@@ -80,4 +81,12 @@ test("pesanan tersimpan tanpa nama tidak lagi tercatat 'Tanpa Nama'", () => {
 
 test("pilihan channel POS 2 ada di filter", () => {
   assert.match(HTML, /<option value="POS2">POS 2<\/option>/);
+});
+
+// Tinjau 5 Des: aturan batal harus sama dengan Rekap (status bayar ATAU gudang "Batal").
+test("total Rp juga membuang pesanan yang batal di gudang saja (sama dengan Rekap)", () => {
+  const c = buatCtx(ORDERS.concat([{ orderId: "S-3", channel: "Shopee", shop_id: "724153261", total: 9000, payStatus: "Lunas", wmsStatus: "Batal", customer: "z", date: "2026-12-04 12:02" }]));
+  c.filterChannel = "Shopee1"; c.penjualanFilterBerubah();
+  assert.equal(c.penjualanFilteredSorted.length, 3);
+  assert.equal(c.penjualanTotalRp, 7000);
 });
