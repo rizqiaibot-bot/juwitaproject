@@ -43,7 +43,7 @@ async function catat(pool, r) {
 // Daftar selisih: produk terdaftar yang harga channel-nya belum sama dengan rumus.
 export async function cariSelisih(pool, { productId = null } = {}) {
   const { rows } = await pool.query(
-    `SELECT a.product_id, a.komisi, p.modal, pos.price AS kasir, s1.price AS s1, s2.price AS s2,
+    `SELECT a.product_id, a.komisi, a.retail, a.grosir, p.modal, pos.price AS kasir, s1.price AS s1, s2.price AS s2,
             (SELECT count(*) FROM product_shopee_mapping m WHERE m.product_id = p.id AND m.shop_id = '724153261')::int AS n1,
             (SELECT count(*) FROM product_shopee_mapping m WHERE m.product_id = p.id AND m.shop_id = '724153261' AND m.isi = 1 AND m.shopee_item_id IS NOT NULL)::int AS ok1,
             (SELECT count(*) FROM product_shopee_mapping m WHERE m.product_id = p.id AND m.shop_id = '1214362884')::int AS n2,
@@ -61,6 +61,7 @@ export async function cariSelisih(pool, { productId = null } = {}) {
   for (const r of rows) {
     for (const channel of CHANNELS) {
       const retail = channel === TOKO_RETAIL;
+      if ((retail ? r.retail : r.grosir) === false) continue; // toko ini ditahan untuk produk ini (promo, dll.)
       // hanya produk dengan TEPAT SATU listing satuan (isi 1) di toko itu
       if ((retail ? r.n1 : r.n2) !== 1 || (retail ? r.ok1 : r.ok2) !== 1) continue;
       const kini = retail ? r.s1 : r.s2;
