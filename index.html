@@ -4860,6 +4860,20 @@
                 "Angkanya sudah benar?\nUntuk berat/desimal pakai KOMA, mis. 22,565 kg.");
         }
 
+        // Edit Produk: stok hanya dikirim bila kotak Stok benar-benar diubah. Dulu selalu dikirim
+        // (angka saat form dibuka) -> penjualan POS/Shopee yang terjadi sementara itu "dibatalkan"
+        // diam-diam saat menyimpan nama/barcode, dan produk berstok minus gagal disimpan.
+        // false = tidak diubah, null = tidak valid, { stok } = kirim stok baru.
+        function stokProdukDiubah(awal, nilai) {
+            const t = String(nilai == null ? "" : nilai).trim();
+            const a = String(awal == null ? "" : awal).trim();
+            if (t === a) return false;
+            const n = Number(t);
+            if (t === "" || !Number.isFinite(n) || n < 0) return null;
+            if (a !== "" && Number(a) === n) return false;
+            return { stok: n };
+        }
+
         function isValidStockAdjustmentQty(raw) {
             const text = String(raw == null ? "" : raw).trim();
             if (!/^\d+(?:\.\d{1,6})?$/.test(text)) return false;
@@ -7269,7 +7283,7 @@
             if (stockLabel) stockLabel.textContent = "Stok Awal";
             ["newProdName","newProdSKU","newProdModal","newProdPrice","newProdStock","newProdLength","newProdWidth","newProdHeight","newProdWeight","newProdBarcode","newProdPLU","newProdShopeeId","newProdShopeeSku","newProdShopee2Id"].forEach(id => {
                 const el = document.getElementById(id);
-                if (el) { el.value = ""; el.disabled = false; }
+                if (el) { el.value = ""; el.disabled = false; if (el.dataset) delete el.dataset.awal; }
             });
             shopeeItemIdsLoaded = {};
             cekBarcodeFormProduk();
@@ -7314,7 +7328,7 @@
             const sg = document.getElementById("stockFieldGroup");
             if (sg) sg.style.display = canEditProductStock() ? "" : "none";
             const stockInput = document.getElementById("newProdStock");
-            if (stockInput) stockInput.value = (p.stock != null) ? p.stock : "";
+            if (stockInput) { stockInput.value = (p.stock != null) ? p.stock : ""; stockInput.dataset.awal = stockInput.value; }
             const stockLabel = document.getElementById("stockFieldLabel");
             if (stockLabel) stockLabel.textContent = "Stok Saat Ini";
             // Pre-fill foto bila sudah ada.
@@ -13735,12 +13749,16 @@
                         updates.modal = modal;
                     }
                     if (canEditProductStock()) {
-                        const stockValue = parseFloat(document.getElementById("newProdStock").value);
-                        if (!isFinite(stockValue)) {
-                            showToast("Stok harus berupa angka");
+                        const stockEl = document.getElementById("newProdStock");
+                        const ubahStok = stokProdukDiubah(stockEl.dataset.awal, stockEl.value);
+                        if (ubahStok === null) {
+                            showToast("Stok harus berupa angka 0 atau lebih");
                             return;
                         }
-                        updates.stock = stockValue;
+                        if (ubahStok) {
+                            if (!konfirmasiLonjakanStok(stockEl.dataset.awal, ubahStok.stok)) return;
+                            updates.stock = ubahStok.stok;
+                        }
                     }
                     // Hanya kirim foto bila pengguna memilih foto baru; jika tidak,
                     // field imageicon tidak disentuh agar foto lama tetap tersimpan.
@@ -13766,6 +13784,7 @@
 
                 // ADD MODE
                 if (!name || isNaN(modal) || isNaN(price) || isNaN(stock)) { showToast("Isi semua field wajib"); return; }
+                if (!konfirmasiLonjakanStok(0, stock)) return;
                 // Seed hanya untuk SKU cadangan bila kosong (SKU tidak unique-constrained di DB).
                 const seedId = products.length ? Math.max(...products.map(p => p.id)) + 1 : 1;
                 const finalSku = sku || ("SKU" + String(seedId).padStart(4, "0"));
