@@ -7568,7 +7568,7 @@
                     ${itemCell(p, { size: 48 })}
                     <button type="button" class="aksi-btn" onclick="document.getElementById('stokEditModal').remove()" aria-label="Tutup"><i class="fas fa-times"></i></button>
                 </div>
-                <div style="font-size:0.85rem;margin-bottom:10px;">Stok sekarang: <strong>${formatStockQty(before)}</strong></div>
+                <div style="font-size:0.85rem;margin-bottom:10px;">Stok sekarang: <strong id="stokEditBefore">${formatStockQty(before)}</strong></div>
                 <div class="form-group"><label>Jenis perubahan</label>
                     <div id="stokEditJenis" style="display:flex;gap:6px;flex-wrap:wrap;">
                         <button type="button" class="aksi-btn" data-jenis="fisik" onclick="stokEditPilihJenis('fisik')"><i class="fas fa-clipboard-check"></i> Hitung fisik</button>
@@ -7658,16 +7658,36 @@
         }
 
         async function submitStokEdit() {
-            const d = stokEditDelta();
+            let d = stokEditDelta();
             if (d.error) { showToast(d.error, "error"); return; }
             if (!konfirmasiLonjakanStok(d.before, d.after)) return;
             const btn = document.getElementById("stokEditSubmit");
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; }
             try {
-                const res = await apiFetch("/api/persediaan/stock-adjustments", {
-                    method: "POST",
-                    body: { product_id: d.p.id, direction: d.direction, quantity: d.qty, kategori: d.jenis, reason: d.ket, dari: "monitor_stok" }
-                });
+                const kirim = function (x) {
+                    return apiFetch("/api/persediaan/stock-adjustments", {
+                        method: "POST",
+                        body: { product_id: x.p.id, direction: x.direction, quantity: x.qty, kategori: x.jenis, reason: x.ket, dari: "monitor_stok", stok_dasar: x.before }
+                    });
+                };
+                let res = await kirim(d);
+                // Stok server berubah sejak dilihat (penjualan/penerimaan di sela): selisih lama akan membuat
+                // stok akhir != angka hitungan. Hitung ulang dari stok terbaru dan minta konfirmasi (sekali).
+                if (res.status === 409 && res.data && res.data.error === "stok_berubah" && Number.isFinite(Number(res.data.stock_now))) {
+                    const lama = d.before;
+                    d.p.stock = Number(res.data.stock_now);
+                    const elB = document.getElementById("stokEditBefore");
+                    if (elB) elB.textContent = formatStockQty(d.p.stock);
+                    renderMonitorStok();
+                    if (typeof renderCatalogTable === "function") renderCatalogTable();
+                    const d2 = stokEditDelta();
+                    if (d2.error) { showToast("Stok sudah berubah dari " + formatStockQty(lama) + " menjadi " + formatStockQty(d.p.stock) + ". " + d2.error, "error"); return; }
+                    if (!confirm("Stok " + (d.p.name || "#" + d.p.id) + " sudah berubah dari " + formatStockQty(lama) + " menjadi " + formatStockQty(d2.before) +
+                        " sejak form dibuka (ada penjualan/penerimaan).\nTetap jadikan stok " + formatStockQty(d2.after) + "?")) return;
+                    if (!konfirmasiLonjakanStok(d2.before, d2.after)) return;
+                    d = d2;
+                    res = await kirim(d);
+                }
                 if (!res.ok) {
                     const msg = (res.data && (res.data.message || res.data.error)) ? (res.data.message || res.data.error) : ("HTTP " + res.status);
                     showToast("Gagal mengubah stok: " + msg, "error");

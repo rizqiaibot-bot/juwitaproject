@@ -36,10 +36,27 @@ export function alasanPenyesuaian(kategori, keterangan, direction, dariMonitor) 
   return { reason };
 }
 
+// Hitung fisik / Lainnya di Monitor Stok: angka yang diketik adalah stok MUTLAK, tetapi yang
+// dikirim adalah selisihnya terhadap stok di layar (data lokal, bisa basi s.d. 15 dtk + selama
+// form terbuka). Bila stok server sudah berubah sejak itu (penjualan POS/Shopee, penerimaan PO),
+// selisih lama membuat stok akhir != angka hitungan. stok_dasar = stok yang dilihat staf;
+// beda dengan stok server -> true (tolak 409, layar minta konfirmasi dengan stok terbaru).
+// Rusak = jumlah relatif (dibuang N), tetap benar walau stok berubah -> tidak dicek.
+// stok_dasar kosong/tidak valid (klien lama, halaman Penyesuaian Stok) -> false (perilaku lama).
+export function stokDasarBasi(stokDasar, stokKini, kategori) {
+  if (String(kategori == null ? "" : kategori).trim().toLowerCase() === "rusak") return false;
+  if (stokDasar === undefined || stokDasar === null) return false;
+  if (typeof stokDasar !== "number" && (typeof stokDasar !== "string" || stokDasar.trim() === "")) return false;
+  const a = Number(stokDasar), b = Number(stokKini);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  return Math.abs(a - b) > 1e-9;
+}
+
 // Mutasi yang dihitung sebagai barang rusak: format baru + alasan lama yang
 // jelas menyebut exp/ED/rusak/busuk/rijek/kedaluwarsa (3 baris 3-5 Des, mis. "ED" oleh Dika 5 Des).
 // \\m / \\M = awal / akhir kata (regex PostgreSQL), agar nama "Basir" tidak terhitung "basi".
-export const POLA_RUSAK = "^Penyesuaian Stok \\(OUT\\) - (Barang rusak|.*\\m(exp|expired|ed|rusak|busuk|rijek|reject|kedaluwarsa|kedaluarsa|kadaluarsa|kadaluwarsa|basi)\\M)";
+// (?:(?! - oleh ).)* = kata dicari hanya di alasan, bukan di nama pelaku "- oleh Ed" (tinjau 5 Des 12.30).
+export const POLA_RUSAK = "^Penyesuaian Stok \\(OUT\\) - (Barang rusak|(?:(?! - oleh ).)*\\m(exp|expired|ed|rusak|busuk|rijek|reject|kedaluwarsa|kedaluarsa|kadaluarsa|kadaluwarsa|basi)\\M)";
 
 const TGL = /^\d{4}-\d{2}-\d{2}$/;
 export const MAKS_HARI = 93;

@@ -22,7 +22,7 @@ import { rincianPotongan, rincianRefund } from "./shopee-potongan.js";
 import { nextOrderNumber, formatOrderId, lockOrderDay } from "./order-id.js";
 import { syncPosOrdersToAccounting } from "./accounting-pos.js";
 import { adaUbahHarga, canKoreksi, parseKoreksiBody, planKoreksi, refundInfo } from "./pos-koreksi.js";
-import { alasanPenyesuaian, parseRusakQuery, SQL_BARANG_RUSAK, POLA_RUSAK, ringkasRusak } from "./barang-rusak.js";
+import { alasanPenyesuaian, stokDasarBasi, parseRusakQuery, SQL_BARANG_RUSAK, POLA_RUSAK, ringkasRusak } from "./barang-rusak.js";
 import { parseRiwayatQuery, sqlRiwayat, ringkasRiwayat, MAKS_BARIS } from "./akuntansi-riwayat.js";
 import { externalizeProductPhoto } from "./product-photo.js";
 import { blokAksiBatalShopee } from "./shopee-batal.js";
@@ -2562,6 +2562,15 @@ async function handleStockAdjustment(req, res) {
     if (!Number.isFinite(stockBefore) || !Number.isFinite(stockAfter)) {
       await client.query("ROLLBACK");
       return sendJson(res, 409, { error: "invalid_stock_state" });
+    }
+    // Hitung fisik dari Monitor Stok: stok berubah sejak dilihat staf -> selisih basi, minta konfirmasi.
+    if (stokDasarBasi(data.stok_dasar, stockBefore, data.kategori)) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 409, {
+        error: "stok_berubah",
+        message: "Stok sudah berubah sejak form dibuka.",
+        stock_now: stockBefore,
+      });
     }
     if (product.negative === true || stockAfter < 0) {
       await client.query("ROLLBACK");

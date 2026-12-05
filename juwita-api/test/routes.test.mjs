@@ -1323,6 +1323,28 @@ test("Penyesuaian stok berkurang: satu transaksi dan satu mutasi", async () => {
   assert.deepEqual(captured.tx, ["BEGIN", "COMMIT"]);
 });
 
+test("Penyesuaian stok Monitor Stok: stok_dasar beda dgn server -> 409 stok_berubah tanpa mutasi; sama/rusak -> lanjut", async () => {
+  captured.mutationCount = 0;
+  captured.tx = [];
+  const basi = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 2, kategori: "fisik", reason: "", dari: "monitor_stok", stok_dasar: 9,
+  });
+  assert.equal(basi.status, 409);
+  assert.equal(basi.data.error, "stok_berubah");
+  assert.equal(basi.data.stock_now, 7);
+  assert.equal(captured.mutationCount, 0);
+  assert.deepEqual(captured.tx, ["BEGIN", "ROLLBACK"]);
+  const pas = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 2, kategori: "fisik", reason: "", dari: "monitor_stok", stok_dasar: "7",
+  });
+  assert.equal(pas.status, 200);
+  const rusak = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
+    product_id: 1, direction: "out", quantity: 1, kategori: "rusak", reason: "busuk", dari: "monitor_stok", stok_dasar: 9,
+  });
+  assert.equal(rusak.status, 200);
+  assert.equal(captured.mutationCount, 2);
+});
+
 test("Penyesuaian stok menolak jumlah nol/negatif dan stok akhir negatif", async () => {
   const zero = await call("/api/persediaan/stock-adjustments", "POST", "persediaan-id", {
     product_id: 1, direction: "in", quantity: 0, reason: "Tes",
