@@ -150,9 +150,12 @@ test("kata cari umum kasir/staf -> tutorial yang tepat paling atas (uji 90 kata,
   assert.equal(ctx.bantuanSaring(DATA.tutorial, { kata: "tombol ?" })[0]?.id, "mulai-di-sini");
 });
 
-test("rekap-channel-kas: teks cetak sesuai isi cetakan Harian (d5770bc: berhenti di Per Kasir)", () => {
+test("rekap-channel-kas: teks cetak sesuai isi cetakan Harian (d5770bc: channel POS berhenti di Per Kasir; channel lain lengkap)", () => {
   const t = DATA.tutorial.find(x => x.id === "rekap-channel-kas");
   const s = t.langkah.join(" ");
-  assert.match(s, /Per Kasir/); assert.match(s, /Detail Transaksi hanya tampil di layar/);
+  assert.match(s, /Harian channel POS[^.]*Per Kasir/); assert.match(s, /Detail Transaksi hanya tampil di layar/);
+  assert.match(s, /Channel lain tetap dicetak lengkap/);
+  assert.match(HTML, /const cetakRinci = showDetail && rekapChannelValue\(\) !== "pos";/);
   assert.match(HTML, /onclick="printRekapPenjualan\(\)"[^>]*><i class="fas fa-print"><\/i> Print</);
+  assert.match(s, /Unduh PDF/); assert.match(HTML, /onclick="unduhRekapPdf\(\)"[^>]*><i class="fas fa-file-pdf"><\/i> Unduh PDF</);
 });

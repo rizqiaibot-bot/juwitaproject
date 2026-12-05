@@ -199,7 +199,7 @@
         "Channel: Semua / POS / Shopee 1 / Shopee 2. Layar dan cetakan ikut pilihan ini.",
         "Bagian Kas Tunai (Laci Kasir) muncul otomatis, berisi Uang Keluar dari Laci Kasir (menu Akuntansi).",
         "Kas bersih = Cash POS dikurangi pengeluaran. Angka ini harus sama dengan uang fisik di laci.",
-        "Klik Print (untuk PDF: di jendela cetak pilih Simpan sebagai PDF). Cetakan Harian cukup 1-2 halaman: ringkasan, pembayaran, Kas Tunai, dan Per Kasir. Rincian per Produk dan Detail Transaksi hanya tampil di layar.",
+        "Klik Print, atau Unduh PDF untuk berkas PDF (isinya sama). Cetakan Harian channel POS cukup 1-2 halaman: ringkasan, pembayaran, Kas Tunai, dan Per Kasir (Rincian per Produk dan Detail Transaksi hanya tampil di layar). Channel lain tetap dicetak lengkap dengan laba per produk.",
         "Tutup buku jam 23.00: transaksi jam 23.00-23.59 masuk rekap hari berikutnya.",
         "Rekap sebulan: pilih Periode Bulanan. Tampil laba kotor sebulan dan tabel Rincian per Hari. Klik tanggal untuk membuka rekap Harian tanggal itu."
       ],

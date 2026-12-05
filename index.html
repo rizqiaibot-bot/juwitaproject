@@ -10627,9 +10627,31 @@
             const rowsHtml = function (id) { const el = document.getElementById(id); return el && el.innerHTML ? el.innerHTML : ""; };
             const esc = function (s) { return String(s == null ? "" : s); };
 
-            // Cetak/PDF Harian cukup ringkasan s.d. Per Kasir (1-2 halaman). Rincian
-            // per Produk & Detail Transaksi tetap ada di layar, tidak ikut dicetak
-            // (dulu ±20 halaman; permintaan Dika 5 Des 12.49).
+            // Cetak/PDF Harian channel POS cukup ringkasan s.d. Per Kasir (1-2 halaman;
+            // dulu ±20 halaman; permintaan Dika 5 Des 12.49 "rekap harian POS").
+            // Rincian per Produk & Detail Transaksi tetap di layar. Channel lain
+            // (Semua/Shopee/Jati Kramat) tetap dicetak lengkap: laba per produk.
+            const cetakRinci = showDetail && rekapChannelValue() !== "pos";
+            // Baris detail transaksi untuk CETAK: SEMUA transaksi periode (bukan
+            // hanya halaman aktif di layar). Markup sama dengan layar supaya CSS
+            // print .rp-detail tetap berlaku.
+            const detailRowsHtml = function () {
+                const fmt = function (n) { return Number(n || 0).toLocaleString('id-ID'); };
+                if (!rekapDetailSorted || !rekapDetailSorted.length) {
+                    return '<tr><td colspan="5" style="text-align:center;padding:24px;">Tidak ada transaksi</td></tr>';
+                }
+                return rekapDetailSorted.map(function (o) {
+                    const badge = o.payStatus === "Lunas" ? "badge-lunas" : o.payStatus === "Batal" ? "badge-batal" : "badge-belum";
+                    return '<tr>' +
+                        '<td><strong>' + esc(o.orderId) + '</strong></td>' +
+                        '<td>' + rekapChannelBadge(o) + '</td>' +
+                        '<td>' + esc(fmtRekapWib(o)) + '</td>' +
+                        '<td>' + fmt(o.total) + '</td>' +
+                        '<td><span class="badge-status ' + badge + '">' + esc(o.payStatus || '-') + '</span></td>' +
+                    '</tr>';
+                }).join('');
+            };
+
             const payRows = [
                 ["CASH", txt("posPayCash")],
                 ["QRIS", txt("posPayQris")],
@@ -10683,6 +10705,14 @@
                       '<h3>Per Kasir (POS)</h3>' +
                       '<table class="rp-lebar"><thead><tr><th>Kasir</th><th>Trx</th><th>Omzet</th><th>Cash</th><th>QRIS</th><th>EDC</th><th>Transfer</th><th>Piutang</th></tr></thead>' +
                       '<tbody>' + rowsHtml("rekapKasirBody") + '</tbody></table>'
+                    : '') +
+                (cetakRinci
+                    ? '<h3>Rincian per Produk (Laba = Omzet - Modal - Potongan Shopee)</h3>' +
+                      '<table><thead><tr><th>Produk</th><th>Qty</th><th>Omzet</th><th>Modal/pcs</th><th>Modal</th><th>Potongan Shopee</th><th>Laba</th></tr></thead>' +
+                      '<tbody>' + rekapProdukRowsHtml() + '</tbody></table>' +
+                      '<h3>Detail Transaksi</h3>' +
+                      '<table class="rp-detail"><thead><tr><th>Order ID</th><th>Channel</th><th>Tanggal &amp; Jam</th><th>Total</th><th>Status</th></tr></thead>' +
+                      '<tbody>' + detailRowsHtml() + '</tbody></table>'
                     : '');
         }
 
