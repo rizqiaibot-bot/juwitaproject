@@ -9868,7 +9868,8 @@
         // Bangun matriks kehadiran dari DATA NYATA (attendance_clock) + koreksi manual HR.
         // Prioritas: presensi NYATA (H) > koreksi manual (attendance_records) > "" (belum ada data).
         // Presensi asli tidak pernah ditimpa/dihilangkan oleh koreksi manual.
-        // Minggu = "-" (libur); tanpa presensi & tanpa koreksi = "" (ditampilkan "?").
+        // Minggu diperlakukan seperti hari biasa (permintaan Dika 6 Des); libur diisi manual "Libur" ("-").
+        // Tanpa presensi & tanpa koreksi = "" (ditampilkan "?").
         function buildRekapData(year, month) {
             const daysInMonth = new Date(year, month + 1, 0).getDate();
             const data = {};
@@ -9878,7 +9879,6 @@
                 const days = [];
                 for (let d = 1; d <= daysInMonth; d++) {
                     const date = new Date(year, month, d);
-                    if (date.getDay() === 0) { days.push("-"); continue; } // Minggu libur
                     const rec = byDay[d];
                     if (rec && rec.in) { days.push("H"); continue; } // presensi NYATA (selfie) — tidak ditimpa
                     const editKey = `${year}|${month}|${d}|${k.name}`;
