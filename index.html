@@ -6324,10 +6324,17 @@
             const qty = i.isWeighed ? (i.weightKg != null ? i.weightKg : i.quantity) : (i.quantity || 0);
             return Math.round((i.price || 0) * qty);
         }
-        // Diskon per barang (Rp untuk satu baris, permintaan Dika 2 Des 17.17): dipotong dari
-        // subtotal baris, tidak melebihi harga baris. Harga satuan (price) tetap.
+        // Diskon per barang (permintaan Dika 2 Des 17.17): dipotong dari subtotal baris, tidak melebihi
+        // harga baris. Harga satuan (price) tetap. Sejak 6 Des 14.37 (Dika) diskon diisi PER PCS (per kg
+        // untuk barang timbang) dan dikali jumlah (diskonPerPcs=true). Baris lama tanpa tanda itu (pesanan
+        // tersimpan sebelum perubahan) tetap dibaca sebagai Rp untuk satu baris.
+        function cartLineQty(i) {
+            return i.isWeighed ? (i.weightKg != null ? i.weightKg : i.quantity) : (i.quantity || 0);
+        }
         function cartLineDiscount(i) {
-            return Math.min(Math.max(0, Math.round(Number(i.discount) || 0)), cartLineGross(i));
+            const d = Math.max(0, Number(i.discount) || 0);
+            const rp = i.diskonPerPcs ? Math.round(d * (Number(cartLineQty(i)) || 0)) : Math.round(d);
+            return Math.min(rp, cartLineGross(i));
         }
         function cartLineTotal(i) {
             return cartLineGross(i) - cartLineDiscount(i);
@@ -6362,7 +6369,7 @@
             const qtyLbl = i.isWeighed ? fmtKg(qty) + ' kg' : String(qty);
             return `<div class="item-name">${i.name}</div>
                     <div class="item-math"><span class="m">${priceLbl} x ${qtyLbl}</span><span class="s">${cartLineGross(i).toLocaleString('id-ID')}</span></div>`
-                + (lineDisc > 0 ? `<div class="item-math"><span class="m">Diskon</span><span class="s">-${lineDisc.toLocaleString('id-ID')}</span></div>` : '');
+                + (lineDisc > 0 ? `<div class="item-math"><span class="m">Diskon${i.diskonPerPcs && qty !== 1 ? ' ' + Math.round(i.discount).toLocaleString('id-ID') + ' x ' + qtyLbl : ''}</span><span class="s">-${lineDisc.toLocaleString('id-ID')}</span></div>` : '');
         }
 
         function setCartSummary(itemCount, totalQty, total) {
@@ -6414,7 +6421,7 @@
                                     <button class="cart-qty-btn" onclick="editPrice(${idx})" title="Ubah Harga" style="width:18px;height:18px;font-size:0.55rem;"><i class="fas fa-pencil-alt"></i></button>
                                 </div>
                                 <div style="font-size:0.72rem;">${cartLineDiscount(item) > 0
-                                    ? `<span onclick="editItemDiscount(${idx})" style="cursor:pointer;color:var(--danger);font-weight:700;" title="Ubah diskon barang ini"><i class="fas fa-tag"></i> Diskon -${cartLineDiscount(item).toLocaleString('id-ID')} <i class="fas fa-pencil-alt" style="font-size:0.55rem;"></i></span>`
+                                    ? `<span onclick="editItemDiscount(${idx})" style="cursor:pointer;color:var(--danger);font-weight:700;" title="Ubah diskon barang ini"><i class="fas fa-tag"></i> Diskon -${cartLineDiscount(item).toLocaleString('id-ID')}${item.diskonPerPcs && cartLineQty(item) !== 1 ? ' (' + Math.round(item.discount).toLocaleString('id-ID') + '/' + (item.isWeighed ? 'kg' : 'pcs') + ')' : ''} <i class="fas fa-pencil-alt" style="font-size:0.55rem;"></i></span>`
                                     : `<span onclick="editItemDiscount(${idx})" style="cursor:pointer;color:var(--text-muted);text-decoration:underline dotted;" title="Beri diskon barang ini"><i class="fas fa-tag"></i> + Diskon</span>`}</div>
                             </div>
                             <div class="cart-item-actions">
@@ -6555,19 +6562,25 @@
         async function editItemDiscount(idx) {
             const item = cart[idx];
             if (!item) return;
-            const gross = cartLineGross(item);
+            const satuan = item.isWeighed ? "kg" : "pcs";
+            const harga = Math.round(item.price || 0);
+            const lama = Number(item.discount) || 0;
+            // Diskon lama (Rp per baris) diubah jadi kira-kira per pcs sebagai isian awal.
+            const awal = item.diskonPerPcs ? lama : (lama && cartLineQty(item) ? Math.round(lama / cartLineQty(item)) : 0);
             const v = await askNumber({
                 title: "Diskon Barang",
-                labelHtml: "<strong>" + escHtml(item.name) + "</strong><br>Harga baris: Rp " + gross.toLocaleString('id-ID') + "<br>Isi potongan (Rp) untuk barang ini. Isi 0 untuk menghapus.",
-                value: Number(item.discount) || 0, min: 0, integer: true
+                labelHtml: "<strong>" + escHtml(item.name) + "</strong><br>Harga: Rp " + harga.toLocaleString('id-ID') + " / " + satuan +
+                    "<br>Isi potongan (Rp) <strong>per " + satuan + "</strong>; otomatis dikali jumlah. Isi 0 untuk menghapus.",
+                value: awal, min: 0, integer: true
             });
             if (v == null || cart[idx] !== item) return;
-            if (v > gross) { showToast("Diskon melebihi harga barang (Rp " + gross.toLocaleString('id-ID') + ")", "error"); return; }
-            if (v > 0 && v * 2 >= gross &&
-                !confirm("Diskon Rp " + v.toLocaleString('id-ID') + " = setengah harga atau lebih (harga Rp " + gross.toLocaleString('id-ID') + ").\nYakin diskonnya benar?")) return;
-            if (v > 0) item.discount = v; else delete item.discount;
+            if (v > harga) { showToast("Diskon melebihi harga barang (Rp " + harga.toLocaleString('id-ID') + " / " + satuan + ")", "error"); return; }
+            if (v > 0 && v * 2 >= harga &&
+                !confirm("Diskon Rp " + v.toLocaleString('id-ID') + " / " + satuan + " = setengah harga atau lebih (harga Rp " + harga.toLocaleString('id-ID') + ").\nYakin diskonnya benar?")) return;
+            if (v > 0) { item.discount = v; item.diskonPerPcs = true; }
+            else { delete item.discount; delete item.diskonPerPcs; }
             updateCartUI();
-            showToast(v > 0 ? `Diskon ${item.name} Rp ${v.toLocaleString('id-ID')}` : `Diskon ${item.name} dihapus`);
+            showToast(v > 0 ? `Diskon ${item.name} Rp ${v.toLocaleString('id-ID')} / ${satuan} = Rp ${cartLineDiscount(item).toLocaleString('id-ID')}` : `Diskon ${item.name} dihapus`);
         }
 
         function saveCart() {

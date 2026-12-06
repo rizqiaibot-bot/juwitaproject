@@ -79,7 +79,7 @@
       "halaman": ["pos"],
       "kata_kunci": ["diskon", "potongan", "harga", "ubah harga", "promo", "nego", "grosir"],
       "langkah": [
-        "Diskon satu barang: di keranjang, klik tulisan + Diskon di bawah nama barang. Isi potongan dalam Rupiah untuk baris itu, lalu OK. Isi 0 untuk menghapus.",
+        "Diskon satu barang: di keranjang, klik tulisan + Diskon di bawah nama barang. Isi potongan dalam Rupiah per pcs (barang timbang: per kg), lalu OK. Potongan otomatis dikali jumlah barang, mis. diskon 2.000 x 3 pcs = 6.000, dan ikut menyesuaikan bila jumlah diubah. Isi 0 untuk menghapus.",
         "Diskon seluruh nota: isi kotak Diskon di bagian bawah keranjang (Rupiah, bukan persen). Total Akhir langsung berkurang.",
         "Ubah harga satuan (mis. harga grosir/nego): klik ikon pensil kecil di samping harga barang, ketik harga baru, OK. Harga lama tampil dicoret.",
         "Cek Total Akhir sebelum Proses Transaksi."
