@@ -7761,11 +7761,13 @@
                         <span>s.d.</span>
                         <input type="date" id="brSampai" class="filter-control" value="${escHtml(sampai)}" style="max-width:160px;" />
                         <button type="button" class="aksi-btn" onclick="openBarangRusak(document.getElementById('brDari').value, document.getElementById('brSampai').value)"><i class="fas fa-search"></i> Tampilkan</button>
+                        <button type="button" class="aksi-btn" onclick="cetakBarangRusak()" title="Cetak atau simpan PDF (pilih &quot;Save as PDF&quot; di dialog cetak)"><i class="fas fa-print"></i> Cetak / PDF</button>
                     </div>
                     ${inner}
                     <div style="font-size:0.7rem;color:var(--text-muted);margin-top:10px;line-height:1.5;">Mencatat barang rusak: Monitor Stok &gt; pensil di kolom stok &gt; <strong>Rusak / Kedaluwarsa</strong> &gt; isi jumlah yang dibuang. JANGAN dicatat sebagai penjualan (omzet & piutang jadi salah). Nilai = jumlah x modal produk saat ini.</div>
                 </div>`;
             };
+            barangRusakTerakhir = null;
             ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--text-muted);">Memuat...</div>');
             const res = await apiFetch("/api/persediaan/barang-rusak?dari=" + encodeURIComponent(dari) + "&sampai=" + encodeURIComponent(sampai));
             if (!document.getElementById("barangRusakModal")) return;
@@ -7775,6 +7777,7 @@
                 ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--danger);">' + escHtml(pesan[res.data && res.data.error] || ("Gagal memuat (HTTP " + res.status + ").")) + '</div>');
                 return;
             }
+            barangRusakTerakhir = { dari: dari, sampai: sampai, d: d };
             if (!d.baris.length) {
                 ov.innerHTML = shell('<div style="padding:20px;text-align:center;color:var(--text-muted);">Tidak ada barang rusak tercatat pada tanggal ini.</div>');
                 return;
@@ -7796,6 +7799,37 @@
                 <div class="table-wrapper" style="margin-bottom:0;"><table style="min-width:620px;"><thead><tr><th>WAKTU (WIB)</th><th>BARANG</th><th style="text-align:right;">JUMLAH</th><th style="text-align:right;">NILAI</th><th>SEBAB</th><th>OLEH</th></tr></thead><tbody>${rinci}</tbody></table></div>`);
         }
         window.openBarangRusak = openBarangRusak;
+
+        // Cetak / simpan PDF laporan barang rusak (6 Des 2026, permintaan Dika): data yang sedang tampil.
+        let barangRusakTerakhir = null;
+        function cetakBarangRusak() {
+            const t = barangRusakTerakhir;
+            if (!t) { alert("Tekan Tampilkan dulu, tunggu datanya muncul, lalu Cetak."); return; }
+            const d = t.d;
+            const rp = function (n) { return "Rp" + Math.round(Number(n) || 0).toLocaleString("id-ID"); };
+            const fmtN = function (n) { return Number(n || 0).toLocaleString("id-ID", { maximumFractionDigits: 3 }); };
+            const tgl = function (s) { const p = String(s || "").split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : String(s || ""); };
+            const periode = t.dari === t.sampai ? tgl(t.dari) : tgl(t.dari) + " s.d. " + tgl(t.sampai);
+            let body = `<h2>LAPORAN BARANG RUSAK / KEDALUWARSA</h2><h4>${escHtml(JUWITA_TOKO.nama)}</h4>
+                <div class="info"><div>Periode: <strong>${escHtml(periode)}</strong></div><div>Dicetak: ${escHtml(fmtWIB(new Date().toISOString()))}</div></div>`;
+            if (!d.baris.length) {
+                body += `<p style="text-align:center;margin:20px 0;">Tidak ada barang rusak tercatat pada periode ini.</p>`;
+            } else {
+                body += `<div class="info"><div>Nilai kerugian (modal): <strong>${rp(d.total_nilai)}</strong></div><div>Kali dicatat / jenis barang: <strong>${d.baris.length} / ${d.per_produk.length}</strong></div></div>
+                    <strong>Per barang</strong>
+                    <table><thead><tr><th>Barang</th><th class="r">Jumlah</th><th class="r">Kali</th><th class="r">Nilai</th></tr></thead><tbody>${d.per_produk.map(function (x) {
+                        return `<tr><td>${escHtml(x.product_name || "#" + x.product_id)}</td><td class="r">${fmtN(x.qty)}</td><td class="r">${x.kali}</td><td class="r">${rp(x.nilai)}</td></tr>`;
+                    }).join("")}</tbody></table>
+                    <strong>Rincian</strong>
+                    <table><thead><tr><th>Waktu (WIB)</th><th>Barang</th><th class="r">Jumlah</th><th class="r">Nilai</th><th>Sebab</th><th>Oleh</th></tr></thead><tbody>${d.baris.map(function (b) {
+                        return `<tr><td>${escHtml(fmtWIB(b.created_at))}</td><td>${escHtml(b.product_name || "#" + b.product_id)}</td><td class="r">${fmtN(b.qty)}</td><td class="r">${rp(b.nilai)}</td><td>${escHtml(b.keterangan || "-")}</td><td>${escHtml(b.oleh || "-")}</td></tr>`;
+                    }).join("")}</tbody></table>
+                    <div class="total">TOTAL KERUGIAN: ${rp(d.total_nilai)}</div>`;
+            }
+            body += `<div class="footer">Nilai = jumlah x modal produk saat ini.</div>`;
+            printDoc("Barang Rusak " + periode, body);
+        }
+        window.cetakBarangRusak = cetakBarangRusak;
         window.submitStokEdit = submitStokEdit;
 
         // Status stok: Habis (<= 0), Menipis (< minimal), Aman.
