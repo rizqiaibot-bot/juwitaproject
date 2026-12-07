@@ -30,6 +30,7 @@ import { blokAksiBatalShopee } from "./shopee-batal.js";
 import { parseSelectCols, kolomDariDaftar } from "./data-select.js";
 import { aggregateCustomers } from "./customer-name.js";
 import { createPushRunner, pushCallbackUrl, pushPartnerKeys, pushShopIds, verifyPushSignature, parseOrderPush } from "./shopee-push.js";
+import { cetakCatatanDiLabel } from "./label-catatan.js";
 import { fetchMessages, submitPrompt, changesStatus, approveDeploy, cancelChanges, activity } from "./jffbot.js";
 
 const PORT = Number(process.env.PORT || 3000);
@@ -2023,7 +2024,7 @@ async function handleShopeeLabel(req, res, orderId) {
       return sendJson(res, 400, { error: "bukan_shopee", message: "Label resi Shopee hanya untuk pesanan Shopee" });
     }
     const mp = await pool.query(
-      "SELECT mp_order_id FROM marketplace_orders WHERE platform = 'shopee' AND internal_order_id = $1 LIMIT 1",
+      "SELECT mp_order_id, raw_payload->>'message_to_seller' AS catatan FROM marketplace_orders WHERE platform = 'shopee' AND internal_order_id = $1 LIMIT 1",
       [orderId]
     );
     const orderSn = mp.rows[0] && mp.rows[0].mp_order_id;
@@ -2056,6 +2057,11 @@ async function handleShopeeLabel(req, res, orderId) {
         resi: r.tracking_number || "", kurir: r.carrier || "",
       });
     }
+    // Catatan pembeli dicetak di bawah daftar barang (Dika 7 Des). Gagal -> PDF asli.
+    const cat = await cetakCatatanDiLabel(r.pdf, mp.rows[0].catatan);
+    if (!cat.dicetak && cat.alasan && cat.alasan !== "tanpa_catatan") {
+      console.warn(`catatan pembeli tidak dicetak di resi ${orderId}: ${cat.alasan}`);
+    }
     res.writeHead(200, {
       "Content-Type": "application/pdf",
       "Content-Disposition": `inline; filename="resi-${orderId}.pdf"`,
@@ -2063,7 +2069,7 @@ async function handleShopeeLabel(req, res, orderId) {
       "X-Resi": encodeURIComponent(r.tracking_number || ""),
       "X-Kurir": encodeURIComponent(r.carrier || ""),
     });
-    return res.end(r.pdf);
+    return res.end(cat.pdf);
   } catch (err) {
     console.error("label Shopee gagal:", err.message);
     return sendJson(res, 500, { error: "internal_error" });
