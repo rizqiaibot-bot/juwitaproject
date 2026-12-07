@@ -2373,6 +2373,31 @@
             body.pos-mode .summary-row.total-row span:last-child { font-size: 1.6rem; }
         }
     </style>
+    <style id="rekapPenjualanCss">
+        /* ===== REKAP PENJUALAN: ringkas & tidak tumpang tindih (7 Des 2026) ===== */
+        #page-rekap-penjualan .stats-row {
+            grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+            gap: 10px; margin-bottom: 14px;
+        }
+        #page-rekap-penjualan .stat-item { padding: 10px 12px; gap: 8px; min-width: 0; }
+        #page-rekap-penjualan .stat-item:hover { transform: none; }
+        #page-rekap-penjualan .stat-item > div:first-child { min-width: 0; }
+        #page-rekap-penjualan .stat-number {
+            font-size: 1rem; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums;
+        }
+        #page-rekap-penjualan .stat-label { font-size: 0.66rem; line-height: 1.25; margin-top: 2px; }
+        #page-rekap-penjualan .stat-icon-wrapper { width: 30px; height: 30px; border-radius: 8px; font-size: 0.8rem; }
+        #page-rekap-penjualan .table-wrapper { margin-bottom: 10px; border-radius: var(--radius-lg); }
+        #page-rekap-penjualan table { min-width: 0; }
+        #page-rekap-penjualan th { padding: 8px 10px; font-size: 0.62rem; letter-spacing: 0.4px; }
+        #page-rekap-penjualan td { padding: 7px 10px; font-size: 0.74rem; white-space: nowrap; }
+        #page-rekap-penjualan .rekap-note { font-size: 0.68rem; color: var(--text-muted); margin: 4px 0 0; }
+        @media (max-width: 640px) {
+            #page-rekap-penjualan .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+            #page-rekap-penjualan .stat-icon-wrapper { display: none; }
+            #page-rekap-penjualan .stat-number { font-size: 0.9rem; white-space: normal; overflow-wrap: anywhere; }
+        }
+    </style>
 </head>
 
 <body>
@@ -2658,7 +2683,7 @@
                     <thead id="rekapPerHariHead"></thead>
                     <tbody id="rekapPerHariBody"></tbody>
                 </table></div>
-                <div style="font-size:0.72rem;color:var(--text-muted);margin-top:-14px;">Potongan + biaya = potongan Shopee + packing + karyawan Shopee. Tutup buku jam 23.00: transaksi 23.00&ndash;23.59 masuk hari berikutnya.</div>
+                <div class="rekap-note">Potongan + biaya = potongan Shopee + packing + karyawan Shopee. Tutup buku jam 23.00: transaksi 23.00&ndash;23.59 masuk hari berikutnya.</div>
             </div>
             <!-- ===== PENGELUARAN KAS TUNAI (Laci Kasir) — mode Harian ===== -->
             <div id="rekapKasSection" style="margin-top:20px;display:none;">
@@ -2669,7 +2694,7 @@
                     <div class="stat-item active"><div><div class="stat-number" id="rekapKasBersih">Rp0</div><div class="stat-label">KAS BERSIH (harus = uang di laci)</div></div><div class="stat-icon-wrapper"><i class="fas fa-scale-balanced"></i></div></div>
                 </div>
                 <div class="table-wrapper"><table><thead><tr><th>JAM</th><th>JENIS</th><th>KETERANGAN</th><th>NOMINAL</th></tr></thead><tbody id="rekapKasBody"></tbody></table></div>
-                <div style="font-size:0.72rem;color:var(--text-muted);margin-top:-14px;">Sumber: menu Akuntansi, "Uang Keluar" / "Transfer" dari akun Laci Kasir. Kas bersih = Cash POS &minus; pengeluaran &minus; pindahan dari laci (belum termasuk modal awal laci).</div>
+                <div class="rekap-note">Sumber: menu Akuntansi, "Uang Keluar" / "Transfer" dari akun Laci Kasir. Kas bersih = Cash POS &minus; pengeluaran &minus; pindahan dari laci (belum termasuk modal awal laci).</div>
             </div>
             <!-- ===== BREAKDOWN PEMBAYARAN POS ===== -->
             <div id="posBreakdownSection" style="margin-top:20px;">
