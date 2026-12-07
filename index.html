@@ -5252,6 +5252,16 @@
         // sesi login aktif (client lokal) — tanpa service-role key/secret.
         let ordersLastFetchMs = 0;
         // Kembali ke tab / pindah dari Kasir: segarkan bila data >30 detik.
+        function isPageActive(pageId) {
+            const el = document.getElementById("page-" + pageId);
+            return !!(el && el.classList.contains("active-page"));
+        }
+        // Picking: hormati tab filter aktif (jangan reset paksa ke 'all').
+        function renderPickingActiveFilter() {
+            const activePick = document.querySelector('#pickingFilter .filter-tab.active');
+            renderWarehousePicking(activePick ? activePick.dataset.filter : undefined);
+        }
+
         function ordersRefreshIfStale() {
             if (ordersRefreshTimer !== null && Date.now() - ordersLastFetchMs > 30000) refreshOrdersLight();
         }
@@ -5346,11 +5356,11 @@
                     orderItemsData = oiRes.data;
                 }
 
-                renderPenjualanTable();
-                // Picking: hormati tab filter aktif (jangan reset paksa ke 'all').
-                const activePick = document.querySelector('#pickingFilter .filter-tab.active');
-                renderWarehousePicking(activePick ? activePick.dataset.filter : undefined);
-                renderProsesPesanan();
+                // Hemat HP: gambar ulang hanya halaman yang sedang dibuka;
+                // halaman lain digambar saat dibuka (showPage).
+                if (isPageActive("daftar-penjualan")) renderPenjualanTable();
+                if (isPageActive("picking")) renderPickingActiveFilter();
+                if (isPageActive("proses-pesanan")) renderProsesPesanan();
 
                 ordersLastFetchMs = Date.now();
                 setOrdersLiveIndicator(true);
@@ -13477,7 +13487,8 @@
             if (pageId === "margin-keuntungan") setTimeout(() => ensureProductPricesLoaded(true), 10);
             if (pageId === "pricing") setTimeout(() => ensureProductPricesLoaded(true), 10);
             // Pastikan polling live tetap berjalan saat halaman Penjualan dibuka.
-            if (pageId === "daftar-penjualan") ensureOrdersPolling();
+            if (pageId === "daftar-penjualan") { ensureOrdersPolling(); setTimeout(() => renderPenjualanTable(), 10); }
+            if (pageId === "picking") setTimeout(() => renderPickingActiveFilter(), 10);
             // Rekap Penjualan: muat otomatis saat halaman dibuka.
             if (pageId === "rekap-penjualan") setTimeout(() => renderRekapPenjualan(), 10);
             if (pageId === "daftar-pelanggan") setTimeout(() => muatDaftarPelanggan(), 10);
