@@ -5251,7 +5251,20 @@
         // Polling hanya boleh jalan setelah sesi authenticated. Auth memakai
         // sesi login aktif (client lokal) — tanpa service-role key/secret.
         let ordersLastFetchMs = 0;
+        // Sidik jari data order terakhir (/api/orders-versi) + kapan terakhir unduh penuh.
+        let ordersLastVersi = null;
+        let ordersLastFullMs = 0;
         // Kembali ke tab / pindah dari Kasir: segarkan bila data >30 detik.
+        function isPageActive(pageId) {
+            const el = document.getElementById("page-" + pageId);
+            return !!(el && el.classList.contains("active-page"));
+        }
+        // Picking: hormati tab filter aktif (jangan reset paksa ke 'all').
+        function renderPickingActiveFilter() {
+            const activePick = document.querySelector('#pickingFilter .filter-tab.active');
+            renderWarehousePicking(activePick ? activePick.dataset.filter : undefined);
+        }
+
         function ordersRefreshIfStale() {
             if (ordersRefreshTimer !== null && Date.now() - ordersLastFetchMs > 30000) refreshOrdersLight();
         }
@@ -5322,6 +5335,18 @@
             if (!sb || typeof sb.from !== "function") return;
             ordersRefreshInFlight = true;
             try {
+                // Hemat kuota HP: cek sidik jari dulu (~100 byte). Tidak berubah -> tidak
+                // perlu unduh ulang semua order. Tetap unduh penuh minimal tiap 5 menit.
+                let versiBaru = null;
+                try {
+                    const v = await apiFetch("/api/orders-versi");
+                    if (v && v.ok && v.data && typeof v.data.versi === "string") versiBaru = v.data.versi;
+                } catch (e) { }
+                if (versiBaru && versiBaru === ordersLastVersi && Date.now() - ordersLastFullMs < 300000) {
+                    ordersLastFetchMs = Date.now();
+                    setOrdersLiveIndicator(true);
+                    return;
+                }
                 const [oRes, oiRes] = await Promise.all([
                     fetchAllOrdersLight(),
                     fetchAllOrderItemsLight()
@@ -5346,13 +5371,15 @@
                     orderItemsData = oiRes.data;
                 }
 
-                renderPenjualanTable();
-                // Picking: hormati tab filter aktif (jangan reset paksa ke 'all').
-                const activePick = document.querySelector('#pickingFilter .filter-tab.active');
-                renderWarehousePicking(activePick ? activePick.dataset.filter : undefined);
-                renderProsesPesanan();
+                // Hemat HP: gambar ulang hanya halaman yang sedang dibuka;
+                // halaman lain digambar saat dibuka (showPage).
+                if (isPageActive("daftar-penjualan")) renderPenjualanTable();
+                if (isPageActive("picking")) renderPickingActiveFilter();
+                if (isPageActive("proses-pesanan")) renderProsesPesanan();
 
                 ordersLastFetchMs = Date.now();
+                ordersLastFullMs = ordersLastFetchMs;
+                ordersLastVersi = versiBaru;
                 setOrdersLiveIndicator(true);
                 console.log("[Juwita Live] Penjualan synced " + wibNowStamp());
             } catch (err) {
@@ -13477,7 +13504,8 @@
             if (pageId === "margin-keuntungan") setTimeout(() => ensureProductPricesLoaded(true), 10);
             if (pageId === "pricing") setTimeout(() => ensureProductPricesLoaded(true), 10);
             // Pastikan polling live tetap berjalan saat halaman Penjualan dibuka.
-            if (pageId === "daftar-penjualan") ensureOrdersPolling();
+            if (pageId === "daftar-penjualan") { ensureOrdersPolling(); setTimeout(() => renderPenjualanTable(), 10); }
+            if (pageId === "picking") setTimeout(() => renderPickingActiveFilter(), 10);
             // Rekap Penjualan: muat otomatis saat halaman dibuka.
             if (pageId === "rekap-penjualan") setTimeout(() => renderRekapPenjualan(), 10);
             if (pageId === "daftar-pelanggan") setTimeout(() => muatDaftarPelanggan(), 10);
