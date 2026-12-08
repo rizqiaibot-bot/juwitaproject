@@ -6,6 +6,12 @@ Baca file ini dulu sebelum mengerjakan apa pun supaya konteks tidak hilang saat 
 
 ---
 
+## 0. PENGINGAT SESI (8 Des 2026 pagi — Rizkin, deploy `b2a3592`, bagian semua) — HP lebih ringan
+- `juwitalogo.png` 1,14 MB -> 26 KB (256px). `sw.js` cache `juwita-static-v2` (buang logo lama) + `juwita-foto-v1`: foto produk `/img/produk/(tn/)p-<hash>` cache-first di HP, maks 1500 file.
+- Tarik order 30 dtk: cek `GET /api/orders-versi` dulu (count + sum(hashtext) orders & order_items, izin = baca orders). Unduh penuh hanya bila berubah, atau minimal tiap 5 menit. Tanpa migrasi.
+- `refreshOrdersLight` hanya menggambar ulang halaman aktif (Penjualan/Picking/Proses Pesanan); showPage menggambar saat dibuka.
+- Belum: memecah index.html (976 KB, terlalu berisiko); Cache-Control nginx (perlu ubah VPS, izin Abi). Belum diuji di HP sungguhan.
+
 ## 0. PENGINGAT SESI (1 Des 2026 malam — Rizkin, deploy `2dc8452`, bagian semua)
 
 **Penjualan > Daftar Pelanggan + nama pelanggan Shopee dari label (TUGAS No 6).**
