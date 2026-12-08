@@ -3,7 +3,11 @@
  */
 "use strict";
 
-const CACHE_NAME = "juwita-static-v1";
+// v2: logo diperkecil (1,1 MB -> 26 KB); naikkan versi agar HP membuang salinan lama.
+const CACHE_NAME = "juwita-static-v2";
+// Foto produk: nama file = hash isi (tidak pernah berubah) -> aman disimpan di HP.
+const PHOTO_CACHE = "juwita-foto-v1";
+const PHOTO_CACHE_MAX = 1500;
 const STATIC_ASSETS = [
   "/offline.html",
   "/icons/icon-192.png",
@@ -29,7 +33,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => key !== CACHE_NAME && key !== PHOTO_CACHE).map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
@@ -56,6 +60,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Foto produk (/img/produk/p-<hash>.jpg dan tn/): ambil dari HP bila sudah pernah
+  // diunduh, tanpa tanya server lagi. Server tidak mengirim Cache-Control.
+  if (/^\/img\/produk\/(?:tn\/)?p-[0-9a-f]{20}\.(?:jpg|png|webp|gif)$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(PHOTO_CACHE).then((cache) => cache.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.ok) {
+            cache.put(request, response.clone()).then(() => trimPhotoCache(cache)).catch(() => {});
+          }
+          return response;
+        });
+      }))
+    );
+    return;
+  }
+
   // Cache only explicitly listed static assets (icons/logo/offline page).
   if (!STATIC_ASSETS.includes(url.pathname)) return;
 
@@ -72,3 +93,12 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+// Batasi jumlah foto tersimpan agar memori HP tidak penuh (hapus yang paling lama).
+function trimPhotoCache(cache) {
+  return cache.keys().then((keys) => {
+    const lebih = keys.length - PHOTO_CACHE_MAX;
+    if (lebih <= 0) return;
+    return Promise.all(keys.slice(0, lebih).map((k) => cache.delete(k)));
+  });
+}

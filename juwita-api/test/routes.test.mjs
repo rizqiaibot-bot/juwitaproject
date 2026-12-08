@@ -145,6 +145,10 @@ class FakePool {
       captured.platformCuts = params;
       return { rows: [] };
     }
+    if (sql.includes("sum(hashtext(t::text)::bigint)")) {
+      captured.versiSql = sql;
+      return { rows: [{ o_n: "12", o_h: "-345", i_n: "30", i_h: "678" }] };
+    }
     if (sql.includes("LEFT JOIN marketplace_orders m ON m.internal_order_id = o.orderid")) {
       captured.customersSql = sql;
       return { rows: (fakeState.customerRows || []).map((r) => ({ ...r })) };
@@ -1611,6 +1615,14 @@ test("customers: nama dari label Shopee, order Batal dikecualikan di query", asy
   } finally {
     fakeState.customerRows = null;
   }
+});
+
+test("orders-versi: perlu login (izin baca sama dgn /api/data/orders); isi sidik jari ringkas", async () => {
+  assert.equal((await call("/api/orders-versi")).status, 401);
+  const r = await call("/api/orders-versi", "GET", "gudang-id");
+  assert.equal(r.status, 200);
+  assert.equal(r.data.versi, "12.-345.30.678");
+  assert.match(captured.versiSql, /FROM order_items t/);
 });
 
 test("Koreksi POS: menu HR/gudang ditolak; riwayat hanya owner/penjualan; alasan wajib", async () => {

@@ -5251,6 +5251,9 @@
         // Polling hanya boleh jalan setelah sesi authenticated. Auth memakai
         // sesi login aktif (client lokal) — tanpa service-role key/secret.
         let ordersLastFetchMs = 0;
+        // Sidik jari data order terakhir (/api/orders-versi) + kapan terakhir unduh penuh.
+        let ordersLastVersi = null;
+        let ordersLastFullMs = 0;
         // Kembali ke tab / pindah dari Kasir: segarkan bila data >30 detik.
         function isPageActive(pageId) {
             const el = document.getElementById("page-" + pageId);
@@ -5332,6 +5335,18 @@
             if (!sb || typeof sb.from !== "function") return;
             ordersRefreshInFlight = true;
             try {
+                // Hemat kuota HP: cek sidik jari dulu (~100 byte). Tidak berubah -> tidak
+                // perlu unduh ulang semua order. Tetap unduh penuh minimal tiap 5 menit.
+                let versiBaru = null;
+                try {
+                    const v = await apiFetch("/api/orders-versi");
+                    if (v && v.ok && v.data && typeof v.data.versi === "string") versiBaru = v.data.versi;
+                } catch (e) { }
+                if (versiBaru && versiBaru === ordersLastVersi && Date.now() - ordersLastFullMs < 300000) {
+                    ordersLastFetchMs = Date.now();
+                    setOrdersLiveIndicator(true);
+                    return;
+                }
                 const [oRes, oiRes] = await Promise.all([
                     fetchAllOrdersLight(),
                     fetchAllOrderItemsLight()
@@ -5363,6 +5378,8 @@
                 if (isPageActive("proses-pesanan")) renderProsesPesanan();
 
                 ordersLastFetchMs = Date.now();
+                ordersLastFullMs = ordersLastFetchMs;
+                ordersLastVersi = versiBaru;
                 setOrdersLiveIndicator(true);
                 console.log("[Juwita Live] Penjualan synced " + wibNowStamp());
             } catch (err) {

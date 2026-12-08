@@ -502,6 +502,25 @@ async function handleCustomersList(req, res) {
   }
 }
 
+// Sidik jari data order (hemat kuota HP): klien menarik ini tiap 30 dtk (~100 byte)
+// dan hanya mengunduh ulang SEMUA orders + order_items bila nilainya berubah.
+// Tanpa migrasi: hitung baris + jumlah hash isi tiap baris (perubahan kolom apa pun ikut).
+async function handleOrdersVersi(req, res) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT (SELECT count(*) FROM orders)::text AS o_n,
+              (SELECT COALESCE(sum(hashtext(t::text)::bigint), 0) FROM orders t)::text AS o_h,
+              (SELECT count(*) FROM order_items)::text AS i_n,
+              (SELECT COALESCE(sum(hashtext(t::text)::bigint), 0) FROM order_items t)::text AS i_h`
+    );
+    const r = rows[0] || {};
+    sendJson(res, 200, { versi: [r.o_n, r.o_h, r.i_n, r.i_h].join(".") });
+  } catch (err) {
+    console.error("orders-versi failed:", err.message);
+    sendJson(res, 500, { error: "internal_error" });
+  }
+}
+
 async function handlePlatformCutsPut(req, res) {
   const { error, data } = await readJsonBody(req, 16 * 1024);
   if (error || data == null || typeof data !== "object" || Array.isArray(data)) {
@@ -3252,6 +3271,14 @@ const server = http.createServer(async (req, res) => {
     if (!user) return;
     if (!checkMenuAccess(user, "penjualan")) return sendJson(res, 403, { error: "forbidden" });
     return handleCustomersList(req, res);
+  }
+  if (req.method === "GET" && pathname === "/api/orders-versi") {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    if (!checkTableAccess(user, "orders", "read") || !checkTableAccess(user, "order_items", "read")) {
+      return sendJson(res, 403, { error: "forbidden" });
+    }
+    return handleOrdersVersi(req, res);
   }
   if (req.method === "POST" && pathname === "/api/orders") {
     const user = await requireAuth(req, res);
