@@ -81,3 +81,9 @@ test("syncPosOrdersToAccounting: filter order tertentu (real-time)", async () =>
   assert.equal(inserts.length, 1);
   assert.equal(inserts[0][4], "ORD-2");
 });
+
+test("mapPosPayment: split bagian Rp0 dilewati (CHECK amount > 0)", () => {
+  assert.deepEqual(mapPosPayment("Split: CASH 0 + QRIS 57.985", 57985), {
+    legs: [{ account: "QRIS", amount: 57985 }],
+  });
+});

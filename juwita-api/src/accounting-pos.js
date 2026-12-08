@@ -50,7 +50,10 @@ export function mapPosPayment(paymentMethod, total) {
     while ((mm = re.exec(pm.slice(6))) !== null) {
       const account = accountFor(mm[1], mm[3]);
       if (!account) { unmapped = true; continue; }
-      legs.push({ account, amount: parseInt(mm[2].replace(/\./g, ""), 10) || 0 });
+      const amount = parseInt(mm[2].replace(/\./g, ""), 10) || 0;
+      // Bagian Rp0 (mis. "CASH 0 + QRIS 57.985") dilewati: CHECK amount > 0
+      // akan menggagalkan seluruh batch sinkron (kejadian 8 Des 14.01).
+      if (amount > 0) legs.push({ account, amount });
     }
     if (unmapped || !legs.length) return { legs: [], unmapped: true };
     return { legs };
