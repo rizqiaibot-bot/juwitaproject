@@ -4162,6 +4162,7 @@
                 </select></div>
                 <div><label style="display:block;font-size:0.7rem;color:var(--text-muted);">Akun</label><select id="accFAkun" class="form-control" style="padding:6px 8px;" onchange="accFilterUbah()"><option value="">Semua akun</option></select></div>
                 <button class="close-modal-btn" style="width:auto;padding:7px 12px;font-size:0.75rem;margin:0;" onclick="accFilterHariIni()">Hari ini</button>
+                <button class="close-modal-btn" style="width:auto;padding:7px 12px;font-size:0.75rem;margin:0;" onclick="accCetakRiwayat()" title="Cetak daftar sesuai filter (mis. cek transaksi QRIS)"><i class="fas fa-print"></i> Cetak</button>
             </div>
             <div id="accRingkas" style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:8px;"></div>
             <div class="table-wrapper"><table>
@@ -15027,6 +15028,35 @@
             if (elD) elD.value = hariIni;
             if (elS) elS.value = hariIni;
             loadAccounting();
+        }
+
+        // Cetak riwayat sesuai filter yang tampil, untuk cocokkan transaksi QRIS dengan mutasi (Dika 10 Des 17.06).
+        function accCetakRiwayat() {
+            if (!accTxns.length) { showToast("Tidak ada transaksi untuk dicetak"); return; }
+            const f = accFilterNilai();
+            const jEl = document.getElementById("accFJenis"), aEl = document.getElementById("accFAkun");
+            const teks = function (el) { return el && el.selectedIndex >= 0 ? el.options[el.selectedIndex].text : ""; };
+            let masuk = 0, keluar = 0;
+            const baris = accTxns.map(function (t, i) {
+                const isIn = (t.type === "IN" || t.type === "POS_SALE"), isOut = (t.type === "OUT");
+                const isMove = (t.type === "TRANSFER" || t.type === "PIUTANG_PAYMENT");
+                const n = Number(t.amount) || 0;
+                let m = "", k = "", akun = "";
+                if (isIn) { m = accFmtRp(n); akun = accAccountName(t.akun_ke); masuk += n; }
+                else if (isOut) { k = accFmtRp(n); akun = accAccountName(t.akun_dari); keluar += n; }
+                else if (isMove) { m = k = accFmtRp(n); akun = accAccountName(t.akun_dari) + " → " + accAccountName(t.akun_ke); }
+                return '<tr><td>' + (i + 1) + '</td><td>' + accFormatWib(t.trx_date) + '</td><td>' + escHtml(akun) + '</td>' +
+                    '<td class="r">' + m + '</td><td class="r">' + k + '</td><td>' + escHtml(t.keterangan || "") + '</td><td class="ck"></td></tr>';
+            }).join("");
+            const periode = f.dari === f.sampai ? f.dari : (f.dari + " s/d " + f.sampai);
+            const body = '<h2>' + escHtml(JUWITA_TOKO.nama) + '</h2><h4>Riwayat Transaksi</h4>' +
+                '<div class="info"><span>Tanggal: ' + escHtml(periode) + '</span><span>Jenis: ' + escHtml(teks(jEl)) +
+                '</span><span>Akun: ' + escHtml(teks(aEl) || "Semua akun") + '</span></div>' +
+                '<table><thead><tr><th>No</th><th>Tanggal</th><th>Akun</th><th class="r">Masuk</th><th class="r">Keluar</th><th>Keterangan</th><th>Cek</th></tr></thead><tbody>' +
+                baris + '</tbody></table>' +
+                '<div class="total">' + accTxns.length + ' transaksi · Masuk ' + accFmtRp(masuk) + ' · Keluar ' + accFmtRp(keluar) + '</div>' +
+                '<div class="footer">Dicetak ' + escHtml(accFormatWib(new Date().toISOString())) + '</div>';
+            printDoc("Riwayat Transaksi " + periode, body, ".ck{width:28px;border:1px solid #999;}body{padding:16px;}");
         }
 
         function accRenderGagal(kode) {
