@@ -2913,6 +2913,10 @@ async function handleAttendanceCheck(req, res, kind) {
       [userId]
     );
     let row = rows[0];
+    // Shift lintas tengah malam (shift 2 / rolling): absen pulang memakai absen
+    // masuk terakhir yang belum ditutup dalam ATTENDANCE_OPEN_HOURS terakhir,
+    // bukan hanya baris bertanggal hari ini.
+    const open = await findOpenAttendance(userId);
 
     if (kind === "in") {
       if (row && row.check_in_at) return sendJson(res, 409, { error: "already_checked_in" });
@@ -2940,8 +2944,12 @@ async function handleAttendanceCheck(req, res, kind) {
     }
 
     // kind === "out"
-    if (!row || !row.check_in_at) return sendJson(res, 409, { error: "not_checked_in" });
-    if (row.check_out_at) return sendJson(res, 409, { error: "already_checked_out" });
+    if (open) {
+      row = open;
+    } else {
+      if (!row || !row.check_in_at) return sendJson(res, 409, { error: "not_checked_in" });
+      if (row.check_out_at) return sendJson(res, 409, { error: "already_checked_out" });
+    }
     const upd = await pool.query(
       `UPDATE public.attendance_clock
           SET check_out_at = NOW(), check_out_photo = $2, updated_at = NOW()
@@ -2968,8 +2976,28 @@ async function handleAttendanceConfig(req, res) {
   });
 }
 
+const ATTENDANCE_OPEN_HOURS = 18;
+
+// Absen masuk terakhir yang belum pulang, maksimal ATTENDANCE_OPEN_HOURS jam lalu.
+async function findOpenAttendance(employeeId) {
+  const { rows } = await pool.query(
+    `SELECT id, check_in_at, check_out_at, work_date::text AS work_date
+       FROM public.attendance_clock
+      WHERE employee_id = $1
+        AND check_in_at IS NOT NULL
+        AND check_out_at IS NULL
+        AND check_in_at > NOW() - ($2::int * INTERVAL '1 hour')
+      ORDER BY check_in_at DESC
+      LIMIT 1`,
+    [employeeId, ATTENDANCE_OPEN_HOURS]
+  );
+  return rows[0] || null;
+}
+
 async function handleAttendanceMe(req, res) {
   try {
+    const open = await findOpenAttendance(req.user.id);
+    if (open) return sendJson(res, 200, { data: open });
     const { rows } = await pool.query(
       `SELECT id, work_date::text AS work_date, check_in_at, check_out_at
          FROM public.attendance_clock
