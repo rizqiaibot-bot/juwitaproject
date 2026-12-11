@@ -6932,6 +6932,7 @@
                                         <button class="aksi-btn" onclick="openOrderDetail('${o.orderId}')"><i class="fas fa-eye"></i></button>
                                         <button class="aksi-btn" onclick="toggleAksiMenu(this)"><i class="fas fa-print"></i></button>
                                         <div class="aksi-dropdown">
+                                            ${isPosOrder(o) ? `<button onclick="printStrukUlang('${o.orderId}')"><i class="fas fa-receipt" style="color:var(--text-primary);"></i> Struk</button>` : ''}
                                             <button onclick="printInvoice('${o.orderId}')"><i class="fas fa-file-invoice" style="color:var(--primary);"></i> Invoice</button>
                                             <button onclick="printLabel('${o.orderId}')"><i class="fas fa-tag" style="color:var(--warning);"></i> Label</button>
                                             ${isShopeeOrder(o) ? `<button onclick="printShopeeLabel('${o.orderId}')"><i class="fas fa-receipt" style="color:#ee4d2d;"></i> Resi Shopee</button>` : ''}
@@ -12248,8 +12249,8 @@
             }
         }
 
-        function printReceipt() {
-            const content = document.getElementById("receiptContent").innerHTML;
+        function printReceipt(isiStruk) {
+            const content = typeof isiStruk === "string" ? isiStruk : document.getElementById("receiptContent").innerHTML;
             const html = `<!DOCTYPE html><html><head><title>Struk Pembayaran</title>
                         <style>
                         /* Struk thermal: huruf tebal & hitam pekat agar jelas dibaca pelanggan (Dika 4 Des).
@@ -12364,6 +12365,52 @@
             const resi = o.resi && o.resi !== "-" ? o.resi : "";
             return escHtml([kurir, resi].filter(Boolean).join(" · ")) || "-";
         }
+
+        // Cetak ulang struk thermal transaksi kasir lama dari Daftar Penjualan (permintaan Dika 11 Des 09.47).
+        // Isi dari data tersimpan: barang, diskon, metode bayar, bayar/kembalian, kasir.
+        function isPosOrder(o) { return /^POS/i.test(String((o && o.channel) || "")); }
+        function strukUlangHtml(o, items) {
+            const fmt = n => (Math.round(Number(n) || 0)).toLocaleString('id-ID');
+            const baris = items.map(i => {
+                const qty = Number(i.qty) || 0, harga = Number(i.price) || 0, sub = Number(i.subtotal) || 0;
+                const kg = !Number.isInteger(qty);
+                const kotor = Math.round(harga * qty), disk = Math.max(0, kotor - sub);
+                return `<div class="item-name">${escHtml(i.product_name || '-')}</div>
+                    <div class="item-math"><span class="m">${fmt(harga)}${kg ? '/kg' : ''} x ${kg ? qty.toLocaleString('id-ID', { maximumFractionDigits: 3 }) + ' kg' : qty}</span><span class="s">${fmt(kotor)}</span></div>`
+                    + (disk > 0 ? `<div class="item-math"><span class="m">Diskon</span><span class="s">-${fmt(disk)}</span></div>` : '');
+            }).join('');
+            const kotorTotal = items.reduce((s, i) => s + Math.round((Number(i.price) || 0) * (Number(i.qty) || 0)), 0);
+            const subtotal = items.length ? kotorTotal : (Number(o.total) || 0);
+            const diskon = Math.max(0, subtotal - (Number(o.total) || 0));
+            const metode = o.payment_method ? String(o.payment_method).toUpperCase() : '-';
+            return `<div class="receipt-print">
+                <div class="rc rc-bold">JUWITA FRESH &amp; FROZEN</div>
+                <div class="rc addr">Jl. Kopra 1 Bosan RT.002/022<br>Pekayon Jaya<br>Bekasi Selatan</div>
+                <div class="rc addr">Telp: ${escHtml(JUWITA_TOKO.telp)}</div>
+                <div class="sep"></div>
+                <div class="rc">-- CETAK ULANG --</div>
+                ${strukRow('No', escHtml(o.orderId))}
+                ${strukRow('Tanggal', fmtOrderDate(o))}
+                ${strukRow('Kasir', escHtml(o.kasir || '-'))}
+                ${strukRow('Pelanggan', escHtml(o.customer || '-'))}
+                ${strukRow('Pembayaran', escHtml(metode))}
+                <div class="sep"></div>
+                ${baris || '<div class="item-name">Rincian barang tidak tersedia</div>'}
+                <div class="sep"></div>
+                ${strukRow('Subtotal', fmt(subtotal))}
+                ${strukRow('Diskon', diskon > 0 ? '-' + fmt(diskon) : '0')}
+                <div class="info total"><span class="k">TOTAL</span><span class="v">${fmt(o.total)}</span></div>
+                ${o.bayar != null ? strukRow('Bayar', fmt(o.bayar)) + strukRow('Kembalian', fmt(o.kembalian)) : ''}
+                <div class="sep"></div>
+                <div class="rc addr">Terima kasih telah<br>berbelanja di toko kami.</div>
+            </div>`;
+        }
+        function printStrukUlang(orderId) {
+            const o = getOrder(orderId);
+            if (!o) return;
+            printReceipt(strukUlangHtml(o, orderItemsOf(o)));
+        }
+        window.printStrukUlang = printStrukUlang;
 
         function printInvoice(orderId) {
             const o = getOrder(orderId);
