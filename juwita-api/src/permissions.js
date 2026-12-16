@@ -17,7 +17,7 @@ export const MENU_TOKENS = Object.freeze([
   "akuntansi",
   "hr",
   "pengaturan",
-  "jffbot",
+  "jffbot", // lama: menu JFFBOT sudah dihapus; token dibiarkan agar data karyawan lama tetap valid
 ]);
 
 // Menu yang otomatis dimiliki SEMUA karyawan aktif tanpa perlu dicentang di
