@@ -2748,6 +2748,7 @@
                 <button type="button" class="pb-btn" onclick="wmOpen()" title="Input berat manual"><i class="fas fa-weight-scale"></i> Input Berat</button>
                 <button type="button" class="pb-btn" onclick="openRiwayatModal()" title="Riwayat transaksi"><i class="fas fa-history"></i> Riwayat</button>
                 <button type="button" class="pb-btn" onclick="bukaBantuan()" title="Bantuan / cara pakai halaman kasir"><i class="fas fa-circle-question"></i> Bantuan</button>
+                <button type="button" class="pb-btn" onclick="kalkBuka()" title="Kalkulator"><i class="fas fa-calculator"></i> Kalkulator</button>
                 <span class="pb-conn" title="Status koneksi"><span id="posBarDot"></span><span id="posBarConn">ONLINE</span></span>
                 <span class="pb-clock" id="posBarClock">--:--</span>
                 <button type="button" class="pb-btn pb-menu" onclick="posMenuToggle(event)" title="Menu"><i class="fas fa-bars"></i> <span id="posBarUser">Menu</span></button>
@@ -2761,6 +2762,7 @@
                 <button type="button" class="pm-item" onclick="posMenuClose();openRiwayatModal()"><i class="fas fa-history"></i> Riwayat Transaksi</button>
                 <button type="button" class="pm-item" onclick="posMenuClose();wmOpen()"><i class="fas fa-weight-scale"></i> Input Berat Manual</button>
                 <button type="button" class="pm-item" onclick="posMenuClose();bukaBantuan()"><i class="fas fa-circle-question"></i> Bantuan (Cara Pakai)</button>
+                <button type="button" class="pm-item" onclick="posMenuClose();kalkBuka()"><i class="fas fa-calculator"></i> Kalkulator</button>
                 <button type="button" class="pm-item" onclick="posNavOpen()"><i class="fas fa-th-large"></i> Semua Menu Aplikasi</button>
                 <button type="button" class="pm-item pm-danger" onclick="posMenuClose();doLogout()"><i class="fas fa-sign-out-alt"></i> Logout</button>
             </div>
@@ -16368,6 +16370,168 @@
             document.addEventListener("keydown", function (e) {
                 if (e.key === "Escape" && document.getElementById("bantuanModal")?.classList.contains("active")) tutupBantuan();
             });
+        })();
+    </script>
+
+    <!-- ===== KALKULATOR (bar kasir POS) =====
+         Popup kalkulator sederhana: + - x / %, papan ketik angka didukung.
+         Tidak memakai eval(); ekspresi dihitung parser kecil di bawah. -->
+    <style>
+        #kalkModal { z-index: 10020; }
+        #kalkModal .modal-card { max-width: 340px; width: min(94vw, 340px); padding: 16px; text-align: left; }
+        .kk-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+        .kk-head b { font-size:0.95rem; color:var(--text-primary); }
+        .kk-x { border:none; background:none; font-size:1.1rem; color:var(--text-muted); cursor:pointer; padding:4px 8px; }
+        .kk-layar { background:var(--bg-primary); border:1px solid var(--border-color); border-radius:var(--radius-md); padding:10px 12px; margin-bottom:12px; text-align:right; min-height:74px; }
+        .kk-ekspr { font-size:0.85rem; color:var(--text-muted); min-height:20px; word-break:break-all; }
+        .kk-hasil { font-size:1.7rem; font-weight:800; color:var(--text-primary); word-break:break-all; line-height:1.25; }
+        .kk-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+        .kk-grid button { height:52px; border-radius:var(--radius-md); border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-primary); font-size:1.15rem; font-weight:700; cursor:pointer; font-family:inherit; }
+        .kk-grid button:active { transform:scale(0.96); }
+        .kk-grid .kk-op { background:var(--bg-primary); color:var(--primary); }
+        .kk-grid .kk-c { color:var(--danger); }
+        .kk-grid .kk-sama { background:var(--primary-gradient, var(--primary)); color:#fff; border:none; }
+        .kk-hint { font-size:0.66rem; color:var(--text-muted); margin-top:8px; text-align:center; }
+    </style>
+    <div class="modal-overlay" id="kalkModal" onclick="if(event.target===this)kalkTutup()">
+        <div class="modal-card" role="dialog" aria-label="Kalkulator">
+            <div class="kk-head"><b><i class="fas fa-calculator"></i> Kalkulator</b><button type="button" class="kk-x" onclick="kalkTutup()" title="Tutup (Esc)"><i class="fas fa-times"></i></button></div>
+            <div class="kk-layar"><div class="kk-ekspr" id="kalkEkspr"></div><div class="kk-hasil" id="kalkHasil">0</div></div>
+            <div class="kk-grid">
+                <button type="button" class="kk-c" onclick="kalkTekan('C')">C</button>
+                <button type="button" class="kk-op" onclick="kalkTekan('<')" title="Hapus 1"><i class="fas fa-delete-left"></i></button>
+                <button type="button" class="kk-op" onclick="kalkTekan('%')">%</button>
+                <button type="button" class="kk-op" onclick="kalkTekan('/')">&divide;</button>
+                <button type="button" onclick="kalkTekan('7')">7</button><button type="button" onclick="kalkTekan('8')">8</button><button type="button" onclick="kalkTekan('9')">9</button>
+                <button type="button" class="kk-op" onclick="kalkTekan('*')">&times;</button>
+                <button type="button" onclick="kalkTekan('4')">4</button><button type="button" onclick="kalkTekan('5')">5</button><button type="button" onclick="kalkTekan('6')">6</button>
+                <button type="button" class="kk-op" onclick="kalkTekan('-')">&minus;</button>
+                <button type="button" onclick="kalkTekan('1')">1</button><button type="button" onclick="kalkTekan('2')">2</button><button type="button" onclick="kalkTekan('3')">3</button>
+                <button type="button" class="kk-op" onclick="kalkTekan('+')">+</button>
+                <button type="button" onclick="kalkTekan('0')">0</button><button type="button" onclick="kalkTekan('000')">000</button><button type="button" onclick="kalkTekan('.')">,</button>
+                <button type="button" class="kk-sama" onclick="kalkTekan('=')">=</button>
+            </div>
+            <div class="kk-hint">Bisa pakai keyboard: angka, + - * / %, Enter (=), Backspace, Esc (tutup)</div>
+        </div>
+    </div>
+    <script>
+        (function () {
+            let ekspr = "";      // contoh: "12000*3+5%"
+            let baruHasil = false;
+            const OPS = "+-*/";
+            const simbol = { "*": " × ", "/": " ÷ ", "+": " + ", "-": " − " };
+
+            function fmtAngka(str) {
+                if (str === "" || str === "-") return str;
+                const neg = str[0] === "-"; if (neg) str = str.slice(1);
+                const [bulat, des] = str.split(".");
+                const b = (bulat || "0").replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+                return (neg ? "-" : "") + b + (des !== undefined ? "," + des : "");
+            }
+            function fmtEkspr(e) {
+                return e.replace(/\d*\.?\d+|\d+\.?/g, (n) => fmtAngka(n)).replace(/[+\-*/]/g, (o) => simbol[o]);
+            }
+            function fmtHasil(v) {
+                if (!isFinite(v)) return "Error";
+                v = Math.round(v * 1e6) / 1e6;
+                const neg = v < 0; const a = Math.abs(v);
+                let str = String(a); if (/e/i.test(str)) str = a.toFixed(6).replace(/\.?0+$/, "");
+                return (neg ? "-" : "") + fmtAngka(str);
+            }
+            // Parser: angka (opsional %), operator + - * /, prioritas * / di atas + -.
+            function hitung(e) {
+                const tok = e.match(/\d*\.?\d+%?|\d+\.%?|[+\-*/]/g);
+                if (!tok) return 0;
+                while (tok.length && OPS.includes(tok[tok.length - 1])) tok.pop();
+                const angka = (t) => t.endsWith("%") ? parseFloat(t) / 100 : parseFloat(t);
+                let i = 0, total = 0, suku = null, opSuku = "+";
+                let tanda = 1;
+                if (tok[0] === "-") { tanda = -1; i = 1; }
+                suku = tanda * angka(tok[i++] || "0");
+                while (i < tok.length) {
+                    const op = tok[i++]; let n = angka(tok[i++] || "0");
+                    if (op === "*") suku *= n;
+                    else if (op === "/") suku /= n;
+                    else {
+                        // a + b% = a + (a*b/100), seperti kalkulator kasir
+                        if (tok[i - 1] && tok[i - 1].endsWith("%")) n = (total + (opSuku === "-" ? -suku : suku)) * n;
+                        total += opSuku === "-" ? -suku : suku;
+                        opSuku = op; suku = n;
+                    }
+                }
+                return total + (opSuku === "-" ? -suku : suku);
+            }
+            function tampil() {
+                const eEl = document.getElementById("kalkEkspr");
+                const hEl = document.getElementById("kalkHasil");
+                if (!eEl || !hEl) return;
+                if (baruHasil) return;
+                eEl.textContent = fmtEkspr(ekspr);
+                hEl.textContent = ekspr ? fmtHasil(hitung(ekspr)) : "0";
+            }
+            window.kalkTekan = function (k) {
+                const akhir = ekspr.slice(-1);
+                const angkaTerakhir = (ekspr.match(/[\d.]+%?$/) || [""])[0];
+                if (k === "C") { ekspr = ""; baruHasil = false; return tampil(); }
+                if (k === "<") { if (baruHasil) { baruHasil = false; } ekspr = ekspr.slice(0, -1); return tampil(); }
+                if (k === "=") {
+                    if (!ekspr) return;
+                    const v = hitung(ekspr);
+                    document.getElementById("kalkEkspr").textContent = fmtEkspr(ekspr) + " =";
+                    document.getElementById("kalkHasil").textContent = fmtHasil(v);
+                    ekspr = isFinite(v) ? String(Math.round(v * 1e6) / 1e6) : "";
+                    if (/e/i.test(ekspr)) ekspr = "";
+                    baruHasil = true; return;
+                }
+                if (OPS.includes(k)) {
+                    baruHasil = false;
+                    if (!ekspr) { if (k === "-") ekspr = "-"; return tampil(); }
+                    if (OPS.includes(akhir)) ekspr = ekspr.slice(0, -1);
+                    if (ekspr === "" || ekspr === "-") { ekspr = k === "-" ? "-" : ""; return tampil(); }
+                    ekspr += k; return tampil();
+                }
+                if (k === "%") {
+                    if (!angkaTerakhir || angkaTerakhir.endsWith("%")) return;
+                    baruHasil = false; ekspr += "%"; return tampil();
+                }
+                // angka / titik / 000
+                if (baruHasil) { ekspr = ""; baruHasil = false; }
+                if (akhir === "%") return;
+                if (k === ".") { if (angkaTerakhir.includes(".")) return; ekspr += angkaTerakhir ? "." : "0."; return tampil(); }
+                if (k === "000" && (!angkaTerakhir || /^0+$/.test(angkaTerakhir))) return;
+                if (angkaTerakhir.replace(".", "").length >= 15) return;
+                ekspr += k; tampil();
+            };
+            window.kalkBuka = function () {
+                const m = document.getElementById("kalkModal"); if (!m) return;
+                if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+                m.classList.add("active"); tampil();
+            };
+            window.kalkTutup = function () {
+                const m = document.getElementById("kalkModal"); if (m) m.classList.remove("active");
+                if (document.getElementById("page-pos")?.classList.contains("active-page")) setTimeout(() => document.getElementById("scanInput")?.focus(), 50);
+            };
+            // Fase capture + stopPropagation: tombol keyboard tidak bocor ke kasir/scan saat kalkulator terbuka.
+            document.addEventListener("keydown", function (e) {
+                const m = document.getElementById("kalkModal");
+                if (!m || !m.classList.contains("active")) return;
+                const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && !m.contains(t)) t.blur();
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                let k = null;
+                if (/^[0-9]$/.test(e.key)) k = e.key;
+                else if (e.key === "." || e.key === ",") k = ".";
+                else if (OPS.includes(e.key) || e.key === "%") k = e.key;
+                else if (e.key === "x" || e.key === "X") k = "*";
+                else if (e.key === ":") k = "/";
+                else if (e.key === "Enter" || e.key === "=") k = "=";
+                else if (e.key === "Backspace") k = "<";
+                else if (e.key === "Delete" || e.key === "c" || e.key === "C") k = "C";
+                else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); kalkTutup(); return; }
+                if (k === null) return;
+                e.preventDefault(); e.stopPropagation();
+                kalkTekan(k);
+            }, true);
+            window.__kalkHitung = hitung; window.__kalkFmt = fmtHasil;
         })();
     </script>
 
