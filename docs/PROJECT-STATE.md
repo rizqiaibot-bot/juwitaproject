@@ -6,6 +6,12 @@ Baca file ini dulu sebelum mengerjakan apa pun supaya konteks tidak hilang saat 
 
 ---
 
+## 0. PENGINGAT SESI (16 Des 2026 malam — Rizkin, deploy `68508c2`, bagian semua) — menu JFFBOT dihapus
+- `7b194f5`: menu JFFBOT dihapus total (nav, halaman, JS polling, centang karyawan, rute `/api/jffbot/*`, `src/jffbot.js`). Token menu `jffbot` sengaja dibiarkan di `permissions.js` agar data karyawan lama tetap valid.
+- Cek live: index.html tanpa 'jffbot', API sehat.
+- SISA (perlu izin Abi): matikan service `juwita-opencode` di VPS & cabut deploy key GitHub `jffbot-vps` (write access).
+- Catatan: VPS Biznet sempat mati 14–16 Des 2026 (gangguan Biznet), aktif lagi 16 Des 18.03.
+
 ## 0. PENGINGAT SESI (8 Des 2026 pagi — Rizkin, deploy `b2a3592`, bagian semua) — HP lebih ringan
 - `juwitalogo.png` 1,14 MB -> 26 KB (256px). `sw.js` cache `juwita-static-v2` (buang logo lama) + `juwita-foto-v1`: foto produk `/img/produk/(tn/)p-<hash>` cache-first di HP, maks 1500 file.
 - Tarik order 30 dtk: cek `GET /api/orders-versi` dulu (count + sum(hashtext) orders & order_items, izin = baca orders). Unduh penuh hanya bila berubah, atau minimal tiap 5 menit. Tanpa migrasi.
